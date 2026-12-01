@@ -38,7 +38,8 @@ fn setup(test: &str) -> (PathBuf, Automation) {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("form.pdf"), form()).unwrap();
-    let a = Automation::new().with_root(&dir).unwrap();
+    let mut a = Automation::new().with_root(&dir).unwrap();
+    ok(&mut a, "js_enabled", json!({ "enabled": true })); // NexusOffice: JavaScript is off by default
     (dir, a)
 }
 

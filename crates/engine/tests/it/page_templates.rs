@@ -37,6 +37,7 @@ fn form() -> Vec<u8> {
 
 fn open() -> (Session, DocId) {
     let mut s = Session::new();
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("form.pdf", None, Arc::new(form()), None).expect("opens");
     (s, id)
 }
