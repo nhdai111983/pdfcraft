@@ -350,3 +350,8 @@ reason = "Định danh CMap của lớp chữ OCR ghi trong file PDF: khoá đ�
 path = "crates/xfdf/src/xfdf.rs"
 pattern = 'PDFCRAFT_NS: &str = "https://github\.com/storytold/pdfcraft#xfdf"'
 reason = "Namespace XML của phần mở rộng XFDF: khoá định dạng, đổi đi thì tệp XFDF hai bên không đọc được của nhau; không hiện cho người dùng"
+
+[[allow]]
+path = "crates/export/src/tests.rs"
+pattern = 'assert!\(r\.contains\(r"\{\\\*\\generator Nexus PDF;\}"\) && !r\.contains\("WordCraft"\) && !r\.contains\("PdfCraft"\), "\{r\}"\);'
+reason = "Phép kiểm PHỦ ĐỊNH trong test (đồng bộ 2026-11-26): RTF xuất ra phải ghi generator là Nexus PDF và KHÔNG được chứa tên upstream. Tên upstream ở đây là thứ bài test cấm, không phát hành."
