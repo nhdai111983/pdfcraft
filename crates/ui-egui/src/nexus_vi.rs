@@ -9,26 +9,25 @@
 //! QC-PDF-06/09: in Vietnamese, margins show in centimetres rather than inches, the date formats
 //! list day-first ones first, and number fields use a decimal comma (`0,50`, `100,0%`).
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::cell::Cell;
 
 use pdfcraft_engine::FontFamily;
 
-/// The user picked a font family this session: their choice stands.
-static PICKED: AtomicBool = AtomicBool::new(false);
+thread_local! {
+    /// The user picked a font family this session: their choice stands. Per thread like the
+    /// drawing language ([`crate::i18n::current`]), so parallel test harnesses don't share it.
+    static PICKED: Cell<bool> = const { Cell::new(false) };
+}
 
 /// The user chose a family in a font picker.
 pub(crate) fn note_picked() {
-    PICKED.store(true, Ordering::Relaxed);
+    PICKED.set(true);
 }
 
 /// The family to show for `current`: Inter instead of the engine's Helvetica default while the
 /// interface is Vietnamese and nobody picked a font.
 pub(crate) fn default_family(current: FontFamily) -> FontFamily {
-    if current == FontFamily::Helvetica && !PICKED.load(Ordering::Relaxed) && crate::i18n::current().code() == "vi" {
-        FontFamily::Inter
-    } else {
-        current
-    }
+    if current == FontFamily::Helvetica && !PICKED.get() && crate::i18n::current().code() == "vi" { FontFamily::Inter } else { current }
 }
 
 /// The families a picker offers: the standard three, and Inter where the engine embeds it
