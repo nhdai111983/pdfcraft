@@ -231,6 +231,7 @@ impl HeaderFooter {
                 added::Family::Helvetica => "Helvetica",
                 added::Family::Times => "Times",
                 added::Family::Courier => "Courier",
+                added::Family::Inter => "Inter",
             }),
         );
         d.set(b"Size".to_vec(), Object::Real(self.font_size));
@@ -289,6 +290,7 @@ impl HeaderFooter {
                     b"Helvetica" => Some(added::Family::Helvetica),
                     b"Times" => Some(added::Family::Times),
                     b"Courier" => Some(added::Family::Courier),
+                    b"Inter" => Some(added::Family::Inter),
                     _ => None,
                 })?,
                 font_size: read(doc, d.get(b"Size")?, Object::as_f64)?,
