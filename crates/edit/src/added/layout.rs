@@ -21,7 +21,9 @@ pub(super) fn latin_width(t: &AddedText, s: &str) -> f64 {
 /// subset of Inter): Inter is chosen, or a character is beyond WinAnsi, and there's no Arabic,
 /// Hebrew or Thai (shaped with their own faces, their Latin runs in a standard font).
 pub(super) fn unicode_item(t: &AddedText) -> bool {
-    !t.text.chars().any(|c| is_thai(c) || is_arabic(c) || is_hebrew(c))
+    // A font picked from the page draws the text itself (upstream's selected-font path).
+    t.font_resource.is_none()
+        && !t.text.chars().any(|c| is_thai(c) || is_arabic(c) || is_hebrew(c))
         && (t.family == super::Family::Inter || t.text.split('\n').any(|l| pdfcraft_fonts::first_non_win_ansi(l).is_some()))
 }
 
@@ -209,6 +211,9 @@ pub(super) fn is_hebrew(c: char) -> bool {
 /// draw (or that has no face to draw it). Page-content tools refuse such text; the Add-text editor
 /// keeps it open.
 pub fn first_undrawable(t: &AddedText) -> Option<char> {
+    if t.font_resource.is_some() {
+        return None;
+    }
     if t.text.chars().any(is_thai) {
         if let Some(c) = t.text.chars().find(|c| is_thai(*c) && !pdfcraft_fonts::thai_has(*c)) {
             return Some(c);
