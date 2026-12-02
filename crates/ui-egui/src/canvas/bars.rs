@@ -346,29 +346,3 @@ fn warned_pages_bar(view: &mut DocView, ui: &mut egui::Ui) {
         view.warn_notice_dismissed.extend(warned.iter().map(|(page, _)| *page));
     }
 }
-
-#[cfg(test)]
-mod nexus_tests {
-    use egui::Color32;
-
-    use crate::theme::Tokens;
-
-    /// NexusOffice: information notices (form fields, secured, repaired, snapshot) use the
-    /// neutral info tint, whatever the accent; warnings keep the soft accent tint.
-    #[test]
-    fn info_notice_bars_do_not_follow_the_accent() {
-        use crate::theme::{ThemeKind, with_accent};
-        for kind in [ThemeKind::Light, ThemeKind::Dark] {
-            let base = Tokens::for_kind(kind);
-            for c in [crate::theme::APP_COLOR, Color32::from_rgb(0x63, 0x66, 0xF1), Color32::from_rgb(0xF5, 0x9E, 0x0B)] {
-                let t = with_accent(base, c);
-                for info in ["text-cursor-input", "lock", "bandage", "clock"] {
-                    assert_eq!(super::notice_colors(&t, info), (base.info_bg, base.info_icon), "{kind:?} {info}");
-                }
-                assert_eq!(super::notice_colors(&t, "triangle-alert"), (t.accent_soft, t.accent_text), "{kind:?}");
-            }
-            assert_eq!(super::notice_colors(&base, "text-cursor-input").0, base.info_bg);
-            assert_ne!(base.info_bg, base.accent_soft);
-        }
-    }
-}

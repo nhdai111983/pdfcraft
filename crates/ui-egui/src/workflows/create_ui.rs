@@ -164,14 +164,6 @@ impl PdfCraftApp {
 
     /// Create ▸ Blank page: a new untitled document on the system region's paper (#5644).
     pub(crate) fn create_blank(&mut self) {
-        // NexusOffice: a host with tabs makes the new PDF in a tab of its own.
-        if self.embedded
-            && let Some(new) = &self.host.new_document
-        {
-            new();
-            self.backstage = None;
-            return;
-        }
         let (w, h) = self.blank_paper.points();
         let created = self.session.create_blank(w, h, 1).map_err(|e| e.to_string());
         if let Err(e) = created.and_then(|bytes| self.open_new_document("Untitled.pdf", bytes)) {

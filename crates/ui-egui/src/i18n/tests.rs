@@ -519,8 +519,7 @@ fn arabic_catalog_stays_logical() {
     needs_catalogs!();
     let ar = arabic();
     assert_eq!(tr(ar, "Save as…"), "حفظ باسم…");
-    // NexusOffice: the translation is branded (brand.rs).
-    assert_eq!(tr(ar, "About PdfCraft"), "حول Nexus PDF");
+    assert_eq!(tr(ar, "About PdfCraft"), "حول PdfCraft");
     assert_eq!(tr(ar, "Name:"), "الاسم:");
     assert_eq!(tr(ar, "Issued by: "), "صادرة عن: ");
     // Placeholders survive in their logical positions.
@@ -688,20 +687,6 @@ fn date_languages_are_the_interface_languages() {
     let interface: Vec<(&str, &str)> = Lang::all().map(|l| (l.code(), l.name())).collect();
     let dates: Vec<(&str, &str)> = pdfcraft_engine::dates::DATE_LANGUAGES.iter().map(|l| (l.code, l.name)).collect();
     assert_eq!(dates, interface);
-}
-
-/// NexusOffice: every interface literal that names upstream (`tl!("…PdfCraft…")`) reads
-/// Nexus PDF in every language, English included (brand.rs).
-#[test]
-fn ui_literals_naming_upstream_are_branded_in_every_language() {
-    let named: Vec<String> = ui_literals().into_iter().filter(|l| l.contains("PdfCraft") || l.contains("ArtCraft")).collect();
-    assert!(named.len() >= 10, "{named:#?}");
-    for lang in Lang::all() {
-        for label in &named {
-            let shown = tr(lang, label);
-            assert!(!shown.contains("PdfCraft") && !shown.contains("ArtCraft"), "{}: {label:?} shows {shown:?}", lang.code());
-        }
-    }
 }
 
 /// The stale-draft notice remains discoverable after the UI modules are reorganized.

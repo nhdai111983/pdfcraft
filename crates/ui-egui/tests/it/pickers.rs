@@ -728,7 +728,7 @@ fn a_late_startup_url_preserves_home_even_after_all_other_tabs_are_closed() {
         h.deliver("late.pdf", fixture(1));
         h.steps(2);
         assert_eq!(h.state().active, None, "Home stays selected (closed tabs: {close})");
-        h.get_by_label_contains("Welcome to Nexus PDF");
+        h.get_by_label_contains("Welcome to PdfCraft");
         h.get_by_label("late.pdf").click();
         h.steps(2);
         assert!(h.state().active.is_some());
@@ -907,7 +907,6 @@ fn a_background_startup_forms_script_notice_waits_until_its_tab_is_selected() {
 #[test]
 fn a_background_forms_highlight_request_applies_at_once() {
     let mut h = harness(&[3]);
-    h.state_mut().session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
     // Highlighting is on by default: start from a user who turned it off.
     h.state_mut().apply_settings(&pdfcraft_ui_egui::settings::import_json(r#"{"highlight_fields": false}"#).0);
     h.state_mut().views[0].session.highlight_fields = false;

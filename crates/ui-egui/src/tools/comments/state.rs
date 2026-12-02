@@ -18,8 +18,7 @@ pub(super) fn login_name() -> String {
             return v;
         }
     }
-    // NexusOffice (QC-PDF-03): without a login name, the product's author name, not "Guest".
-    pdfcraft_engine::nexus::DEFAULT_AUTHOR.into()
+    "Guest".into()
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -143,14 +143,13 @@ impl PdfCraftApp {
         let mark = if dirty { " •" } else { "" };
         let titled = |name: Option<String>| {
             name.or_else(|| self.combine_showing().then(|| tl!("Combine files").to_owned()))
-                .map_or_else(|| pdfcraft_engine::nexus::APP_NAME.to_owned(), |name| format!("{name}{mark} — {}", pdfcraft_engine::nexus::APP_NAME))
+                .map_or_else(|| "PdfCraft".to_owned(), |name| format!("{name}{mark} — PdfCraft"))
         };
         let title = titled(front.and_then(|i| crate::canvas::tab_label(self, i)));
         // The web page's title is what an embedding host reads to tell which file opened, so it
         // names the file even when the document asks to show its own title.
         let page_title = titled(front.and_then(|i| self.views.get(i)).and_then(|v| self.session.get(v.id)).map(|d| d.name.clone()));
-        // NexusOffice: a hosted app leaves the host window's title alone.
-        if !self.embedded && title != self.window_title {
+        if title != self.window_title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.window_title = title;
         }
@@ -745,9 +744,8 @@ impl eframe::App for PdfCraftApp {
     /// background jobs' results, and last the close path (the "save changes?" questions).
     ///
     /// Last-resort guard (app-agents.md rule 13, #3914): a panic in a frame is reported and the app, with
-    /// every open tab, keeps running; see `frame_guard`. NexusOffice: a host window that embeds
-    /// the app in a tab calls this too and gets the same guard; embedded, closing is the host's.
-    pub fn frame_logic(&mut self, ctx: &egui::Context) {
+    /// every open tab, keeps running; see `frame_guard`.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.begin_logic();
         #[cfg(not(target_arch = "wasm32"))]
         self.update_logic(ctx);
@@ -800,7 +798,6 @@ impl PdfCraftApp {
             self.poll_pending_destinations();
         }
         self.check_restored_recent();
-
         // Showing a document hides the Combine files tab.
         if self.active.is_some() && self.combine_tab.focused {
             self.combine_tab.focused = false;
@@ -871,68 +868,6 @@ impl PdfCraftApp {
         self.reopen_returned_rename(ctx);
         self.settle_presign(ctx);
         self.sync_titles(ctx);
-    }
-
-    /// The interface fonts: the host window's set beside this app's when embedded (NexusOffice).
-    fn install_fonts(&mut self, ctx: &egui::Context, cjk: theme::CjkPreference) {
-        if self.embedded {
-            self.install_embedded_fonts(ctx, cjk);
-        } else {
-            theme::install_fonts_for(ctx, cjk);
-        }
-    }
-
-    /// The interface size follows the settings, except embedded, where it is the host window's.
-    fn sync_ui_scale(&mut self, ctx: &egui::Context) {
-        if !self.embedded {
-            let native = ctx.native_pixels_per_point().unwrap_or(1.0);
-            ui_scale::sync(ctx, ui_scale::zoom(self.ui_scale, self.system_text_scale, native), &mut self.ui_scale_applied);
-        }
-    }
-
-    /// Closing the window asks about unsaved work; embedded, closing the host window is the
-    /// host's to guard (it asks each tab about its changes).
-    fn guard_close(&mut self, ctx: &egui::Context) {
-        if self.embedded {
-            self.sync_unsaved_flag();
-        } else {
-            self.guard_quit(ctx);
-            // macOS: quit through `terminate:` instead of dropping the window (Touch Bar crash, #1136).
-            #[cfg(target_os = "macos")]
-            craft_quit::on_close_request(ctx);
-        }
-    }
-
-    /// NexusOffice: the host window's share of a frame (dialog failures, Ctrl+N, strays).
-    fn host_tick(&mut self, ctx: &egui::Context) {
-        // NexusOffice: a host file dialog that could not be shown says why.
-        let why = self.host_dialog_error.lock().map(|mut e| e.take()).unwrap_or_default();
-        if let Some(why) = why {
-            self.notify(crate::i18n::fmt(nexus_wps::tx("No file dialog could be shown: {e}"), &[("e", &why)]));
-        }
-        // NexusOffice: Ctrl+N asks the host for a new tab; documents other than the tab's own go
-        // to the host's tabs.
-        if self.embedded
-            && !self.modal_open()
-            && ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::N, pressed: true, modifiers, .. } if modifiers.matches_exact(egui::Modifiers::COMMAND))))
-            && let Some(new) = &self.host.new_document
-        {
-            // Once per pass: a host may run `logic` twice in a frame (a tab brought forward).
-            let pass = ctx.cumulative_pass_nr();
-            let seen = egui::Id::unique("nexus_ctrl_n_pass");
-            if ctx.data(|d| d.get_temp::<u64>(seen)) != Some(pass) {
-                ctx.data_mut(|d| d.insert_temp(seen, pass));
-                new();
-            }
-        }
-        self.hand_strays_to_host();
-    }
-
-    /// Draws the frame, under the same last-resort guard as [`Self::frame_logic`].
-    pub fn frame_ui(&mut self, ui: &mut egui::Ui) {
-        self.begin_ui();
-        self.guarded_frame(|app| app.ui_unguarded(ui));
-        self.end_ui();
     }
 
     fn ui_unguarded(&mut self, ui: &mut egui::Ui) {

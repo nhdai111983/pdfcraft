@@ -29,7 +29,6 @@ const SHIELD_OPACITY: f32 = 43.0;
 /// The slider's top.
 pub const MAX_LEVEL: u8 = pdfcraft_engine::camera_clean::MAX_LEVEL;
 
-
 /// The quadrilateral being placed: its page and its corners in view space (points, y down).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CameraQuad {

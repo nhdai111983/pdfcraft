@@ -370,7 +370,6 @@ fn format_section(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     }
 }
 
-
 impl PdfCraftApp {
     /// Format text changed while added text is being typed in view `index`: the box takes the new
     /// style at once and stays open. Text already on the page is updated with what has been typed,

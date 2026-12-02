@@ -1074,8 +1074,7 @@ fn preferences_menu_and_shortcut_allow_switching_interface_languages() {
     // the label.
     let (menu, preferences) = if h.ctx.os() == egui::os::OperatingSystem::Mac {
         let ja = pdfcraft_ui_egui::i18n::Lang::from_code("ja").unwrap();
-        // NexusOffice: the macOS app menu is named after the product, Nexus PDF.
-        ("Nexus PDF", pdfcraft_ui_egui::i18n::tr(ja, "Settings…").trim_end_matches('…'))
+        ("PdfCraft", pdfcraft_ui_egui::i18n::tr(ja, "Settings…").trim_end_matches('…'))
     } else {
         ("編集", "環境設定")
     };
@@ -1617,8 +1616,6 @@ fn a_script_opened_panel_shows() {
     ok(&mut h, &c, "ui.set", json!({"key":"panel", "value":"pages"}));
     h.run_steps(3);
     assert!(h.query_by_label("This document has no bookmarks.").is_none());
-    // NexusOffice: JavaScript is off by default; this test runs a script.
-    h.state_mut().session.set_javascript(true);
     let id = h.state().active_ids().unwrap().1;
     h.run_button_script(id, "", "app.execMenuItem('ShowHideBookmarks')");
     assert!(crate::support::step_until(&mut h, |h| h.query_by_label("This document has no bookmarks.").is_some()));

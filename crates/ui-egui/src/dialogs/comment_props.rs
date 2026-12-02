@@ -645,4 +645,3 @@ fn changes(o: &CommentProps, e: &CommentProps, page: usize, index: usize, t: &Co
         out.push(Edit::SetAnnotationInfo { page, index, author, subject, icon });
     }
 }
-

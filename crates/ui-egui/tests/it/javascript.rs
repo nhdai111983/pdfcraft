@@ -85,7 +85,7 @@ fn console_runs_scripts_against_the_document() {
 /// A button's script fills a field and its message takes the toast.
 #[test]
 fn button_scripts_run_and_alert() {
-    let mut h = harness_with(true);
+    let mut h = harness();
     let id = h.state().active_ids().unwrap().1;
     h.run_button_script(id, "hello", "getField('greeting').value = 'Hello from JavaScript'; app.alert('Filled in');");
     wait_for(&mut h, "Filled in");
@@ -243,17 +243,6 @@ fn document_scripts_and_preferences() {
     h.run_steps(2);
     h.get_by_label("Enable Acrobat JavaScript").scroll_to_me();
     h.run_steps(4);
-    assert!(!h.state().session.javascript(), "off by default in the Nexus build");
-    h.get_by_label("Enable Acrobat JavaScript").click();
-    h.run_steps(2);
-    assert!(h.state().session.javascript());
-    let saved = h.state().persist();
-    let mut fresh = PdfCraftApp::new();
-    fresh.set_option("language", "en").unwrap();
-    assert!(!fresh.session.javascript());
-    fresh.restore(&saved);
-    assert!(fresh.session.javascript(), "the preference is remembered");
-    // Turning it off again is remembered too.
     h.get_by_label("Enable Acrobat JavaScript").click();
     h.run_steps(2);
     h.get_by_label("OK").click();
@@ -364,13 +353,13 @@ fn native_script_prompts_show_an_app_owned_caption() {
         ("app.alert({cMsg:'Untitled alert',cTitle:''});", "Untitled alert", None),
         ("app.popUpMenuEx({cName:'Pick a value',cReturn:'yes'});", "Pick a value", None),
     ] {
-        let mut h = harness_with(true);
+        let mut h = harness();
         let id = h.state().active_ids().unwrap().1;
         h.run_button_script(id, "hello", script);
         wait_for(&mut h, body);
         assert!(h.query_by_role_and_label(egui::accesskit::Role::Dialog, "This document's script is asking").is_some(), "{script}");
         assert_eq!(
-            h.query_by_label("This request comes from the document, not Nexus PDF. Only enter a password if you trust this document.").is_some(),
+            h.query_by_label("This request comes from the document, not PdfCraft. Only enter a password if you trust this document.").is_some(),
             script.contains("bPassword:true"),
             "{script}"
         );
@@ -411,7 +400,7 @@ fn native_script_prompt_uses_the_german_catalog_when_available() {
 /// A real UI menu followed by input resumes once and does not leak the menu click into the next modal.
 fn native_button_popup_and_response_resume_without_replaying_the_script() {
     for typed in [false, true] {
-        let mut h = harness_with(true);
+        let mut h = harness();
         let id = h.state().active_ids().unwrap().1;
         h.run_button_script(id,"hello","var calls=typeof calls==='number'?calls:0;calls++;var choice=app.popUpMenuEx({cName:'Morning',cReturn:'08:00'});var extra=app.response({cTitle:'Manual time',cQuestion:'Suffix',cDefault:'x'});getField('greeting').value=choice+'/'+extra+'/'+calls;");
         wait_for(&mut h, "Morning");
@@ -440,7 +429,7 @@ fn native_button_popup_and_response_resume_without_replaying_the_script() {
 #[test]
 /// Cancelling a native menu returns null to the same invocation without duplicating preceding work.
 fn native_popup_cancellation_returns_null_and_preserves_the_single_invocation() {
-    let mut h = harness_with(true);
+    let mut h = harness();
     let id = h.state().active_ids().unwrap().1;
     let script = "var calls=typeof calls==='number'?calls:0;calls++;var choice=app.popUpMenuEx({cName:'Choose',cReturn:'yes'});getField('greeting').value=String(choice)+'/'+calls;";
     h.run_button_script(id, "hello", script);
@@ -456,7 +445,7 @@ fn native_popup_cancellation_returns_null_and_preserves_the_single_invocation() 
 /// A nested menu exposes only enabled leaves as valid replies to the waiting script.
 #[test]
 fn native_popup_submenu_keeps_disabled_items_unselectable() {
-    let mut h = harness_with(true);
+    let mut h = harness();
     let id = h.state().active_ids().unwrap().1;
     let script = "var calls=typeof calls==='number'?calls:0; calls++; \
                   var choice=app.popUpMenuEx({cName:'Group',oSubMenu:[{cName:'Disabled',bEnabled:false}, \
@@ -475,7 +464,7 @@ fn native_popup_submenu_keeps_disabled_items_unselectable() {
 #[test]
 /// An intervening document edit prevents an older pending script result from replacing current values.
 fn native_popup_completion_is_discarded_after_the_document_is_edited() {
-    let mut h = harness_with(true);
+    let mut h = harness();
     let id = h.state().active_ids().unwrap().1;
     h.run_button_script(id, "hello", "app.popUpMenuEx({cName:'Wait',cReturn:'yes'});getField('greeting').value='stale';");
     wait_for(&mut h, "Wait");
@@ -501,14 +490,13 @@ fn native_popup_completion_is_discarded_after_the_document_is_edited() {
 /// Native Mouse Up must expose the same willCommit flag as the headless button path.
 #[test]
 fn native_button_events_match_headless_will_commit() {
-    let mut h = harness_with(true);
+    let mut h = harness();
     let id = h.state().active_ids().unwrap().1;
     let headless = h.state_mut().session.run_javascript(id, "String(event.willCommit);", Some("hello")).unwrap();
     assert_eq!(headless.result.as_deref(), Some("false"));
     h.run_button_script(id, "hello", "getField('greeting').value=String(event.willCommit);");
     wait_value(&mut h, "greeting", "false");
 }
-
 
 /// A real pointer click must retain the second same-named button through native completion.
 #[test]

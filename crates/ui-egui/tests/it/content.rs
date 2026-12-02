@@ -734,7 +734,6 @@ fn format_text_panel_sets_alignment_and_bold_for_the_armed_style() {
     let mut h = harness();
     assert!(h.execute("edit.text"));
     h.run_steps(3);
-
     h.get_by_label("Alignment").click();
     h.run_steps(2);
     h.get_by_label("Center text").click();

@@ -75,13 +75,11 @@ pub fn default_dictionary_dir() -> Option<PathBuf> {
     }
     let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
     if cfg!(target_os = "macos") {
-        env("HOME").map(|h| h.join("Library/Application Support").join(pdfcraft_engine::nexus::SETTINGS_DIR).join("Dictionary"))
+        env("HOME").map(|h| h.join("Library/Application Support/PdfCraft/Dictionary"))
     } else if cfg!(windows) {
-        env("LOCALAPPDATA").map(|d| d.join(pdfcraft_engine::nexus::SETTINGS_DIR).join("Dictionary"))
+        env("LOCALAPPDATA").map(|d| d.join("PdfCraft").join("Dictionary"))
     } else {
-        env("XDG_DATA_HOME")
-            .or_else(|| env("HOME").map(|h| h.join(".local/share")))
-            .map(|d| d.join(pdfcraft_engine::nexus::SETTINGS_DIR_XDG).join("dictionary"))
+        env("XDG_DATA_HOME").or_else(|| env("HOME").map(|h| h.join(".local/share"))).map(|d| d.join("pdfcraft/dictionary"))
     }
 }
 
@@ -293,45 +291,6 @@ impl PdfCraftApp {
         }
         #[cfg(target_arch = "wasm32")]
         let _ = keys;
-    }
-
-    /// NexusOffice: whether every document here with unsaved changes has a recovery copy on disk
-    /// (`false` without recovery). It checks that the copy **exists**, not that it holds the
-    /// latest change: right after [`Self::open_adopted`] (which writes at once) that is the same,
-    /// which is when a window that took a document from another one asks; the other window then
-    /// deletes its own copy.
-    pub fn recovery_copies_written(&self) -> bool {
-        let Some(store) = &self.recovery else { return false };
-        self.views.iter().all(|v| {
-            let dirty = self.session.get(v.id).is_some_and(|d| d.dirty);
-            !dirty || self.recovery_keys.get(&v.id).is_some_and(|key| store.dir.join(format!("{key}.pdf")).is_file())
-        })
-    }
-
-    /// NexusOffice: the tab's only document stops being its file's (another window kept the file
-    /// open): it goes on unsaved as `name`, with no path, and its recovery copy is written again
-    /// at once without the path (recovered, it must not write over the file). `false` with
-    /// several documents or none.
-    pub fn become_unsaved_copy(&mut self, name: &str) -> bool {
-        let [view] = self.views.as_slice() else { return false };
-        let id = view.id;
-        if !self.session.detach_from_file(id, name) {
-            return false;
-        }
-        self.autosave_now();
-        true
-    }
-
-    /// NexusOffice: the documents here moved to another window, which keeps recovery copies of
-    /// its own: this app's copies go now, and none is written again (two copies of one document
-    /// would both be offered after a crash).
-    pub fn drop_recovery_copies(&mut self) {
-        if let Some(store) = self.recovery.take() {
-            for key in self.recovery_keys.values() {
-                store.remove(key);
-            }
-        }
-        self.recovery_keys.clear();
     }
 
     /// Clean shutdown: documents were saved or discarded, so nothing needs recovering.

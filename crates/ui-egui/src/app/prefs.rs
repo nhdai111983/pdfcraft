@@ -109,15 +109,6 @@ impl PdfCraftApp {
         }
     }
 
-    /// NexusOffice: sets (or with `None` clears) the user's accent colour and applies it through
-    /// the theme tokens.
-    pub fn set_accent(&mut self, accent: Option<egui::Color32>) {
-        self.accent = accent;
-        if let Some(ctx) = self.ctx.clone() {
-            theme::set_accent(&ctx, accent);
-        }
-    }
-
     /// The app-wide reading-colours preference: sets it and applies it to every open document,
     /// not just the active one (Preferences ▸ Reading colours, Acrobat's Replace Document
     /// Colors). A document the change actually touches re-renders.

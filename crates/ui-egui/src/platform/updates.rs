@@ -10,12 +10,10 @@ use craft::update::stack_dialogs::{CheckChoice, UpdateCheckDialog};
 #[cfg(not(target_arch = "wasm32"))]
 use craft::update::updater::{Action, Status};
 
-use egui::{Align, Layout};
+use crate::PdfCraftApp;
 
-use crate::{PdfCraftApp, theme, widgets};
-
-/// Where every release is listed (NexusOffice: the fork's releases, never upstream's).
-pub const RELEASES_PAGE: &str = "https://github.com/nhdai111983/pdfcraft/releases";
+/// Where every PdfCraft release is listed.
+pub const RELEASES_PAGE: &str = "https://github.com/storytold/pdfcraft/releases";
 
 impl PdfCraftApp {
     /// Whether the app asks for a newer release on its first frame (off until the desktop app turns it on).
@@ -27,10 +25,6 @@ impl PdfCraftApp {
     /// Help ▸ Check for updates: ask for the latest release. The result dialog opens while the
     /// updater's status is not idle ([`Self::update_logic`]).
     pub fn check_for_updates(&mut self) {
-        if crate::nexus::UPDATES_THROUGH_INSTALLER {
-            self.updates.open = true;
-            return;
-        }
         #[cfg(not(target_arch = "wasm32"))]
         self.updater.check_now();
         #[cfg(target_arch = "wasm32")]

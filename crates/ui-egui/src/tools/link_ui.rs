@@ -29,7 +29,6 @@ use crate::canvas::page_overlays::LinkEvent;
 use crate::colour_picker::PickerHost;
 use crate::comments::{RecentColours, palette, to_rgb};
 
-
 /// How far around a link (screen points) the Link tool finds it, so a thin one can be picked.
 pub(crate) const LINK_TOOL_MARGIN: f32 = 2.0;
 

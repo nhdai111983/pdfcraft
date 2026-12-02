@@ -479,7 +479,6 @@ impl PdfCraftApp {
     }
 }
 
-
 #[cfg(test)]
 mod doc_error_notice_tests {
     use super::*;

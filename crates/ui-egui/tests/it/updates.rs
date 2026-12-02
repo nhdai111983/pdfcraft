@@ -137,7 +137,7 @@ fn run_until_asked(h: &mut Harness<'static, PdfCraftApp>, calls: &AtomicUsize, t
     let deadline = std::time::Instant::now() + time;
     while calls.load(SeqCst) == 0 && std::time::Instant::now() < deadline {
         h.run_steps(2);
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(std::time::Duration::from_millis(5));
     }
 }
 

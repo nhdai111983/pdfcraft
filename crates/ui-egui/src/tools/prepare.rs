@@ -25,7 +25,6 @@ pub use dialog::FieldPropsDialog;
 pub use draft::{ACTION_KINDS, ActionDraft, FieldDraft, FieldTab};
 pub(crate) use draft::{da_font, da_size};
 
-
 /// The Add form components tools.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FieldTool {

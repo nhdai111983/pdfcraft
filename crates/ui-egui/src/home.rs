@@ -55,7 +55,6 @@ fn recommended_grid(ui: &mut egui::Ui, groups: &[&'static ToolGroup], asked: &Re
             } else {
                 Tile::new(tl!("Open file").to_string()).icon(IconId::new("folder_open")).summary_action("")
             }
-
         });
     for event in out.response.events {
         if let CollectionEvent::Activate(key) = event {

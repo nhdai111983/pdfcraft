@@ -78,7 +78,6 @@ pub(crate) fn undrawn_message(n: &pdfcraft_engine::TextNotice) -> String {
     crate::i18n::fmt(template, &[("c", &n.ch.to_string()), ("code", &format!("U+{:04X}", u32::from(n.ch)))])
 }
 
-
 /// The text being typed or retyped in place.
 #[derive(Clone, Debug)]
 pub struct TextDraft {

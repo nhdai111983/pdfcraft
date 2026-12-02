@@ -6801,7 +6801,7 @@ fn private_document_regions_open_as_one_editor() {
                 .iter()
                 .filter(|s| {
                     matches!(&s.shape,
-                egui::Shape::Rect(r) if r.stroke.color==pdfcraft_ui_egui::theme::SELECTION
+                egui::Shape::Rect(r) if r.stroke.color==egui::Color32::from_rgb(0x14,0x73,0xE6)
                     && r.rect.width()>50.0 && page.contains(r.rect.center()))
                 })
                 .count();
@@ -7043,7 +7043,7 @@ fn cropped_images_do_not_intercept_text_and_stay_inside_each_page() {
         assert!(h.state().views[0].session.image_selection.as_ref().is_some_and(|s| s.page == page));
         for shape in &h.output().shapes {
             if let egui::Shape::Rect(rect) = &shape.shape
-                && rect.stroke.color == pdfcraft_ui_egui::theme::SELECTION
+                && rect.stroke.color == egui::Color32::from_rgb(0x14, 0x73, 0xE6)
                 && rect.rect.width() > 50.0
             {
                 assert!(r.expand(3.0).contains_rect(rect.rect), "no image frame escapes its own page");

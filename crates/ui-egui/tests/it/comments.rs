@@ -5111,7 +5111,6 @@ fn full_screen_closes_the_hotbar_tools_window() {
     assert!(comments(&h).is_empty(), "Delete removed the comment");
 }
 
-
 /// "Open in Full Screen mode?", asked for a document that wants it, leaves the menus on as the
 /// update prompt does, and covers the pages as it does, in full screen too: neither the user's
 /// Delete nor Edit ▸ Delete from a native menu removes the comment selected in another document

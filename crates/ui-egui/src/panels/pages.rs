@@ -125,7 +125,6 @@ pub(super) fn body(app: &mut PdfCraftApp, ui: &mut egui::Ui) -> PanelResult {
             if MenuItem::new(tl!("Delete pages")).enabled(editable && some_left).show(ui).ran {
                 delete_pages(view, count, doc.edit_generation());
             }
-
         });
         if menu.output.closed.is_some() {
             target = None;

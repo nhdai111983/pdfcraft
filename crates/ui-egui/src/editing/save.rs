@@ -584,11 +584,3 @@ pub(crate) fn unredacted_file_name(name: &str) -> String {
 fn short_name(path: &Path) -> String {
     path.file_name().map_or_else(|| path.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned())
 }
-
-/// `path` as a PDF's: `.pdf` added unless it ends with it (any case). A host's Save dialog may
-/// answer a name typed without it, or with a dot that isn't a type ("Báo cáo 10.2026").
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-pub(crate) fn with_pdf_extension(path: &str) -> String {
-    let is_pdf = std::path::Path::new(path).extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
-    if is_pdf { path.to_string() } else { format!("{path}.pdf") }
-}

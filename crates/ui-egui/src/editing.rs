@@ -217,9 +217,7 @@ impl PdfCraftApp {
             }
             _ => Vec::new(),
         };
-        let applied = self.session.apply(id, edit.clone());
-        self.nexus_after_keep_face(id, loaded_font, applied.is_ok());
-        match applied {
+        match self.session.apply(id, edit.clone()) {
             Ok(()) => {
                 let Some(doc) = self.session.get(id) else { return Ok(()) };
                 let info = &doc.info;
@@ -1149,28 +1147,7 @@ impl PdfCraftApp {
 
     /// Whether tab `index` has work that isn't saved: edits, or form typing not committed yet.
     pub(crate) fn has_unsaved_work(&self, index: usize) -> bool {
-        let dirty = self.views.get(index).and_then(|v| self.session.get(v.id)).is_some_and(|d| d.dirty);
-        dirty || self.work_not_in_the_document(index)
-    }
-
-    /// Typing or a draft in tab `index` not in its document yet (no engine edit counts it): what
-    /// [`Self::commit_typing_in`] would commit (the edit being typed, a focused form field, Fill
-    /// & Sign text, added text being written) and the drafts [`Self::has_unsaved_work`] counts
-    /// (the text editor's paragraph, comments being written). A document with any of these isn't
-    /// "unchanged", whatever its edit generation says.
-    pub(crate) fn typing_pending(&self, index: usize) -> bool {
-        self.views.get(index).is_some_and(|v| v.forms.focus.is_some() || v.content.draft.is_some()) || self.work_not_in_the_document(index)
-    }
-
-    /// [`Self::has_unsaved_work`] beyond the document's own unsaved changes.
-    fn work_not_in_the_document(&self, index: usize) -> bool {
-        self.has_unsaved_typing(index)
-    }
-
-    /// NexusOffice: whether any tab has work that isn't in its document yet (form typing, a text
-    /// edit or a comment being written): what the document's bytes would leave behind.
-    pub fn has_drafts(&self) -> bool {
-        (0..self.views.len()).any(|i| self.has_unsaved_typing(i))
+        self.views.get(index).and_then(|v| self.session.get(v.id)).is_some_and(|doc| doc.dirty) || self.has_unsaved_typing(index)
     }
 
     /// Whether tab `index` holds work of its own that isn't in its document yet: form typing not

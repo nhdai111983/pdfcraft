@@ -9,8 +9,8 @@
 // The settings object in `persist` is one `json!` literal past the default limit of 128.
 #![recursion_limit = "256"]
 
-/// The app as craft-update knows it. NexusOffice: Nexus PDF in the fork's releases
-/// ([`nexus::UPDATE_APP`]), never upstream's PdfCraft (its icon is not compiled in).
+/// PdfCraft as craft-update knows it, with its 128 px icon and accent colour: the update
+/// prompt shows both, and an AppImage's menu entry gets the icon.
 #[cfg(not(target_arch = "wasm32"))]
 pub const UPDATE_APP: craft::update::app::App = craft::update::app::App {
     icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.pdfcraft.png")),
@@ -41,14 +41,6 @@ pub use combine_ui::{CombineView, Lock as CombineLock, SortKey};
 mod commands;
 pub mod control;
 mod menus;
-pub mod nexus;
-pub mod nexus_backstage;
-mod nexus_installed_font;
-pub mod nexus_save_prompt;
-#[cfg(test)]
-mod nexus_save_prompt_tests;
-mod nexus_vi;
-pub mod nexus_wps;
 mod properties_session;
 /// Header & footer / watermark / background dialog types (tests and automation).
 pub mod marks {
@@ -787,37 +779,4 @@ pub struct PdfCraftApp {
     pub pending_window: Option<viewer_prefs::PendingWindow>,
     /// An absolute GoToR target waiting for approval, before any target-file I/O (#1364).
     pub pending_remote_link: Option<PendingRemoteLink>,
-    /// NexusOffice layout in the style of WPS Office ([`nexus_wps`]): File, Quick Access and the
-    /// tool tabs in one row, the current tab's tools in a flat strip under it, navigation panels
-    /// on the left and a status bar. Off keeps upstream's mode bar, docking panels and rail.
-    pub wps: bool,
-    /// Hosted in another program's window (a tab of the NexusOffice window): the app leaves the
-    /// window title, its frame and closing it to the host, draws no document tab strip, and hands
-    /// new and opened documents to the host ([`Self::host`]).
-    pub embedded: bool,
-    /// NexusOffice: the rectangle the app was last drawn in (its tab, when [`embedded`](Self::embedded)),
-    /// which "Lưu thay đổi?" dims and centres on.
-    pub(crate) drawn_in: egui::Rect,
-    /// What the host window does for an embedded app ([`nexus_wps::Host`]).
-    pub host: nexus_wps::Host,
-    /// The WPS strip's current tab, and whether the strip is folded away.
-    pub wps_tab: nexus_wps::WpsTab,
-    pub wps_collapsed: bool,
-    /// The File (Tệp) page of the WPS layout, while it is open.
-    pub backstage: Option<nexus_backstage::Page>,
-    /// The embedded tab's own document (others go to the host's tabs).
-    pub(crate) nexus_own: Option<DocId>,
-    /// Documents that couldn't be handed to the host: they stay here, and were reported once.
-    pub(crate) nexus_kept: Vec<DocId>,
-    /// Documents handed to the host and not yet answered for ([`Self::adoption_answered`]): they
-    /// stay here, out of sight, with the recovery key they went with and the frames they have
-    /// waited, until the new tab opened.
-    /// The edit generation each went with ([`pdfcraft_engine::Document::edit_generation`]).
-    pub(crate) nexus_handed: Vec<(DocId, Option<String>, u32, u64)>,
-    /// Handed over, unanswered for [`nexus_wps::HANDOVER_FRAMES`] frames and so kept here: the
-    /// recovery key and edit generation each went with, to answer a late `Ok`
-    /// ([`Self::adoption_answered`]).
-    pub(crate) nexus_gave_up: Vec<(DocId, Option<String>, u64)>,
-    /// Why the host could show no file dialog, from its worker, for the next frame's notice.
-    pub(crate) host_dialog_error: std::sync::Arc<std::sync::Mutex<Option<String>>>,
 }

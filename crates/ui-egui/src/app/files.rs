@@ -970,10 +970,6 @@ impl PdfCraftApp {
             }
             return OpenOutcome::Pending;
         }
-        // NexusOffice: embedded, a file opened beside this tab's document gets a tab of its own.
-        if self.hand_to_host(path) {
-            return OpenOutcome::Opened;
-        }
         let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string());
         // Taken before reading: a build that rewrites the file meanwhile still counts as a change.
         let stamp = FileStamp::at(std::path::Path::new(path));
