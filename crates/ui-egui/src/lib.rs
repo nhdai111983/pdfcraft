@@ -96,6 +96,7 @@ pub mod fonts;
 mod frame_guard;
 mod hooks;
 pub(crate) mod icons;
+pub mod nexus_vi;
 mod nexus_words;
 pub(crate) mod notices;
 mod persist;

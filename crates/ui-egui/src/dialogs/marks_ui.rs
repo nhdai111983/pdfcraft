@@ -551,7 +551,9 @@ impl MarginUnits {
 }
 
 /// The standard faces a header can be drawn in (#3754), by the id their choice row keeps.
-const FACES: [(&str, FontFamily); 3] = [("helvetica", FontFamily::Helvetica), ("times", FontFamily::Times), ("courier", FontFamily::Courier)];
+/// NexusOffice: and Inter, the embedded face with every Vietnamese letter.
+const FACES: [(&str, FontFamily); 4] =
+    [("inter", FontFamily::Inter), ("helvetica", FontFamily::Helvetica), ("times", FontFamily::Times), ("courier", FontFamily::Courier)];
 
 fn face_id(f: FontFamily) -> &'static str {
     FACES.iter().find(|(_, face)| *face == f).map_or("helvetica", |(id, _)| id)
@@ -637,6 +639,9 @@ fn read_fields(d: &mut MarksDraft, f: &DialogFields, kind: MarkKind, m: &MarginU
     match kind {
         MarkKind::HeaderFooter => {
             if let Some(face) = f.text("font").and_then(|id| FACES.iter().find(|(i, _)| *i == id)) {
+                if face.1 != d.hf.font {
+                    crate::nexus_vi::note_picked();
+                }
                 d.hf.font = face.1;
             }
             d.hf.font_size = f.number("hf.size").unwrap_or(d.hf.font_size);
@@ -815,7 +820,11 @@ fn rows(kind: MarkKind, g: &Geometry, which: Option<&[(String, String)]>) -> Vec
                 let first = which.first().map_or("", |(id, _)| id.as_str());
                 rows.push(Param::new("hf.which", tl!("Which header and footer:"), choice(which.iter().cloned(), first)));
             }
-            rows.push(Param::new("font", tl!("Font:"), choice(FACES.iter().map(|(id, f)| ((*id).to_string(), f.label().to_string())), "helvetica")));
+            rows.push(Param::new(
+                "font",
+                tl!("Font:"),
+                choice(crate::nexus_vi::families(true).iter().map(|f| (face_id(*f).to_string(), crate::nexus_vi::label(*f))), "helvetica"),
+            ));
             rows.push(Param::number("hf.size", tl!("Size"), 12.0, 0.5, 1).bounds(Some(4.0), Some(72.0)).beside_previous());
             rows.push(Param::new("hf.underline", tl!("Underline"), ParamKind::bool(false)).beside_previous());
             rows.push(Param::new("marks.hf.colour", tl!("Colour"), ParamKind::color(None)).beside_previous());
@@ -833,7 +842,9 @@ fn rows(kind: MarkKind, g: &Geometry, which: Option<&[(String, String)]>) -> Vec
                 formats.iter().enumerate().map(|(k, f)| (k.to_string(), f.trim_matches(['<', '>']).to_string())).collect::<Vec<_>>()
             };
             rows.push(Param::new("page_format", tl!("Page number format"), choice(list(&PAGE_FORMATS), "0")));
-            rows.push(Param::new("date_format", tl!("Date format"), choice(list(&DATE_FORMATS), "0")).beside_previous());
+            rows.push(
+                Param::new("date_format", tl!("Date format"), choice(list(crate::nexus_vi::date_formats(&DATE_FORMATS)), "0")).beside_previous(),
+            );
             rows.push(Param::new("hf.start", tl!("Start page number"), ParamKind::int(Some(1), Some(999_999), 1)).beside_previous());
             rows.push(Param::new("shrink", tl!("Shrink the page content to make room for the header and footer"), ParamKind::bool(false)));
         }
@@ -1198,8 +1209,12 @@ impl PdfCraftApp {
         });
         self.marks_draft.update_choices(choices);
         self.marks_draft.opened(kind);
+        // NexusOffice (QC-PDF-02): a Vietnamese interface starts header, footer and watermark text
+        // in Inter, which draws every Vietnamese letter, until the user picks a font.
+        self.marks_draft.hf.font = crate::nexus_vi::default_family(self.marks_draft.hf.font);
+        self.marks_draft.wm.font = crate::nexus_vi::default_family(self.marks_draft.wm.font);
         self.marks_draft.preview = None;
-        let units = MarginUnits::of(self.units);
+        let units = MarginUnits::of(crate::nexus_vi::units(self.units));
         let geometry = Geometry { count, current, units };
         let fields = opening_fields(&self.marks_draft, kind, &units);
         let base = self.marks_draft.clone();
@@ -1315,7 +1330,8 @@ impl PdfCraftApp {
             });
         }
         if let Some(action) = action {
-            let (formats, key): (&[&str], _) = if action == "insert.page" { (&PAGE_FORMATS, "page_format") } else { (&DATE_FORMATS, "date_format") };
+            let (formats, key): (&[&str], _) =
+                if action == "insert.page" { (&PAGE_FORMATS, "page_format") } else { (crate::nexus_vi::date_formats(&DATE_FORMATS), "date_format") };
             let format = fields.text(key).and_then(|k| k.parse::<usize>().ok()).and_then(|k| formats.get(k));
             let focused = fields.int("hf.focused").map_or(0, |k| k.clamp(0, 5));
             if let Some(format) = format {
@@ -1335,7 +1351,7 @@ impl PdfCraftApp {
         let current = self.views.get(index).map_or(0, |v| v.current());
         let selection = self.selected_pages(index);
         let source = crate::canvas::pictures::DocPages::new(&self.session, doc_id).revisions(&self.views[index].revisions);
-        let units = MarginUnits::of(self.units);
+        let units = MarginUnits::of(crate::nexus_vi::units(self.units));
         let d = &mut self.marks_draft;
         let was = d.updating;
         read_fields(d, &fields, kind, &units);
@@ -1396,7 +1412,7 @@ impl PdfCraftApp {
         let count = self.session.get(id).map_or(0, |d| d.info.pages.len());
         let current = self.views.get(index).map_or(0, |v| v.current());
         let selection = self.selected_pages(index);
-        let units = MarginUnits::of(self.units);
+        let units = MarginUnits::of(crate::nexus_vi::units(self.units));
         read_fields(&mut self.marks_draft, &answer.fields, kind, &units);
         // Update's choices were read from one document: another brought forward since (an OS open request, say) may
         // hold a header and footer with the same settings.

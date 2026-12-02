@@ -803,6 +803,8 @@ impl PdfCraftApp {
             "export.all_images" => crate::export_ui::open(self, ctx, crate::export_ui::ExportKind::AllImages),
             "edit.text" => {
                 self.quick_tool = crate::QuickTool::AddText;
+                // NexusOffice (QC-PDF-01): Vietnamese starts in Inter until a font is picked.
+                self.text_style.family = crate::nexus_vi::default_family(self.text_style.family);
                 self.left = crate::LeftPanel::Tool("edit");
                 self.reveal_tools();
             }

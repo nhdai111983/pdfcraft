@@ -44,27 +44,9 @@ pub(crate) fn families(unicode: bool) -> &'static [FontFamily] {
 /// The picker's label for `f`: Inter says it has Vietnamese.
 pub(crate) fn label(f: FontFamily) -> String {
     match f {
-        FontFamily::Inter => format!("{} ({})", f.label(), crate::nexus_wps::tx("Vietnamese")),
+        FontFamily::Inter => format!("{} ({})", f.label(), crate::nexus_words::tx("Vietnamese")),
         other => other.label().to_string(),
     }
-}
-
-/// A font-family picker; returns true when the user changed it.
-pub(crate) fn picker(ui: &mut egui::Ui, id: &str, family: &mut FontFamily, unicode: bool, width: f32) -> bool {
-    let before = *family;
-    craft_ui::ComboBox::from_id_salt(id).selected_text(label(*family)).width(width).show_ui(ui, |ui| {
-        for f in families(unicode) {
-            ui.selectable_value(family, *f, label(*f)).on_hover_text(match f {
-                FontFamily::Inter => crate::nexus_wps::tx("Embedded in the PDF; draws every Vietnamese letter."),
-                _ => crate::nexus_wps::tx("A standard PDF font; Western European letters only."),
-            });
-        }
-    });
-    let changed = *family != before;
-    if changed {
-        note_picked();
-    }
-    changed
 }
 
 /// A comment date ("2026-10-26 13:39", already local) as the interface writes dates: day first
@@ -113,25 +95,15 @@ pub(crate) fn date_formats(english: &'static [&'static str]) -> &'static [&'stat
 }
 
 /// `v` with `decimals`, with a decimal comma in Vietnamese.
-pub(crate) fn number(v: f64, decimals: std::ops::RangeInclusive<usize>) -> String {
+pub fn number(v: f64, decimals: std::ops::RangeInclusive<usize>) -> String {
     let s = egui::emath::format_with_decimals_in_range(v, decimals);
     if vi() { s.replace('.', ",") } else { s }
 }
 
 /// A typed number: a decimal comma is accepted (and a dot, as typed on any keyboard).
-pub(crate) fn parse(s: &str) -> Option<f64> {
+pub fn parse(s: &str) -> Option<f64> {
     let s: String = s.trim().chars().filter(|c| !c.is_whitespace() && !matches!(c, '%' | '°')).collect();
     s.replace(',', ".").parse().ok().filter(|v: &f64| v.is_finite())
-}
-
-/// A drag value that shows and takes the interface's decimal separator.
-pub(crate) fn drag(d: egui::DragValue<'_>) -> egui::DragValue<'_> {
-    if vi() { d.custom_formatter(number).custom_parser(parse) } else { d }
-}
-
-/// A slider that shows and takes the interface's decimal separator.
-pub(crate) fn slider(s: egui::Slider<'_>) -> egui::Slider<'_> {
-    if vi() { s.custom_formatter(number).custom_parser(parse) } else { s }
 }
 
 #[cfg(test)]

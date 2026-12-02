@@ -295,7 +295,8 @@ fn comment_props_dialog<'b>(
     let appearance =
         if o.restylable { appearance } else { appearance.read_only(Some(tl!("This comment's appearance can't be changed yet.").into())) };
 
-    let modified = o.modified.as_deref().map(pdfcraft_render::pretty_date).unwrap_or_else(|| "—".into());
+    // NexusOffice (QC-PDF-04): day first in a Vietnamese interface.
+    let modified = o.modified.as_deref().map(|m| crate::nexus_vi::date(&pdfcraft_render::pretty_date(m))).unwrap_or_else(|| "—".into());
     let general = PropertiesTab::new(
         tl!("General"),
         vec![
