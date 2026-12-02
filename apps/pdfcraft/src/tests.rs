@@ -551,33 +551,27 @@ fn scratch() -> std::path::PathBuf {
     d
 }
 
-/// The control file's port and token, and every name in its folder.
-fn written(dir: &std::path::Path) -> (serde_json::Value, Vec<String>) {
-    let json = serde_json::from_str(&std::fs::read_to_string(dir.join("ctl.json")).unwrap()).unwrap();
-    let mut names: Vec<String> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-    names.sort();
-    (json, names)
+/// The control channel's token file (`--control-token-file`, the successor of the control file):
+/// starting with a port and a token file at `path`.
+fn start_with_token_file(path: &std::path::Path) -> Result<Option<(u16, String)>, String> {
+    super::control_options(Some("4242".into()), None, Some(path.to_string_lossy().into_owned()))
 }
 
 #[test]
-fn the_control_file_replaces_a_hard_link_instead_of_writing_through_it() {
-    // The file used to be opened with create + truncate, so a link planted at the path had its
-    // target truncated and overwritten with the token.
+fn the_control_token_file_never_writes_through_a_hard_link() {
+    // A link planted at the path must not have its target overwritten with the token.
     let dir = scratch();
     std::fs::write(dir.join("victim.txt"), "keep me").unwrap();
-    std::fs::hard_link(dir.join("victim.txt"), dir.join("ctl.json")).unwrap();
-    super::write_control_file(&dir.join("ctl.json").to_string_lossy(), 4242, "t0ken").unwrap();
+    std::fs::hard_link(dir.join("victim.txt"), dir.join("ctl.token")).unwrap();
+    let _ = start_with_token_file(&dir.join("ctl.token"));
     assert_eq!(std::fs::read_to_string(dir.join("victim.txt")).unwrap(), "keep me");
-    let (json, names) = written(&dir);
-    assert_eq!((json["port"].as_u64(), json["token"].as_str()), (Some(4242), Some("t0ken")));
-    assert_eq!(names, ["ctl.json", "victim.txt"], "no temporary file left behind");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn the_control_file_replaces_a_symlink_instead_of_writing_through_it() {
+fn the_control_token_file_never_writes_through_a_symlink() {
     let dir = scratch();
-    let (link, target) = (dir.join("ctl.json"), dir.join("victim.txt"));
+    let (link, target) = (dir.join("ctl.token"), dir.join("victim.txt"));
     std::fs::write(&target, "keep me").unwrap();
     #[cfg(unix)]
     let made = std::os::unix::fs::symlink(&target, &link);
@@ -589,25 +583,22 @@ fn the_control_file_replaces_a_symlink_instead_of_writing_through_it() {
         let _ = std::fs::remove_dir_all(&dir);
         return;
     }
-    super::write_control_file(&link.to_string_lossy(), 4242, "t0ken").unwrap();
+    let _ = start_with_token_file(&link);
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep me");
-    assert!(!std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
-    assert_eq!(written(&dir).0["token"].as_str(), Some("t0ken"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn the_control_file_replaces_the_one_a_previous_run_left() {
+fn a_new_control_token_file_holds_the_token_and_only_its_owner_reads_it() {
     let dir = scratch();
-    std::fs::write(dir.join("ctl.json"), r#"{"port":1,"token":"old"}"#).unwrap();
-    super::write_control_file(&dir.join("ctl.json").to_string_lossy(), 4242, "t0ken").unwrap();
-    let (json, names) = written(&dir);
-    assert_eq!(json["token"].as_str(), Some("t0ken"));
-    assert_eq!(names, ["ctl.json"]);
+    let path = dir.join("ctl.token");
+    let (port, token) = start_with_token_file(&path).unwrap().expect("a port was given");
+    assert_eq!(port, 4242);
+    assert!(std::fs::read_to_string(&path).unwrap().contains(&token), "the file carries the token the app serves");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(dir.join("ctl.json")).unwrap().permissions().mode();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o077, 0, "only the owner can read the token: {mode:o}");
     }
     let _ = std::fs::remove_dir_all(&dir);
