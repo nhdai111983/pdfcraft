@@ -13,7 +13,10 @@ const STABLE_APP_ID: &str = "ai.storyteller.pdfcraft";
 /// The subfolder autosave and recovery write inside a nightly profile.
 pub const AUTOSAVE: &str = "autosave";
 
-const STABLE_DIR_NAMES: [&str; 3] = ["pdfcraft", "PdfCraft", "PrintCraft"];
+/// NexusOffice: Nexus PDF's folders, and upstream's, which a Nexus PDF build never writes but a
+/// stable PdfCraft on the same machine may.
+const STABLE_DIR_NAMES: [&str; 5] =
+    [pdfcraft_engine::nexus::SETTINGS_DIR, pdfcraft_engine::nexus::SETTINGS_DIR_XDG, "pdfcraft", "PdfCraft", "PrintCraft"];
 const FORBIDDEN_ENV_VARS: [&str; 1] = ["PDFCRAFT_CONFIG_DIR"];
 const PORTABLE_MARKERS: [&str; 3] = ["portable.txt", "PdfCraft.portable", "PdfCraftData"];
 const PROFILE_FOLDERS: [&str; 5] = [AUTOSAVE, "logs", "single-instance", "dictionary", "Digital IDs"];
@@ -22,7 +25,7 @@ const PROFILE_FOLDERS: [&str; 5] = [AUTOSAVE, "logs", "single-instance", "dictio
 pub fn spec() -> AppProfileSpec {
     AppProfileSpec {
         app_id: "pdfcraft",
-        display_name: "PdfCraft",
+        display_name: pdfcraft_engine::nexus::APP_NAME,
         stable_dir_names: &STABLE_DIR_NAMES,
         stable_package_id: STABLE_APP_ID,
         nightly_package_id: NIGHTLY_FLATPAK_ID,
@@ -111,7 +114,7 @@ mod tests {
     fn spec_preserves_pdfcraft_isolation_contract() {
         let spec = spec();
         assert_eq!(spec.app_id, "pdfcraft");
-        assert_eq!(spec.display_name, "PdfCraft");
+        assert_eq!(spec.display_name, pdfcraft_engine::nexus::APP_NAME);
         assert_eq!(spec.stable_dir_names, &STABLE_DIR_NAMES);
         assert_eq!(spec.stable_package_id, "ai.storyteller.pdfcraft");
         assert_eq!(spec.nightly_package_id, NIGHTLY_FLATPAK_ID);
