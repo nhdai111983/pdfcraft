@@ -49,7 +49,6 @@ pub struct Session {
     pub(crate) revalidations: usize,
     /// Preferences ▸ JavaScript ▸ Enable Acrobat JavaScript, inverted. NexusOffice: off by default
     /// in this build ([`Session::new`] sets it).
-
     pub(crate) js_off: bool,
     /// Preferences ▸ Date format, when not the default (see [`dates`]).
     pub(crate) date_format: Option<String>,

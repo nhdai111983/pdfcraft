@@ -9,7 +9,7 @@ use super::place::{
     free_font_name, free_ref_name, isolation, page_fonts, page_list, place, place_at, place_inside_wrapper, shown_op, stream_tag, undrawable,
     wrapper_role,
 };
-use super::{Document, EditError, ObjRef, Object, added, backdrop, helvetica_width};
+use super::{Document, EditError, ObjRef, Object, added, backdrop};
 use pdfcraft_fonts::unicode_face;
 
 /// Commit one complete mark operation only after every selected page succeeds. The snapshot
@@ -260,7 +260,6 @@ fn add_header_footer_in_place(doc: &mut Document, pages: &[usize], hf: &HeaderFo
             // Where the new one goes, `old` stays for now, to mark its place.
             remove_recorded(doc, old, pages)?;
         }
-
     }
     let settings = hf.to_object();
     let all = page_list(doc);

@@ -229,7 +229,6 @@ pub(super) struct DrawnItem {
     pub resources: Dict,
     /// Adjusted bounding box if drawn with custom font metrics.
     pub custom_rect: Option<[f64; 4]>,
-
 }
 
 /// Content and resources for an item; `view` maps display space to user space. `taken` holds the

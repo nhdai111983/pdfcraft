@@ -47,4 +47,3 @@ pub(crate) fn ui(args: &[String]) -> Result<(), CliError> {
     stdout_line(format_args!("{}", serde_json::to_string_pretty(&result).unwrap_or_default()))?;
     Ok(())
 }
-

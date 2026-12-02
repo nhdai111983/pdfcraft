@@ -12,8 +12,12 @@ use craft::update::updater::{Action, Status};
 
 use crate::PdfCraftApp;
 
-/// Where every PdfCraft release is listed.
-pub const RELEASES_PAGE: &str = "https://github.com/storytold/pdfcraft/releases";
+/// Where every release is listed (NexusOffice: the fork's releases, never upstream's).
+pub const RELEASES_PAGE: &str = "https://github.com/nhdai111983/pdfcraft/releases";
+
+/// NexusOffice: what Help ▸ Check for updates says instead of asking upstream's releases. Nexus PDF
+/// is installed and updated by the NexusOffice installer; the app makes no update request of its own.
+pub const NEXUS_UPDATES: &str = "New versions of Nexus PDF arrive through the NexusOffice installer: install the latest NexusOffice to update.";
 
 impl PdfCraftApp {
     /// Whether the app asks for a newer release on its first frame (off until the desktop app turns it on).
@@ -25,10 +29,8 @@ impl PdfCraftApp {
     /// Help ▸ Check for updates: ask for the latest release. The result dialog opens while the
     /// updater's status is not idle ([`Self::update_logic`]).
     pub fn check_for_updates(&mut self) {
-        #[cfg(not(target_arch = "wasm32"))]
-        self.updater.check_now();
-        #[cfg(target_arch = "wasm32")]
-        self.open_url(RELEASES_PAGE);
+        // NexusOffice: no request to upstream's releases (see [`NEXUS_UPDATES`]).
+        self.notify_tr(NEXUS_UPDATES);
     }
 
     /// One frame of the update flow, before the dialog host runs: starts the checks, drives the
@@ -37,9 +39,8 @@ impl PdfCraftApp {
     pub(crate) fn update_logic(&mut self, ctx: &egui::Context) {
         self.updater.tick(ctx);
         // Settled on the first frame: a preference turned on later waits for the next start.
-        if std::mem::take(&mut self.startup_check) && self.update_check_at_start {
-            self.updater.check_at_start();
-        }
+        // NexusOffice: no check at start either: updates come with the NexusOffice installer.
+        self.startup_check = false;
         // Answer any closed check-result dialog before `show_update_check`, so dismissing or
         // restarting does not immediately reopen the dialog while `status` is still non-idle.
         let dirty: Vec<usize> = (0..self.views.len()).filter(|&i| self.has_unsaved_work(i)).collect();
@@ -117,7 +118,7 @@ impl PdfCraftApp {
         };
         match choice {
             CheckChoice::Close => self.updater.dismiss_status(),
-            CheckChoice::CheckNow | CheckChoice::CheckAgain => self.updater.check_now(),
+            CheckChoice::CheckNow | CheckChoice::CheckAgain => self.notify_tr(NEXUS_UPDATES),
             CheckChoice::Update => {
                 self.updater.request_install(clean);
             }

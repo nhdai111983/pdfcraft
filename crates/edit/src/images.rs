@@ -2472,7 +2472,6 @@ fn remove_image_crop(doc: &mut Document, p: &pdfcraft_model::Page, all: &[Conten
         // scope detection does not treat as a removable crop; say it cannot be removed rather
         // than that no crop exists.
         return Err(EditError::Invalid(if !crops(ops.len())?.is_empty() {
-
             "the image's crop may also clip what a content stream that is damaged or can't be decoded draws, so it isn't removed".into()
         } else if img.has_editor_crop() {
             "the image's Nexus PDF crop cannot be safely removed from its current scope".into()

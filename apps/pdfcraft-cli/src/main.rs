@@ -95,7 +95,6 @@ nexus-pdf-cli run    --script steps.json [--root DIR] [--report]
 nexus-pdf-cli ui     --control PORT (--control-token-file FILE | --control-token TOKEN) <method> [key=value …] [--out shot.png]
                                                            drive a running app started with --control PORT
 source: https://github.com/sonnytech-vn/pdfcraft"
-
 );
 
 fn main() -> ExitCode {

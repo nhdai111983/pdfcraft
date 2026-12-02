@@ -205,7 +205,7 @@ fn portable() -> bool {
 /// NexusOffice: Nexus PDF never had another name, and PrintCraft's folders belong to the
 /// upstream app, so a Nexus build moves nothing (it must not take PdfCraft's settings).
 fn migrate_legacy_folders() {
-    if is_nightly() || portable() {
+    if NEXUS_KEEPS_UPSTREAM_FOLDERS || is_nightly() || portable() {
         return;
     }
     let mut moves = vec![(eframe::storage_dir("PrintCraft"), eframe::storage_dir("PdfCraft"))];
@@ -764,7 +764,6 @@ fn notify_software_renderer(app: &mut PdfCraftApp, device_type: eframe::wgpu::De
         app.notify_tr("PdfCraft is drawing without a graphics processor, so it may be slow. Updating the graphics driver may help.");
     }
 }
-
 
 /// How wgpu finds a GPU. Each choice yields to its wgpu environment variable.
 ///

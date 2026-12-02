@@ -256,11 +256,12 @@ pub struct PdfCraftSettings {
 }
 
 impl Settings for PdfCraftSettings {
-    const APP_ID: &'static str = "pdfcraft";
-    const FOLDER_NAME: &'static str = "PdfCraft";
+    // NexusOffice: Nexus PDF's own folders, never upstream PdfCraft's (both may be installed).
+    const APP_ID: &'static str = pdfcraft_engine::nexus::SETTINGS_DIR_XDG;
+    const FOLDER_NAME: &'static str = pdfcraft_engine::nexus::SETTINGS_DIR;
     const SCHEMA_VERSION: u32 = 1;
-    const PORTABLE_MARKERS: &'static [&'static str] = &["portable.txt", "PdfCraft.portable"];
-    const PORTABLE_DIR: &'static str = "PdfCraftData";
+    const PORTABLE_MARKERS: &'static [&'static str] = &["portable.txt", pdfcraft_engine::nexus::PORTABLE_MARKER];
+    const PORTABLE_DIR: &'static str = pdfcraft_engine::nexus::PORTABLE_DATA_DIR;
 }
 
 /// The settings store the app reads its preferences from and writes them to.
@@ -367,10 +368,11 @@ fn legacy_folders(resolved: &craft::settings::Resolved) -> Vec<PathBuf> {
             .filter(|d| !d.is_empty())
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")));
-        folders.extend(config.map(|c| c.join("pdfcraft")));
+        folders.extend(config.map(|c| c.join(pdfcraft_engine::nexus::SETTINGS_DIR_XDG)));
     }
-    folders.extend(eframe::storage_dir("PdfCraft"));
-    folders.extend(eframe::storage_dir("PrintCraft"));
+    // NexusOffice: the earlier Nexus PDF releases kept app.ron in eframe's folder of the same
+    // name; upstream PdfCraft's and PrintCraft's folders belong to those apps.
+    folders.extend(eframe::storage_dir(pdfcraft_engine::nexus::SETTINGS_DIR));
     folders
 }
 
