@@ -145,7 +145,7 @@ const UNCATALOGUED_KEYS: [&str; 5] = [
 
 /// The NexusOffice layout's own labels that name a Microsoft product (`nexus_wps.rs`,
 /// `nexus_backstage.rs`): English key and what English shows. Vietnamese comes from
-/// `crate::nexus_wps::NEXUS_VI`, the one table of the layout's Vietnamese.
+/// `crate::nexus_words::NEXUS_VI`, the one table of the layout's Vietnamese.
 const VENDOR_FREE_NEXUS: [(&str, &str); 5] = [
     ("To Word", "To DOCX"),
     ("To PowerPoint", "To PPTX"),
@@ -162,7 +162,7 @@ pub(super) fn vendor_free(lang: &str, key: &str) -> Option<&'static str> {
     }
     let (_, en) = VENDOR_FREE_NEXUS.iter().find(|(k, _)| *k == key)?;
     if lang == "vi"
-        && let Some((_, vi)) = crate::nexus_wps::NEXUS_VI.iter().find(|(k, _)| *k == key)
+        && let Some((_, vi)) = crate::nexus_words::NEXUS_VI.iter().find(|(k, _)| *k == key)
     {
         return Some(vi);
     }
@@ -276,7 +276,7 @@ mod tests {
                 .filter(|line| !line.starts_with('#'))
                 .filter_map(|line| line.split('\t').nth(1))
                 .map(|key| crate::i18n::t(key).to_string());
-            let layout = crate::nexus_wps::NEXUS_VI.iter().map(|(en, _)| crate::nexus_wps::tx(en).to_string());
+            let layout = crate::nexus_words::NEXUS_VI.iter().map(|(en, _)| crate::nexus_words::tx(en).to_string());
             for shown in commands.chain(tools).chain(keys).chain(layout) {
                 if names_microsoft_product(&shown) {
                     offenders.push(format!("{}: {shown}", lang.code()));

@@ -32,10 +32,14 @@
 //! - [`trn`]: plural-aware (`{n}` is filled in). [`fmt`]: fill `{name}` placeholders after [`tr`];
 //!   translators may reorder placeholders freely.
 
+mod brand;
+mod nexus_catalog;
+
 use std::cell::Cell;
 use std::collections::HashSet;
 use std::sync::{Arc, LazyLock, OnceLock};
 
+pub use brand::brand;
 use craft_i18n::I18n;
 
 include!(concat!(env!("OUT_DIR"), "/craft_i18n.rs"));
@@ -540,10 +544,14 @@ pub fn current() -> Lang {
 
 /// Does `lang` have a catalog entry for this plain string? (English never does: it is the source.)
 pub fn has(lang: Lang, s: &str) -> bool {
-    lang.i18n().get(lang.lang, "", s).is_some()
+    // NexusOffice: a Nexus Vietnamese row ([`nexus_catalog`]), or one renamed at the source.
+    nexus_catalog::get(lang.code(), s).is_some()
+        || lang.i18n().get(lang.lang, "", s).is_some()
+        || brand::upstream_key(s).is_some_and(|key| lang.i18n().get(lang.lang, "", &key).is_some())
 }
 
 /// Translate an English UI string into the current language ([`tr`] with [`current`]).
+/// Interface strings only, never document or user text (see [`tr`]).
 pub fn t(s: &str) -> &str {
     tr(current(), s)
 }
@@ -556,8 +564,31 @@ pub fn key_name(s: &str) -> &str {
 }
 
 /// Translate an English UI string; unknown strings come back unchanged.
+///
+/// NexusOffice: what comes back is branded ([`brand`]: "PdfCraft" reads "Nexus PDF" in every
+/// language, English included). So `s` must be an interface string, **never document or user
+/// text** (file names, field values, comment text): those are shown as they are, not looked up.
+/// An untranslated `s` is branded only when it is a key of a bundled catalog. A label that names a
+/// Microsoft product ("Export to Word…") reads with the format's name instead, in English and
+/// Vietnamese ([`brand`]'s `vendor_free`).
 pub fn tr(lang: Lang, s: &str) -> &str {
-    lang.i18n().t(lang.lang, s)
+    // NexusOffice: labels that name a Microsoft product name the file format instead (brand.rs).
+    if let Some(shown) = brand::vendor_free(lang.code(), s) {
+        return shown;
+    }
+    // NexusOffice: the Nexus Vietnamese rows ([`nexus_catalog`]) come before craft-i18n's.
+    if let Some(shown) = nexus_catalog::get(lang.code(), s) {
+        return shown;
+    }
+    let i18n = lang.i18n();
+    if let Some(translated) = i18n.get(lang.lang, "", s) {
+        return brand::branded(translated);
+    }
+    // An engine message renamed at the source ("reinstall Nexus PDF") keeps upstream's translation.
+    match brand::upstream_key(s).and_then(|key| i18n.get(lang.lang, "", &key).map(brand::interned)) {
+        Some(translated) => translated,
+        None => brand::branded_key(s),
+    }
 }
 
 /// How the layers below say their own sentences in the current language.
@@ -573,13 +604,23 @@ pub fn words(wording: &str) -> String {
 
 /// Like [`tr`], for an English string that needs a disambiguating `context`.
 pub fn tr_ctx<'a>(lang: Lang, context: &str, s: &'a str) -> &'a str {
-    lang.i18n().tc(lang.lang, context, s)
+    // NexusOffice: a context's own row wins, branded; otherwise the plain lookup ([`tr`]: the
+    // Nexus Vietnamese rows, then craft-i18n's plain row, then the English).
+    match lang.i18n().get(lang.lang, context, s) {
+        Some(translated) => brand::branded(translated),
+        None => tr(lang, s),
+    }
 }
 
 /// A string keyed by its command id, falling back to the translation of the English `label`. Only
 /// PdfCraft's own `@id` rows count ([`own_id`]).
 pub fn tr_id<'a>(lang: Lang, id: &str, label: &'a str) -> &'a str {
-    if own_id(lang, id, label) { lang.i18n().tid(lang.lang, id, label) } else { tr(lang, label) }
+    // NexusOffice: a label naming a Microsoft product names the format (brand.rs); rows branded.
+    if brand::vendor_free(lang.code(), label).is_none() && own_id(lang, id, label) {
+        brand::branded(lang.i18n().tid(lang.lang, id, label))
+    } else {
+        tr(lang, label)
+    }
 }
 
 /// A platform service's message in the current language: its catalog id's row, else the translation of its English.
@@ -651,7 +692,8 @@ pub fn edit_label(label: &pdfcraft_engine::Label) -> String {
     if let Some(name) = label.value.as_deref().filter(|_| label.wording == "{batch}") {
         return t(name).to_owned();
     }
-    label.said(t(label.wording))
+    // NexusOffice: wordings of the fork's own edits (Load installed font) are in its table.
+    label.said(crate::nexus_words::tx(label.wording))
 }
 
 /// A command label such as "Undo Insert pages from a.pdf" in the current language. A catalog
@@ -677,8 +719,11 @@ pub fn command_label(text: &str) -> String {
 /// label.
 pub fn menu_label(id: &str, label: &str) -> String {
     let lang = current();
-    match own_id(lang, id, label).then(|| lang.i18n().get(lang.lang, "@id", id)).flatten() {
-        Some(translated) => translated.to_owned(),
+    // NexusOffice: a label naming a Microsoft product names the format instead (brand.rs), and
+    // an `@id` row is branded like every other lookup.
+    let own = brand::vendor_free(lang.code(), label).is_none() && own_id(lang, id, label);
+    match own.then(|| lang.i18n().get(lang.lang, "@id", id)).flatten() {
+        Some(translated) => brand::brand(translated).into_owned(),
         None => command_label(label),
     }
 }
@@ -687,7 +732,9 @@ pub fn menu_label(id: &str, label: &str) -> String {
 /// The form is the language's CLDR category; `{n}` is written in `0`–`9` without grouping or
 /// isolate marks, as PdfCraft always has.
 pub fn trn(lang: Lang, n: u64, one: &str, other: &str) -> String {
-    lang.i18n().trn_plain(lang.lang, n, one, other)
+    let text = lang.i18n().trn_plain(lang.lang, n, one, other);
+    // NexusOffice: a plural message names Nexus PDF where upstream's says PdfCraft (brand.rs).
+    if brand::names_upstream(&text) { brand::brand(&text).into_owned() } else { text }
 }
 
 /// `name` lowercased with the Latin accents that occur in language names folded away, so a

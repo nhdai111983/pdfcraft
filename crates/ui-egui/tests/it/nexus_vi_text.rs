@@ -9,15 +9,23 @@ use egui_kittest::kittest::Queryable;
 use pdfcraft_engine::{FontFamily, MarkKind};
 use pdfcraft_ui_egui::PdfCraftApp;
 
+/// Runs command `id` the way a menu does.
+fn run(h: &mut Harness<'static, PdfCraftApp>, id: &str) -> bool {
+    let ctx = h.ctx.clone();
+    h.state_mut().execute(&ctx, id)
+}
+
 /// The warning shown for text the PDF fonts can't draw, in Vietnamese.
 const REFUSED: &str = "không thể vẽ";
 
 fn harness() -> Harness<'static, PdfCraftApp> {
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_step_dt(0.25).build_eframe(move |_cc| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "vi").unwrap();
-        app.open_bytes("form.pdf", None, include_bytes!("data/form.pdf").to_vec()).unwrap();
-        app.set_option("zoom", "150").unwrap();
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_step_dt(0.25).build_eframe(move |cc| {
+        crate::support::install_runtime(&cc.egui_ctx);
+        let ctx = egui::Context::default();
+        let mut app = crate::control::new_app();
+        app.set_option(&ctx, "language", "vi").unwrap();
+        app.open_bytes(&ctx, "form.pdf", None, include_bytes!("../data/form.pdf").to_vec()).unwrap();
+        app.set_option(&ctx, "zoom", "150").unwrap();
         app
     });
     for _ in 0..60 {
@@ -58,7 +66,7 @@ fn vietnamese_add_text_is_written_in_inter() {
         return;
     }
     let mut h = harness();
-    assert!(h.state_mut().execute("edit.text"));
+    assert!(run(&mut h, "edit.text"));
     h.run_steps(2);
     let p = at(&h, 40.0, 300.0);
     click(&mut h, p);
@@ -89,7 +97,7 @@ fn vietnamese_watermark_and_header_dialogs_offer_ok() {
         return;
     }
     let mut h = harness();
-    assert!(h.state_mut().execute("edit.watermark"));
+    assert!(run(&mut h, "edit.watermark"));
     h.state_mut().marks_draft.wm.text = "TÀI LIỆU MẬT — Đắk Lắk".into();
     h.run_steps(3);
     assert_eq!(h.state().marks_draft.wm.font, FontFamily::Inter, "Vietnamese starts in Inter");
@@ -100,7 +108,7 @@ fn vietnamese_watermark_and_header_dialogs_offer_ok() {
     let id = h.state().views[0].id;
     assert!(h.state().session.get(id).unwrap().marks().contains(&MarkKind::Watermark), "the watermark was applied");
 
-    assert!(h.state_mut().execute("edit.header_footer"));
+    assert!(run(&mut h, "edit.header_footer"));
     h.state_mut().marks_draft.hf.text[1] = "Công ty Ánh Dương".into();
     h.run_steps(3);
     assert!(h.query_by_label_contains(REFUSED).is_none(), "no refusal for the header");

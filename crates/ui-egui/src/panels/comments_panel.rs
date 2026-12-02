@@ -24,7 +24,6 @@ use crate::panels::Nav;
 /// Where a new note goes: this far from the page's right edge and down from its top, in page units.
 const NOTE_FROM_RIGHT: f32 = 44.0;
 const NOTE_FROM_TOP: f32 = 24.0;
-
 /// Reader-friendly names for annotation subtypes (the PDF names are shown in tooltips).
 pub fn subtype_label(s: &str) -> &str {
     match s {
