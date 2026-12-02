@@ -571,9 +571,11 @@ impl Launch {
 /// The language the interface starts in: the last valid `--language`, else the saved preference,
 /// else the system's, as the app applies them once it is created.
 fn startup_lang(saved: Option<&str>, options: &[(String, String)]) -> pdfcraft_ui_egui::i18n::Lang {
-    use pdfcraft_ui_egui::i18n::{AUTO, Lang, normalize_pref};
+    use pdfcraft_ui_egui::i18n::{Lang, normalize_pref};
     let given = options.iter().rev().filter(|(key, _)| key == "language").find_map(|(_, value)| normalize_pref(value));
-    Lang::from_pref(given.or_else(|| saved.and_then(normalize_pref)).unwrap_or(AUTO))
+    // NexusOffice: Vietnamese unless the user picked another language.
+    const NEXUS_DEFAULT: &str = "vi";
+    Lang::from_pref(given.or_else(|| saved.and_then(normalize_pref)).unwrap_or(NEXUS_DEFAULT))
 }
 
 /// Installs the framework runtime on eframe's context, with the root window's frame and the

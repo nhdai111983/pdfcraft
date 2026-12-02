@@ -108,8 +108,10 @@ fn main() {
 /// The language the interface starts in: the saved preference, else the browser's.
 #[cfg(target_arch = "wasm32")]
 fn startup_lang(saved: Option<&str>) -> pdfcraft_ui_egui::i18n::Lang {
-    use pdfcraft_ui_egui::i18n::{AUTO, Lang, normalize_pref};
-    Lang::from_pref(saved.and_then(normalize_pref).unwrap_or(AUTO))
+    use pdfcraft_ui_egui::i18n::{Lang, normalize_pref};
+    // NexusOffice: Vietnamese unless the user picked another language.
+    const NEXUS_DEFAULT: &str = "vi";
+    Lang::from_pref(saved.and_then(normalize_pref).unwrap_or(NEXUS_DEFAULT))
 }
 
 /// Installs the framework runtime on eframe's context, with the interface fonts of `lang`. Once
