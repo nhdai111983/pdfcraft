@@ -62,7 +62,8 @@ fn startup_breadcrumbs_reach_the_portable_log_before_quit() {
             .unwrap(),
     );
     let deadline = Instant::now() + Duration::from_secs(60);
-    let log = root.join("PdfCraftData/logs/pdfcraft.log");
+    // NexusOffice: a portable Nexus PDF keeps its data in `NexusPDFData` beside the program.
+    let log = root.join("NexusPDFData/logs/pdfcraft.log");
     let mut socket = loop {
         if log.exists()
             && std::fs::read_to_string(&log).unwrap_or_default().contains("first UI pass finished")

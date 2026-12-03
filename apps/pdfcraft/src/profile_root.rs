@@ -18,7 +18,9 @@ pub const AUTOSAVE: &str = "autosave";
 const STABLE_DIR_NAMES: [&str; 5] =
     [pdfcraft_engine::nexus::SETTINGS_DIR, pdfcraft_engine::nexus::SETTINGS_DIR_XDG, "pdfcraft", "PdfCraft", "PrintCraft"];
 const FORBIDDEN_ENV_VARS: [&str; 1] = ["PDFCRAFT_CONFIG_DIR"];
-const PORTABLE_MARKERS: [&str; 3] = ["portable.txt", "PdfCraft.portable", "PdfCraftData"];
+/// NexusOffice: Nexus PDF's portable marker and data folder, and upstream's.
+const PORTABLE_MARKERS: [&str; 5] =
+    ["portable.txt", pdfcraft_engine::nexus::PORTABLE_MARKER, pdfcraft_engine::nexus::PORTABLE_DATA_DIR, "PdfCraft.portable", "PdfCraftData"];
 const PROFILE_FOLDERS: [&str; 5] = [AUTOSAVE, "logs", "single-instance", "dictionary", "Digital IDs"];
 
 /// Builds PDFCraft's [`AppProfileSpec`] for `craft_nightly` validation.
