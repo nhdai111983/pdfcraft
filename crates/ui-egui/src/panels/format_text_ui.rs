@@ -1043,7 +1043,8 @@ mod tests {
         let mut draft = open_draft(&mut app);
         draft.text = "γραφή φ".into();
         app.views[0].session.content.draft = Some(draft.clone());
-        assert!(app.views[0].session.content.blocked().is_some(), "standard font blocks Greek phi");
+        // NexusOffice (QC-PDF-01): a standard font draws Greek through the embedded Unicode face, so nothing blocks it.
+        assert!(app.views[0].session.content.blocked().is_none(), "the Unicode face draws Greek phi");
         apply(&ctx, &mut app, 0, Target::Draft(Box::new(draft)), &pick);
         assert_eq!(app.views[0].session.content.blocked(), None, "custom font unblocks Greek phi");
         assert_eq!(item(&app).text, "γραφή φ");

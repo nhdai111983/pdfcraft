@@ -300,6 +300,7 @@ fn a_save_action_queued_with_a_rejected_value_does_not_run() {
     let (mut h, files, jobs) = shown_with_picks();
     let ctx = egui::Context::default();
     let app = h.state_mut();
+    app.session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
     app.open_bytes(&ctx, "order.pdf", None, validated_form()).unwrap();
     app.active = Some(0);
     let view = &mut app.views[0];

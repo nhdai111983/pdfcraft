@@ -477,6 +477,7 @@ mod review_tests {
     fn a_script_prompt_blocks_document_input_until_answered() {
         let ctx = &egui::Context::default();
         let mut app = PdfCraftApp::for_unit_tests();
+        app.session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
         let bytes = app.session.create_blank(200.0, 300.0, 1).unwrap();
         app.open_bytes(ctx, "synthetic.pdf", None, bytes.to_vec()).unwrap();
         let id = app.active_ids().unwrap().1;
@@ -523,6 +524,7 @@ mod review13_ui_tests {
         let clipboard = Clipboard::new(EventClipboard::new(|| 0, |_| Ok(0)));
         let services = crate::AppServices::new(Wake::none(), clipboard, None, None, intake, FileWatch::new(Wake::none()).inline());
         let mut app = PdfCraftApp::with_host(Arc::new(host), services);
+        app.session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
         app.set_option(&egui::Context::default(), "language", "en").unwrap();
         let bytes = app.session.create_blank(200.0, 300.0, 2).unwrap();
         app.open_bytes(ctx, "synthetic.pdf", None, bytes.to_vec()).unwrap();
@@ -676,6 +678,7 @@ mod link_script_tests {
         let path = if cfg!(windows) { "/C/abs/other.pdf" } else { "/abs/other.pdf" };
         let script = format!("getField\\('log'\\).value = app.popUpMenuEx\\({{cName:'A', cReturn:'a'}}\\) + event.type; app.openDoc\\('{path}'\\);");
         let mut app = PdfCraftApp::for_unit_tests();
+        app.session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
         app.open_bytes(ctx, "link.pdf", None, linked(&script)).unwrap();
         let id = app.active_ids().unwrap().1;
         app.run_link_script(ctx, id, 0, 0);
