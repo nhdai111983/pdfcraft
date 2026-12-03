@@ -1308,6 +1308,7 @@ fn the_viewer_runs_the_pages_open_action_and_its_timers() {
         crate::support::install_runtime(&cc.egui_ctx);
         {
             let mut app = crate::control::new_app();
+            app.session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
             app.set_option(&egui::Context::default(), "language", "en").unwrap();
             app.open_bytes(&egui::Context::default(), "timer.pdf", None, PAGE_TIMER.to_vec()).expect("opens");
             app
@@ -1329,6 +1330,7 @@ fn page_actions_and_timers_wait_under_a_dialog() {
         crate::support::install_runtime(&cc.egui_ctx);
         {
             let mut app = crate::control::new_app();
+            app.session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
             app.set_option(&egui::Context::default(), "language", "en").unwrap();
             app.open_bytes(&egui::Context::default(), "timer.pdf", None, PAGE_TIMER.to_vec()).expect("opens");
             assert!(app.execute(&egui::Context::default(), "help.shortcuts"), "the shortcuts dialog opens");
@@ -1362,6 +1364,7 @@ fn timers_wait_for_the_page_a_page_action_goes_to() {
         crate::support::install_runtime(&cc.egui_ctx);
         {
             let mut app = crate::control::new_app();
+            app.session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
             app.set_option(&egui::Context::default(), "language", "en").unwrap();
             app.open_bytes(&egui::Context::default(), "hop.pdf", None, PAGE_HOP.to_vec()).expect("opens");
             app
@@ -1414,6 +1417,7 @@ fn a_timer_writing_the_focused_field_shows_in_its_editor() {
         crate::support::install_runtime(&cc.egui_ctx);
         {
             let mut app = crate::control::new_app();
+            app.session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
             app.set_option(&egui::Context::default(), "language", "en").unwrap();
             app.open_bytes(&egui::Context::default(), "clock.pdf", None, FIELD_TIMER.to_vec()).expect("opens");
             app.set_option(&egui::Context::default(), "left", "closed").unwrap();
@@ -1465,6 +1469,7 @@ fn buttons_take_presses_as_the_scripts_show_them() {
         crate::support::install_runtime(&cc.egui_ctx);
         {
             let mut app = crate::control::new_app();
+            app.session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
             app.set_option(&egui::Context::default(), "language", "en").unwrap();
             app.open_bytes(&egui::Context::default(), "frames.pdf", None, SHOWN_BY_SCRIPT.to_vec()).expect("opens");
             app

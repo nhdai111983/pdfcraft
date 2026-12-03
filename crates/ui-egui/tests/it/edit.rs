@@ -49,9 +49,13 @@ fn add_text_with_custom_unicode_font_succeeds_and_roundtrips() {
     // Greek text containing phi (U+03C6) reported in issue #4978 ("γραφή").
     let greek_text = "γραφή (Greek text with φ)";
 
-    // Standard text without font_resource would be flagged as undrawable by first_undrawable.
+    // NexusOffice (QC-PDF-01): text in a standard font that WinAnsi can't encode is drawn with the
+    // embedded Unicode face, which has Greek, so the standard font takes it too; only a letter that
+    // face lacks is refused.
     let standard_attempt = AddedText { rect: [40.0, 195.0, 240.0, 220.0], text: greek_text.to_string(), ..Default::default() };
-    assert!(pdfcraft_engine::first_undrawable(&standard_attempt).is_some(), "standard font must refuse Greek phi");
+    assert_eq!(pdfcraft_engine::first_undrawable(&standard_attempt), None, "the Unicode face draws Greek phi");
+    let no_face = AddedText { text: "\u{1F600}".to_string(), ..standard_attempt.clone() };
+    assert!(pdfcraft_engine::first_undrawable(&no_face).is_some(), "a letter no face has is still refused");
 
     // With custom font_resource, first_undrawable returns None.
     let custom_added =

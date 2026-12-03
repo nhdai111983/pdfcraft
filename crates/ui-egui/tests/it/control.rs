@@ -1613,6 +1613,8 @@ fn invalid_panel_requests_change_nothing() {
 #[test]
 fn a_script_opened_panel_shows() {
     let (mut h, c) = harness();
+    // NexusOffice: JavaScript is off by default; this test runs a script.
+    h.state_mut().session.set_javascript(true);
     ok(&mut h, &c, "ui.set", json!({"key":"panel", "value":"pages"}));
     h.run_steps(3);
     assert!(h.query_by_label("This document has no bookmarks.").is_none());

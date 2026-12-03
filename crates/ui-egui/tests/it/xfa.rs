@@ -40,6 +40,7 @@ fn open(bytes: Vec<u8>) -> Harness<'static, PdfCraftApp> {
         crate::support::install_runtime(&cc.egui_ctx);
         {
             let mut app = crate::control::new_app();
+            app.session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
             app.set_option(&egui::Context::default(), "language", "en").unwrap();
             app.open_bytes(&egui::Context::default(), "form.pdf", None, bytes).expect("opens");
             app

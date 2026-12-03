@@ -5,9 +5,11 @@
 use craft::ui::contract::Show as _;
 use craft::ui::display::{Picture, PictureSize};
 
-const MARK: &[u8] = include_bytes!("../../../docs/brand/artcraft-mark.svg");
+/// NexusOffice: the Nexus PDF mark (`nexus/assets/nexus-pdf.svg`, SonnyTech's own drawing), where upstream drew
+/// the ArtCraft mark: the ArtCraft logos are upstream's trademarks and Nexus PDF doesn't show them.
+const MARK: &[u8] = include_bytes!("../../../nexus/assets/nexus-pdf.svg");
 
-/// The square ArtCraft mark at `size`.
+/// The square Nexus PDF mark at `size`.
 pub(crate) fn mark(ui: &mut egui::Ui, size: PictureSize) {
-    let _ = Picture::svg("ArtCraft".to_string(), MARK).extent(size).show(ui);
+    let _ = Picture::svg(pdfcraft_engine::nexus::APP_NAME.to_string(), MARK).extent(size).show(ui);
 }

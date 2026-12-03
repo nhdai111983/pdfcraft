@@ -27,6 +27,7 @@ fn scripted_harness(
         {
             let mut app = PdfCraftApp::with_host(host, crate::control::services());
             app.set_option(&egui::Context::default(), "language", "en").unwrap();
+            app.session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
             app.open_bytes(&egui::Context::default(), name, None, bytes).unwrap();
             app.set_option(&egui::Context::default(), "left", "closed").unwrap();
             app.set_option(&egui::Context::default(), "zoom", zoom).unwrap();
@@ -1163,6 +1164,7 @@ fn pressing_another_text_field_validates_the_refused_value_once() {
         crate::support::install_runtime(&cc.egui_ctx);
         {
             let mut app = crate::control::new_app();
+            app.session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
             app.set_option(&egui::Context::default(), "language", "en").unwrap();
             app.open_bytes(&egui::Context::default(), "order.pdf", None, validated_form_with_note()).unwrap();
             app.set_option(&egui::Context::default(), "left", "closed").unwrap();
@@ -1230,6 +1232,7 @@ fn a_value_the_validate_action_rejects_reverts_and_tab_moves_on() {
         crate::support::install_runtime(&cc.egui_ctx);
         let mut app = crate::control::new_app();
         app.set_option(&egui::Context::default(), "language", "en").unwrap();
+        app.session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
         app.open_bytes(&egui::Context::default(), "rows.pdf", None, range_and_script_validated_form()).unwrap();
         app.set_option(&egui::Context::default(), "left", "closed").unwrap();
         app.set_option(&egui::Context::default(), "zoom", "150").unwrap();
@@ -1548,6 +1551,7 @@ mod revert_tests {
 #[test]
 fn calculated_field_and_script_side_effect_on_another_page_re_render() {
     let mut h = harness();
+    h.state_mut().session.set_javascript(true);
     let ctx_h = h.ctx.clone();
     assert!(h.state_mut().apply_edit(&ctx_h, pdfcraft_engine::Edit::InsertBlankPage { at: 1, width: 300.0, height: 400.0 }));
     let ctx_h = h.ctx.clone();
@@ -1597,6 +1601,7 @@ fn overlay_clears_after_fresh_tiles_zoom_then_edit_and_rejected_edit() {
     assert!(!h.state().views[0].session.forms.unbaked.contains(&("name".to_string(), 0)));
 
     // 2. Rejected edit: typing rejected by validate script leaves unbaked clean.
+    h.state_mut().session.set_javascript(true); // NexusOffice: JavaScript is off by default
     let ctx_h = h.ctx.clone();
     assert!(h.state_mut().apply_edit(
         &ctx_h,
@@ -2035,6 +2040,7 @@ fn a_form_button_opens_only_a_real_pdf_and_returns_to_the_tab_it_opened() {
         crate::support::install_runtime(&cc.egui_ctx);
         {
             let mut app = crate::control::app_with_files(host_files);
+            app.session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
             app.set_option(&egui::Context::default(), "language", "en").unwrap();
             app.open_bytes(&egui::Context::default(), "form.pdf", None, guide_fixture()).unwrap();
             // Another document named like the attachment, its bytes the attachment's and an update.
@@ -2074,6 +2080,7 @@ fn a_form_button_opens_its_attached_instructions_in_a_new_tab() {
         crate::support::install_runtime(&cc.egui_ctx);
         {
             let mut app = crate::control::new_app();
+            app.session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
             app.set_option(&egui::Context::default(), "language", "en").unwrap();
             app.open_bytes(&egui::Context::default(), "form.pdf", None, guide_fixture()).unwrap();
             app
@@ -2259,6 +2266,7 @@ fn a_combo_box_without_edit_takes_no_typing() {
 #[test]
 fn a_form_button_shows_and_hides_the_attachments_panel() {
     let mut h = harness();
+    h.state_mut().session.set_javascript(true); // NexusOffice: JavaScript is off by default
     h.set_option("panel", "none").unwrap();
     h.run_steps(2);
     let id = h.state().views[0].id;

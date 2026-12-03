@@ -1,5 +1,5 @@
-//! Community links: the About dialog shows the credits, and the home screen's community card
-//! closes for the run.
+//! Community links: the About dialog shows the credits, and the home screen's card closes for
+//! the run. NexusOffice: the card is Nexus PDF's (no ArtCraft community, no Discord).
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -21,13 +21,17 @@ fn harness(setup: impl FnOnce(&mut PdfCraftApp) + 'static) -> Harness<'static, P
 
 #[test]
 fn home_community_card_closes_for_this_run() {
+    // NexusOffice: the card is the Nexus PDF card (name, suite, source code), closable as upstream's.
+    let card = "Part of the NexusOffice suite by SonnyTech. Free and open source.";
     let mut h = harness(|_| {});
-    h.get_by_role_and_label(egui::accesskit::Role::Group, "Join the ArtCraft community");
-    h.get_by_role_and_label(egui::accesskit::Role::Group, "Join the ArtCraft community").get_by_label("Close").click();
+    h.get_by_role_and_label(egui::accesskit::Role::Group, card);
+    assert_eq!(h.query_all_by_label_contains("ArtCraft").count(), 0, "no ArtCraft community");
+    assert_eq!(h.query_all_by_label_contains("Discord").count(), 0, "no Discord");
+    h.get_by_role_and_label(egui::accesskit::Role::Group, card).get_by_label("Close").click();
     h.run_steps(2);
     assert!(h.state().community_card_closed);
-    assert!(h.query_by_label("Join the ArtCraft community").is_none());
-    assert!(h.query_by_label("Join our Discord").is_none());
+    assert!(h.query_by_label(card).is_none());
+    assert!(h.query_by_label("Nexus PDF on GitHub").is_none());
     // Not remembered: a fresh app shows the card again.
     assert!(!crate::control::new_app().community_card_closed);
 }

@@ -18,6 +18,10 @@ pub(crate) fn tx(s: &str) -> &str {
 pub(crate) const NEXUS_VI: &[(&str, &str)] = &[
     // QC wave 1 (PDF): fonts for page text and marks, default texts, page box names.
     ("Vietnamese", "tiếng Việt"),
+    (
+        "Part of the NexusOffice suite by SonnyTech. Free and open source.",
+        "Thuộc bộ ứng dụng văn phòng NexusOffice của SonnyTech. Miễn phí, mã nguồn mở.",
+    ),
     ("Embedded in the PDF; draws every Vietnamese letter.", "Được nhúng vào PDF; có đủ mọi chữ tiếng Việt."),
     ("A standard PDF font; Western European letters only.", "Phông chuẩn của PDF; chỉ có chữ Tây Âu."),
     ("Some items here are still being built.", "Một số mục ở đây đang được hoàn thiện."),

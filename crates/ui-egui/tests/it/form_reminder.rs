@@ -252,7 +252,8 @@ fn a_hidden_form_reminder_does_not_hide_xfa_notices() {
     h.get_by_label_contains("Dynamic XFA form laid out from its template:");
     let runaway = "function f() { for (var j = 0; j &lt; 99999; j++) {} } for (var k = 0; k &lt; 5000; k++) f();";
     let template = template.replace("if (qty.rawValue === null) qty.rawValue = 2;", runaway);
-    let mut h = harness(Some(legacy(r#"{"show_form_field_reminder":false}"#)), pdfcraft_xfa::fixtures::shell(&template));
+    // NexusOffice: JavaScript starts off, and a script that never runs can't run too long.
+    let mut h = harness(Some(legacy(r#"{"show_form_field_reminder":false,"javascript":true}"#)), pdfcraft_xfa::fixtures::shell(&template));
     let id = h.state().views[0].id;
     assert!(h.state().session.get(id).unwrap().xfa_scripts_off());
     for card in craft::ui::runtime::toast::cards(&h.ctx, &craft::ui::runtime::env::WindowKey::main()) {
