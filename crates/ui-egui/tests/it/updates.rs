@@ -1,13 +1,12 @@
 //! Help ▸ Check for updates (issue #28), with stand-in release sources (no network): the source is
-//! the `CheckSource` given in the services the app is built with.
+//! the `CheckSource` given in the services the app is built with. NexusOffice: Nexus PDF never asks a
+//! release source; new versions arrive through the NexusOffice installer, and the app says so.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 
 use craft::host::Host;
-use craft::ui::dialog::StackDialog;
-use craft::update::stack_dialogs::{CheckChoice, UpdateCheckDialog, UpdatePromptDialog};
+use craft::update::stack_dialogs::{UpdateCheckDialog, UpdatePromptDialog};
 use craft::update::updater::CheckSource;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -79,40 +78,34 @@ fn update_dialog_open(h: &Harness<'static, PdfCraftApp>) -> bool {
     h.state().dialogs.is_open::<UpdateCheckDialog>() || h.state().dialogs.is_open::<UpdatePromptDialog>()
 }
 
+/// NexusOffice: Help ▸ Check for updates asks no release source (upstream's would be
+/// `storytold/pdfcraft`) and opens no update dialog; it says new versions come with the
+/// NexusOffice installer.
 #[test]
-fn a_newer_release_is_offered_for_download() {
-    #[cfg(target_os = "linux")]
-    {
-        const FIXTURE: &str = "PDFCRAFT_TEST_UPDATE_DOWNLOAD_FIXTURE";
-        if craft::update::self_update::is_self_updating(&pdfcraft_ui_egui::UPDATE_APP) {
-            assert!(std::env::var_os(FIXTURE).is_none(), "the fixture must be detected as a Cargo build");
-            // nextest's extracted archive can omit Cargo's metadata. Give the child a
-            // private build directory with the marker the updater uses to identify it.
-            let current = std::env::current_exe().unwrap();
-            let build = tempfile::tempdir_in(current.parent().unwrap()).unwrap();
-            std::fs::write(build.path().join(".rustc_info.json"), "{}").unwrap();
-            let exe = build.path().join("update-download-test");
-            if std::fs::hard_link(&current, &exe).is_err() {
-                std::fs::copy(&current, &exe).unwrap();
-            }
-            let output = std::process::Command::new(exe)
-                .args(["--exact", "updates::a_newer_release_is_offered_for_download", "--nocapture"])
-                .env(FIXTURE, "1")
-                .env_remove(craft::update::self_update::DEV_VAR)
-                .output()
-                .unwrap();
-            assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
-            assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
-            return;
-        }
-    }
-    let mut h = harness(Ok(Some("v99.0.0")));
+fn check_for_updates_points_at_the_nexusoffice_installer() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let source = counting_source(&calls);
+    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(move |cc| {
+        crate::support::install_runtime(&cc.egui_ctx);
+        app_asking(source)
+    });
     assert!(h.execute("help.check_updates"));
     settle(&mut h);
-    assert!(update_dialog_open(&h), "the found release is offered in a dialog");
-    h.key_press(egui::Key::Escape);
-    h.run_steps(3);
-    assert!(!update_dialog_open(&h), "Escape closes the dialog");
+    let shown = crate::support::shown_notice(&h);
+    assert!(shown.as_deref().is_some_and(|t| t.contains("NexusOffice installer")), "the installer is named: {shown:?}");
+    assert!(!update_dialog_open(&h), "no update dialog");
+    assert_eq!(calls.load(SeqCst), 0, "no release source is asked");
+}
+
+#[test]
+fn check_for_updates_speaks_vietnamese() {
+    let mut h = harness(Ok(Some("v99.0.0")));
+    h.state_mut().set_option(&egui::Context::default(), "language", "vi").unwrap();
+    h.run_steps(2);
+    assert!(h.execute("help.check_updates"));
+    settle(&mut h);
+    let shown = crate::support::shown_notice(&h);
+    assert!(shown.as_deref().is_some_and(|t| t.contains("được cập nhật qua trình cài đặt NexusOffice")), "{shown:?}");
 }
 
 /// The desktop app's start, with `settings` applied, and the count of what the source was asked.
@@ -147,16 +140,17 @@ fn check_at_start_saved(app: &PdfCraftApp) -> bool {
     app.settings_snapshot().layout.update_check_at_start.unwrap_or(true)
 }
 
+/// NexusOffice: the check at start never reaches the network, whether its preference is on (the
+/// default, as upstream's) or off, and the choice is still kept.
 #[test]
-fn the_preference_keeps_the_check_at_start_from_reaching_the_network() {
+fn the_check_at_start_never_reaches_the_network() {
     let calls = Arc::new(AtomicUsize::new(0));
     assert!(check_at_start_saved(&app_asking(counting_source(&calls))), "on by default");
 
-    // The same start with the preference left on does ask, so a count of none below means
-    // the preference held the check back and not that it hadn't run yet.
     let (mut h, calls) = started_with("{}");
-    run_until_asked(&mut h, &calls, std::time::Duration::from_secs(30));
-    assert_eq!(calls.load(SeqCst), 1, "on, the app asks at start");
+    run_until_asked(&mut h, &calls, std::time::Duration::from_secs(2));
+    assert_eq!(calls.load(SeqCst), 0, "on, nothing is asked at start either");
+    assert!(!update_dialog_open(&h));
 
     let (mut h, calls) = started_with(r#"{"update_check_at_start": false}"#);
     run_until_asked(&mut h, &calls, std::time::Duration::from_millis(500));
@@ -166,11 +160,11 @@ fn the_preference_keeps_the_check_at_start_from_reaching_the_network() {
     restarted.apply_settings(&h.state().settings_snapshot());
     assert!(!check_at_start_saved(&restarted), "the choice is kept");
 
-    // Help ▸ Check for updates still asks.
+    // Help ▸ Check for updates asks nothing either.
     assert!(h.execute("help.check_updates"));
     settle(&mut h);
-    assert_eq!(calls.load(SeqCst), 1);
-    assert!(update_dialog_open(&h), "the release the source offered is on screen");
+    assert_eq!(calls.load(SeqCst), 0);
+    assert!(!update_dialog_open(&h));
 }
 
 #[test]
@@ -181,16 +175,12 @@ fn settings_from_the_old_opt_in_leave_the_check_at_start_on() {
     assert_ne!(app.settings_snapshot().layout.update_check_at_start, Some(false));
 }
 
-/// An app with an unsaved change to a form in a new temporary folder, which Save writes without
-/// asking where; its update has installed and the check dialog says so. Returns the document's
-/// path too.
-fn app_with_unsaved_file(test: &str) -> (Harness<'static, PdfCraftApp>, PathBuf) {
-    let dir = std::env::temp_dir().join(format!("pdfcraft-ui-updates-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("source.pdf");
+/// NexusOffice: an update the updater has ready (upstream's Restart to Update) is never offered:
+/// Help ▸ Check for updates opens no dialog, so there is no restart to ask about, and the app stays
+/// open with its unsaved change.
+#[test]
+fn a_ready_update_is_never_offered_and_unsaved_work_stays() {
     let bytes = include_bytes!("../data/form.pdf").to_vec();
-    std::fs::write(&path, &bytes).unwrap();
     let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(move |cc| {
         crate::support::install_runtime(&cc.egui_ctx);
         let updater = craft::update::updater::Updater::ready_for_tests(&pdfcraft_ui_egui::UPDATE_APP, "0.1.0", release("v99.0.0"), || Ok(()));
@@ -201,65 +191,12 @@ fn app_with_unsaved_file(test: &str) -> (Harness<'static, PdfCraftApp>, PathBuf)
     });
     h.run_steps(2);
     let app = h.state_mut();
-    app.open_bytes(&egui::Context::default(), "source.pdf", Some(path.to_string_lossy().into_owned()), bytes).unwrap();
+    app.open_bytes(&egui::Context::default(), "source.pdf", None, bytes).unwrap();
     assert!(app.apply_edit(&egui::Context::default(), Edit::SetFieldValue { name: "name".into(), value: FieldValue::Text("Changed".into()) }));
     assert!(h.execute("help.check_updates"));
     settle(&mut h);
-    assert!(h.state().dialogs.is_open::<UpdateCheckDialog>(), "the check's result is on screen");
-    (h, path)
-}
-
-/// Answers the open check dialog with Restart to Update, as its button does.
-fn restart_to_update(h: &mut Harness<'static, PdfCraftApp>) {
-    let dialog = h.state_mut().dialogs.get_mut::<UpdateCheckDialog>().expect("the check dialog is open");
-    dialog.set_choice(CheckChoice::RestartToUpdate);
-    let id = dialog.id();
-    let ctx = h.ctx.clone();
-    assert!(h.state_mut().dialogs.confirm_by_id(&ctx, id));
-    h.run_steps(3);
-}
-
-/// Presses the button `label` of the question on screen: the last match, since the question draws
-/// over the toolbar's own buttons.
-fn press_in_the_question(h: &mut Harness<'static, PdfCraftApp>, label: &str) {
-    h.query_all_by_label(label).last().unwrap_or_else(|| panic!("the question has a {label} button")).click();
-    h.run_steps(3);
-}
-
-fn close_requested(h: &Harness<'static, PdfCraftApp>) -> bool {
-    h.output().viewport_output.values().any(|v| v.commands.iter().any(|c| matches!(c, egui::ViewportCommand::Close)))
-}
-
-/// A ready update whose Restart to Update meets unsaved work asks about it first, and Cancel keeps
-/// the app open with its document still unsaved.
-#[test]
-fn restart_to_update_with_unsaved_changes_asks_first_and_cancel_keeps_the_app() {
-    let (mut h, path) = app_with_unsaved_file("cancel");
-    restart_to_update(&mut h);
-    assert!(!h.state().dialogs.is_open::<UpdateCheckDialog>(), "the result dialog closes");
-    assert!(!h.state().dialogs.open_dialogs().is_empty(), "the unsaved-changes question is on the host");
-    press_in_the_question(&mut h, "Cancel");
-    assert!(h.state().dialogs.open_dialogs().is_empty(), "Cancel closes the question");
-    assert!(!close_requested(&h), "Cancel keeps the app open");
+    assert!(!update_dialog_open(&h), "no update dialog, so no Restart to Update");
+    assert!(h.query_by_label_contains("Restart to Update").is_none());
     assert!(h.state().first_dirty().is_some(), "the change is still unsaved");
-    let _ = std::fs::remove_dir_all(path.parent().unwrap());
-}
-
-/// Saving at the question writes the edited file, and the app then quits.
-#[test]
-fn saving_at_the_restart_question_writes_the_file_and_quits() {
-    let (mut h, path) = app_with_unsaved_file("save");
-    restart_to_update(&mut h);
-    assert!(!h.state().dialogs.open_dialogs().is_empty(), "the unsaved-changes question is on the host");
-    let accept = "Save";
-    h.query_all_by_label(accept).last().expect("the question has a Save/Yes button").click();
-    let quit = crate::support::step_until(&mut h, |h| close_requested(h));
-    assert!(quit, "the app quits once the document is saved");
-
-    let mut reopened = crate::control::new_app();
-    reopened.open_bytes(&egui::Context::default(), "source.pdf", Some(path.to_string_lossy().into_owned()), std::fs::read(&path).unwrap()).unwrap();
-    let doc = reopened.session.get(reopened.views[0].id).unwrap();
-    let name = doc.form.iter().find(|f| f.name == "name").and_then(|f| f.value.first().cloned());
-    assert_eq!(name.as_deref(), Some("Changed"), "the change is in the file");
-    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    assert!(!h.output().viewport_output.values().any(|v| v.commands.iter().any(|c| matches!(c, egui::ViewportCommand::Close))), "the app stays open");
 }

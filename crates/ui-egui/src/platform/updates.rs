@@ -30,7 +30,7 @@ impl PdfCraftApp {
     /// updater's status is not idle ([`Self::update_logic`]).
     pub fn check_for_updates(&mut self) {
         // NexusOffice: no request to upstream's releases (see [`NEXUS_UPDATES`]).
-        self.notify_tr(NEXUS_UPDATES);
+        self.notify(crate::nexus_words::tx(NEXUS_UPDATES).to_string());
     }
 
     /// One frame of the update flow, before the dialog host runs: starts the checks, drives the

@@ -151,7 +151,8 @@ fn cases() -> Vec<Case> {
             edit: |h| type_into(h, "Pattern", "dd.mm.yyyy"),
             applied: |a| a.session.date_format() == "dd.mm.yyyy",
         },
-        Case { name: "javascript", page: "JavaScript", edit: |h| click(h, "Enable Acrobat JavaScript"), applied: |a| !a.session.javascript() },
+        // NexusOffice: JavaScript starts off, so the row turns it on.
+        Case { name: "javascript", page: "JavaScript", edit: |h| click(h, "Enable Acrobat JavaScript"), applied: |a| a.session.javascript() },
     ]
 }
 

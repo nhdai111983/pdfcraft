@@ -19,6 +19,10 @@ pub(crate) const NEXUS_VI: &[(&str, &str)] = &[
     // QC wave 1 (PDF): fonts for page text and marks, default texts, page box names.
     ("Vietnamese", "tiếng Việt"),
     (
+        "New versions of Nexus PDF arrive through the NexusOffice installer: install the latest NexusOffice to update.",
+        "Phiên bản mới của Nexus PDF được cập nhật qua trình cài đặt NexusOffice: cài bản NexusOffice mới nhất để cập nhật.",
+    ),
+    (
         "Part of the NexusOffice suite by SonnyTech. Free and open source.",
         "Thuộc bộ ứng dụng văn phòng NexusOffice của SonnyTech. Miễn phí, mã nguồn mở.",
     ),
