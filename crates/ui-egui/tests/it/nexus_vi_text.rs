@@ -38,6 +38,14 @@ fn harness() -> Harness<'static, PdfCraftApp> {
     h
 }
 
+/// Types `text` into a dialog's field the way `ui.dialog.set` does: the dialog owns its fields and
+/// writes them over the draft every frame.
+fn set_field(h: &mut Harness<'static, PdfCraftApp>, dialog: &str, field: &str, text: &str) {
+    let ctx = h.ctx.clone();
+    h.state_mut().dialogs.set_json_field(&ctx, craft::ui::dialog::dialog_id(dialog), field, serde_json::json!(text)).unwrap();
+    h.run_steps(3);
+}
+
 fn at(h: &Harness<'static, PdfCraftApp>, x: f32, y: f32) -> Pos2 {
     let r = h.state().views[0].page_screen_rect(0).expect("on screen");
     let k = r.width() / 300.0;
@@ -98,8 +106,7 @@ fn vietnamese_watermark_and_header_dialogs_offer_ok() {
     }
     let mut h = harness();
     assert!(run(&mut h, "edit.watermark"));
-    h.state_mut().marks_draft.wm.text = "TÀI LIỆU MẬT — Đắk Lắk".into();
-    h.run_steps(3);
+    set_field(&mut h, "marks.watermark", "wm.text", "TÀI LIỆU MẬT — Đắk Lắk");
     assert_eq!(h.state().marks_draft.wm.font, FontFamily::Inter, "Vietnamese starts in Inter");
     assert!(h.query_by_label_contains(REFUSED).is_none(), "no refusal for the watermark");
     shot(&mut h, "vi-watermark");
@@ -109,8 +116,7 @@ fn vietnamese_watermark_and_header_dialogs_offer_ok() {
     assert!(h.state().session.get(id).unwrap().marks().contains(&MarkKind::Watermark), "the watermark was applied");
 
     assert!(run(&mut h, "edit.header_footer"));
-    h.state_mut().marks_draft.hf.text[1] = "Công ty Ánh Dương".into();
-    h.run_steps(3);
+    set_field(&mut h, "marks.header_footer", "hf.text.1", "Công ty Ánh Dương");
     assert!(h.query_by_label_contains(REFUSED).is_none(), "no refusal for the header");
     shot(&mut h, "vi-header-footer");
     h.get_by_label("OK").click();
