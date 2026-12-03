@@ -57,8 +57,9 @@ mod window_placement;
 #[path = "windows_manifest.rs"]
 mod windows_manifest;
 
-/// Freedesktop app id: the `.desktop` file name and the hicolor icon name.
-const APP_ID: &str = "ai.storyteller.pdfcraft";
+/// Freedesktop app id: the `.desktop` file name and the hicolor icon name. NexusOffice: Nexus
+/// PDF's own, the same as `pdfcraft_engine::nexus::APP_ID` (written out for the xtask gate).
+const APP_ID: &str = "vn.sonnytech.nexus.pdf";
 const NIGHTLY_APP_ID: &str = "ai.storyteller.pdfcraft.nightly";
 
 /// The app icon (NexusOffice placeholder, `nexus/assets/`). macOS gets the version on Apple's

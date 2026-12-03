@@ -7639,6 +7639,7 @@ fn take_js_errors_leaves_the_alerts_for_take_js_output() {
         .replace("if (qty.rawValue === null) qty.rawValue = 2;", "qty.rawValue = 2; xfa.host.messageBox('opened'); throw new Error('open failed');");
     // Raised time limits: a busy machine does not stop the scripts this checks.
     let mut s = Session::new().with_xfa_time_scale(100);
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("xfa.pdf", None, Arc::new(pdfcraft_xfa::fixtures::shell(&template)), None).unwrap();
     let errors = s.take_js_errors(id);
     assert!(errors.iter().any(|e| e.contains("open failed")), "{errors:?}");
@@ -7652,6 +7653,7 @@ fn take_js_errors_leaves_the_alerts_for_take_js_output() {
 fn take_js_errors_reports_a_document_scripts_error_again_on_the_next_edit() {
     let helpers = "function times\\(a, b\\) { return a * b; } this.getField\\('go'\\).missingTestMethod\\(\\);";
     let mut s = Session::new().with_clock(|| 1_700_000_000);
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("order.pdf", None, Arc::new(scripted_form_with(helpers)), None).unwrap();
     assert_eq!(s.take_js_errors(id).len(), 1, "the document script fails at open");
     // The document scripts run again when the script list changes, which each pass does.
@@ -9339,6 +9341,7 @@ fn xfa_data_import_on_a_static_form_replaces_every_value_and_pictures_reach_its_
 fn xfa_check_box_and_radio_button_clicks_run_their_click_scripts() {
     let bytes = Arc::new(pdfcraft_xfa::fixtures::shell(&pdfcraft_xfa::fixtures::toggle_template()));
     let mut s = Session::new();
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("toggle.pdf", None, bytes, None).expect("opens");
     // What the scripts have written to the form's log field so far.
     let log = |s: &Session| s.get(id).unwrap().form.iter().find(|f| f.name == "log").and_then(|f| f.value.first().cloned()).unwrap_or_default();
@@ -9671,6 +9674,7 @@ fn layout_ready_scripts_run_again_after_text_grows_the_form() {
     );
     let text: String = (0..150).map(|i| format!("Row{i:03} {}sample\n", "sample ".repeat(8))).collect();
     let mut s = Session::new();
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("growing.pdf", None, Arc::new(pdfcraft_xfa::fixtures::shell(&template)), None).unwrap();
     let pages = |s: &Session| s.get(id).unwrap().form.iter().find(|f| f.name == "pages").map(|f| f.value.clone()).unwrap_or_default();
     let before = s.get(id).unwrap().info.pages.len();
@@ -9699,6 +9703,7 @@ fn a_new_layout_after_a_runaway_change_script_runs_no_layout_ready_scripts() {
         );
     let text: String = (0..150).map(|i| format!("Row{i:03} {}sample\n", "sample ".repeat(8))).collect();
     let mut s = Session::new();
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("growing.pdf", None, Arc::new(pdfcraft_xfa::fixtures::shell(&template)), None).unwrap();
     let log = |s: &Session| s.get(id).unwrap().form.iter().find(|f| f.name == "log").map(|f| f.value.clone()).unwrap_or_default();
     assert_eq!(log(&s), vec!["L".to_string()], "layout:ready ran once on opening");
@@ -9738,6 +9743,7 @@ fn saves_and_reopens(s: &mut Session, id: DocId, pages: usize) {
 fn an_xfa_script_that_shows_a_section_adds_its_page_and_undo_takes_it_away() {
     let template = pdfcraft_xfa::fixtures::presence_growth_template(false, "", "", "");
     let mut s = Session::new().with_clock(|| 1_700_000_000);
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("grow.pdf", None, Arc::new(pdfcraft_xfa::fixtures::shell(&template)), None).unwrap();
     let pages = |s: &Session| s.get(id).unwrap().info.pages.len();
     let fields = |s: &Session| s.get(id).unwrap().info.fields.len();
@@ -9783,6 +9789,7 @@ fn an_xfa_script_relayout_that_keeps_the_page_count_moves_fields_in_the_view() {
     let after = r#"<field name="late" w="3in" h="0.5in"><ui><textEdit/></ui></field><draw name="tail" w="7.5in" h="2in"><value><text>Tail</text></value></draw>"#;
     let template = pdfcraft_xfa::fixtures::presence_growth_template(false, "", after, "");
     let mut s = Session::new().with_clock(|| 1_700_000_000);
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("moves.pdf", None, Arc::new(pdfcraft_xfa::fixtures::shell(&template)), None).unwrap();
     assert_eq!(s.get(id).unwrap().info.pages.len(), 2);
     assert_eq!(field_place(&s, id, "late").0, Some(0));
@@ -9802,6 +9809,7 @@ fn an_xfa_script_relayout_that_keeps_the_page_count_moves_fields_in_the_view() {
 fn an_xfa_reset_whose_calculations_hide_a_section_takes_its_page_away() {
     let template = pdfcraft_xfa::fixtures::presence_growth_template(true, "", "", "");
     let mut s = Session::new().with_clock(|| 1_700_000_000);
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("reset.pdf", None, Arc::new(pdfcraft_xfa::fixtures::shell(&template)), None).unwrap();
     assert_eq!(s.get(id).unwrap().info.pages.len(), 1);
     s.apply(id, Edit::SetFieldValue { name: "more".into(), value: FieldValue::Check(true) }).unwrap();
@@ -9820,6 +9828,7 @@ fn an_xfa_reset_whose_calculations_hide_a_section_takes_its_page_away() {
 fn an_xfa_event_that_lays_out_twice_then_fails_still_rebuilds_the_view() {
     let template = pdfcraft_xfa::fixtures::presence_growth_template(false, "", "", r#"xfa.layout.relayout(); throw new Error("late failure");"#);
     let mut s = Session::new().with_clock(|| 1_700_000_000);
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("twice.pdf", None, Arc::new(pdfcraft_xfa::fixtures::shell(&template)), None).unwrap();
     s.apply(id, Edit::SetFieldValue { name: "more".into(), value: FieldValue::Check(true) }).unwrap();
     let out = s.take_js_output(id);
@@ -9835,6 +9844,7 @@ fn an_xfa_picture_lays_the_form_out_again_and_rebuilds_the_view() {
     let after = r#"<field name="photo" w="1in" h="1in"><ui><imageEdit/></ui></field>"#;
     let template = pdfcraft_xfa::fixtures::presence_growth_template(false, "", after, "");
     let mut s = Session::new().with_clock(|| 1_700_000_000);
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("photo.pdf", None, Arc::new(pdfcraft_xfa::fixtures::shell(&template)), None).unwrap();
     s.apply(id, Edit::SetFieldImage { name: "photo".into(), image: Arc::new(pdfcraft_xfa::fixtures::TINY_GIF.to_vec()) }).unwrap();
     assert_eq!(last_scope(&s, id), crate::history::Scope::Full, "{:?}", s.take_js_output(id).errors);
@@ -9847,6 +9857,7 @@ fn xfa_text_growth_then_a_script_relayout_both_add_pages() {
     let before = r#"<field name="notes" w="7.5in" minH="0.5in"><ui><textEdit multiLine="1"/></ui></field>"#;
     let template = pdfcraft_xfa::fixtures::presence_growth_template(false, before, "", "");
     let mut s = Session::new().with_clock(|| 1_700_000_000);
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("mixed.pdf", None, Arc::new(pdfcraft_xfa::fixtures::shell(&template)), None).unwrap();
     assert_eq!(s.get(id).unwrap().info.pages.len(), 1);
     let notes: String = (1..=60).map(|i| format!("line {i}\n")).collect();
@@ -10605,6 +10616,7 @@ fn asking_form() -> (Session, DocId) {
         )
         .replace(r#"$host.messageBox("FormCalc")"#, r#"if ($host.messageBox("Sure?", "", 2, 2) == 4) then qty = 50 else qty = 1 endif"#);
     let mut s = Session::new().with_clock(|| 1_700_000_000);
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("asking.pdf", None, Arc::new(pdfcraft_xfa::fixtures::shell(&tpl)), None).expect("opens");
     (s, id)
 }
@@ -10719,6 +10731,7 @@ fn an_xfa_click_asks_at_most_32_questions() {
         r#"var yes = 0; var no = 0; for (var i = 0; i &lt; 60; i++) { var a = xfa.host.messageBox("Again?", "", 2, 2); if (a == 4) yes++; else if (a == 3) no++; } qty.rawValue = yes * 10000 + no;"#,
     );
     let mut s = Session::new().with_clock(|| 1_700_000_000);
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("many.pdf", None, Arc::new(pdfcraft_xfa::fixtures::shell(&tpl)), None).expect("opens");
     let p = s.start_javascript_target(id, "", Some("hello"), None).unwrap();
     let mut asked = 0;
@@ -10758,6 +10771,7 @@ fn an_xfa_clicks_question_limit_holds_across_its_script_sessions() {
             &format!("{asks} 0"),
         );
     let mut s = Session::new().with_clock(|| 1_700_000_000);
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("hostile.pdf", None, Arc::new(pdfcraft_xfa::fixtures::shell(&tpl)), None).expect("opens");
     let p = s.start_javascript_target(id, "", Some("hello"), None).unwrap();
     let mut asked = 0;
@@ -10785,6 +10799,7 @@ fn a_dropped_xfa_click_that_ran_away_still_turns_the_scripts_off() {
         "xfa.host.messageBox(\"Go\"); function f() { for (var j = 0; j &lt; 99999; j++) {} } for (var k = 0; k &lt; 5000; k++) f();",
     );
     let mut s = Session::new().with_clock(|| 1_700_000_000);
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("runaway.pdf", None, Arc::new(pdfcraft_xfa::fixtures::shell(&tpl)), None).expect("opens");
     let p = s.start_javascript_target(id, "", Some("hello"), None).unwrap();
     // The script waits on its question until the other edit is in, so it cannot run away first.
@@ -10809,6 +10824,7 @@ fn a_click_kept_beside_one_that_ran_away_leaves_the_scripts_to_turn_off() {
         "xfa.host.messageBox(\"Go\"); function f() { for (var j = 0; j &lt; 99999; j++) {} } for (var k = 0; k &lt; 5000; k++) f();",
     );
     let mut s = Session::new().with_clock(|| 1_700_000_000);
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("runaway.pdf", None, Arc::new(pdfcraft_xfa::fixtures::shell(&tpl)), None).expect("opens");
     let runaway = s.start_javascript_target(id, "", Some("hello"), None).unwrap();
     // The runaway script waits on its question until the other click has begun.
@@ -10831,6 +10847,7 @@ fn a_formcalc_question_is_asked_clipped() {
     let tpl = pdfcraft_xfa::fixtures::scripted_template()
         .replace(r#"$host.messageBox("FormCalc")"#, r#"var t = "x" while (Len(t) &lt; 100000) do t = Concat(t, t) endwhile $host.messageBox(t, t)"#);
     let mut s = Session::new().with_clock(|| 1_700_000_000);
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("long.pdf", None, Arc::new(pdfcraft_xfa::fixtures::shell(&tpl)), None).expect("opens");
     let p = s.start_javascript_target(id, "", Some("legacy"), None).unwrap();
     let InteractiveEvent::Prompt(Prompt::Alert(m), reply) = next_event(&p) else { panic!("asks") };
@@ -10858,6 +10875,7 @@ fn waiting_for_an_answer_does_not_spend_the_events_time() {
             "qty.rawValue + 100",
         );
     let mut s = Session::new().with_clock(|| 1_700_000_000);
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("slow.pdf", None, Arc::new(pdfcraft_xfa::fixtures::shell(&tpl)), None).expect("opens");
     let grand = |s: &Session| s.get(id).unwrap().form.iter().find(|f| f.name == "grand").unwrap().value.clone();
     assert_eq!(grand(&s), ["102"]);
@@ -13292,6 +13310,7 @@ fn a_forms_layout_ready_scripts_run_once_it_is_laid_out() {
 fn ready_events_run_in_order_and_layout_ready_runs_again_after_a_new_layout() {
     let bytes = Arc::new(pdfcraft_xfa::fixtures::shell(&pdfcraft_xfa::fixtures::ready_events_template()));
     let mut s = Session::new();
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("ready.pdf", None, bytes, None).expect("opens");
     let log = |s: &Session| s.get(id).unwrap().form.iter().find(|f| f.name == "log").map(|f| f.value.join("")).unwrap_or_default();
     let opened = "title initialize|root initialize|root form:ready|title form:ready|root layout:ready pages=1|title layout:ready|root docReady";
@@ -13328,6 +13347,7 @@ fn calculations_run_before_form_ready_which_runs_in_reverse() {
     let fields = [field("calc", &calc), field("a", &layout("a")), field("b", &layout("b"))].concat();
     let xdp = pdfcraft_xfa::fixtures::ready_events_template().replace(r#" <field name="grow""#, &format!(" {fields}\n <field name=\"grow\""));
     let mut s = Session::new();
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("ready.pdf", None, Arc::new(pdfcraft_xfa::fixtures::shell(&xdp)), None).expect("opens");
     let value = |s: &Session, n: &str| s.get(id).unwrap().form.iter().find(|f| f.name == n).map(|f| f.value.join("")).unwrap_or_default();
     let initialize = "title initialize|calc initialize|a initialize|b initialize|root initialize";
@@ -13382,6 +13402,7 @@ fn a_later_xfa_edit_in_a_batch_reads_the_page_count_an_earlier_one_left() {
         ),
     );
     let mut s = Session::new();
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("batch.pdf", None, Arc::new(pdfcraft_xfa::fixtures::shell(&xdp)), None).expect("opens");
     let type_in = |name: &str| Edit::SetFieldValue { name: name.into(), value: FieldValue::Text("x".into()) };
     s.apply(id, Edit::Batch { edits: vec![type_in("bump"), type_in("count")], label: "Type".into() }).expect("types");

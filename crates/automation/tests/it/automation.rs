@@ -11016,6 +11016,8 @@ fn an_xfa_script_that_adds_a_page_is_seen_and_saved_through_tools() {
     std::fs::write(dir.join("grow.pdf"), pdfcraft_xfa::fixtures::shell(&pdfcraft_xfa::fixtures::presence_growth_template(false, "", "", "")))
         .unwrap();
     let mut a = auto(&dir);
+    // NexusOffice: the Nexus build starts with Acrobat JavaScript off.
+    a.call("js_enabled", &serde_json::json!({ "enabled": true })).unwrap();
     let doc = ok(&mut a, "doc_open", json!({ "path": "grow.pdf" }))["doc"].as_u64().unwrap();
     let pages_of = |a: &mut Automation, doc: u64| {
         let list = ok(a, "doc_list", json!({}));
@@ -11834,6 +11836,8 @@ fn js_run_answers_an_xfa_buttons_message_boxes() {
         .replace(r#"$host.messageBox("FormCalc")"#, r#"if ($host.messageBox("Sure?", "", 2, 1) == 1) then qty = 50 else qty = 9 endif"#);
     std::fs::write(dir.join("asking.pdf"), pdfcraft_xfa::fixtures::shell(&tpl)).unwrap();
     let mut a = auto(&dir).with_xfa_time_scale(100);
+    // NexusOffice: the Nexus build starts with Acrobat JavaScript off.
+    a.call("js_enabled", &serde_json::json!({ "enabled": true })).unwrap();
     let doc = ok(&mut a, "doc_open", json!({ "path": "asking.pdf" }))["doc"].as_u64().unwrap();
     let qty = |a: &mut Automation| {
         let f = ok(a, "form_fields", json!({ "doc": doc }));
@@ -11950,6 +11954,8 @@ fn doc_open_and_form_fill_report_the_errors_of_the_forms_scripts() {
     std::fs::write(dir.join("errors.pdf"), pdfcraft_xfa::fixtures::shell(&tpl)).unwrap();
     // Raised time limits: a busy machine does not stop the scripts this checks.
     let mut a = auto(&dir).with_xfa_time_scale(100);
+    // NexusOffice: the Nexus build starts with Acrobat JavaScript off.
+    a.call("js_enabled", &serde_json::json!({ "enabled": true })).unwrap();
     let warns = |out: &Value, text: &str| out["warnings"].as_array().is_some_and(|w| w.iter().any(|w| w.as_str().is_some_and(|w| w.contains(text))));
     let opened = ok(&mut a, "doc_open", json!({ "path": "errors.pdf" }));
     let doc = opened["doc"].as_u64().unwrap();
