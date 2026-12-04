@@ -12,6 +12,10 @@ use crate::i18n::{LANGUAGES, Lang};
 /// The family of the medium-weight interface face.
 const MEDIUM: &str = "medium";
 
+/// NexusOffice: the faces [`ui_fonts`] adds beside the shared ones; a font set without them is
+/// another app's (`nexus_embed`).
+pub(crate) const APP_FACES: [&str; 4] = ["JetBrainsMono", "Inter", "Inter-Medium", "Inter-SemiBold"];
+
 /// Maps a language to the scripts it is written in, from craft-i18n's table.
 static SCRIPTS: I18nScripts = I18nScripts;
 

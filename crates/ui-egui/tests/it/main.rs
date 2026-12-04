@@ -58,6 +58,7 @@ mod legacy_settings;
 mod links;
 mod marks;
 mod min_window;
+mod nexus_embed;
 mod nexus_vi_text;
 mod object_selection;
 mod ocr;

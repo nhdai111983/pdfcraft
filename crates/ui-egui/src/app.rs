@@ -432,6 +432,7 @@ impl PdfCraftApp {
             ocr_verify: ocr_verify::OcrVerify::default(),
             panicking_frames: 0,
             frame_panicked: false,
+            embedded: false,
             logic_without_ui: false,
             #[cfg(test)]
             panic_next: None,
@@ -776,7 +777,7 @@ impl eframe::App for PdfCraftApp {
 }
 
 impl PdfCraftApp {
-    fn logic_unguarded(&mut self, ctx: &egui::Context) {
+    pub(crate) fn logic_unguarded(&mut self, ctx: &egui::Context) {
         #[cfg(test)]
         self.injected_panic(crate::frame_guard::FramePart::Logic);
         // Files the operating system asked to open reach the intake before this frame opens it.
@@ -870,7 +871,7 @@ impl PdfCraftApp {
         self.sync_titles(ctx);
     }
 
-    fn ui_unguarded(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn ui_unguarded(&mut self, ui: &mut egui::Ui) {
         #[cfg(test)]
         self.injected_panic(crate::frame_guard::FramePart::Ui);
         let ctx = ui.ctx().clone();

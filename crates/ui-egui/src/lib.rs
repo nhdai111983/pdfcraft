@@ -96,6 +96,7 @@ pub mod fonts;
 mod frame_guard;
 mod hooks;
 pub(crate) mod icons;
+mod nexus_embed;
 pub mod nexus_vi;
 mod nexus_words;
 pub(crate) mod notices;
@@ -592,6 +593,8 @@ pub struct PdfCraftApp {
     /// (`frame_guard`, #3914).
     panicking_frames: u32,
     frame_panicked: bool,
+    /// NexusOffice: in a host window's tab (`nexus_embed`).
+    embedded: bool,
     /// The last `logic` ran without a `ui` after it yet (eframe skips `ui` while the window is
     /// hidden).
     logic_without_ui: bool,

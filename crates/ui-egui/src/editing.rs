@@ -1162,7 +1162,18 @@ impl PdfCraftApp {
             || v.session.fill_text.as_ref().is_some_and(|t| !t.text.trim().is_empty())
             || new_text_typed(v)
             || v.session.line_editor.as_ref().map_or_else(|| false, |ed| ed.has_unsaved_text())
+            || comment_being_written(v)
     }
+}
+
+/// NexusOffice: a comment, reply or note being written in tab `v` is work closing would lose.
+fn comment_being_written(v: &crate::DocView) -> bool {
+    let panel = &v.session.comments.panel;
+    let typed = |t: &str| !t.trim().is_empty();
+    typed(&panel.reply)
+        || typed(&panel.new_comment)
+        || panel.editing.as_ref().is_some_and(|(_, _, t)| typed(t))
+        || v.session.comments.composer.as_ref().is_some_and(|c| typed(&c.text))
 }
 
 fn rect_matches(a: [f64; 4], b: [f64; 4]) -> bool {
