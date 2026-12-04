@@ -1,0 +1,1503 @@
+diff --git a/crates/ui-egui/Cargo.toml b/crates/ui-egui/Cargo.toml
+index 5a001a110..efe649512 100644
+--- a/crates/ui-egui/Cargo.toml
++++ b/crates/ui-egui/Cargo.toml
+@@ -23,6 +23,7 @@ craft-i18n = { workspace = true }
+ # close also quits through `terminate:` (the Touch Bar crash, #1136).
+ craft-quit = { workspace = true, features = ["ui"] }
+ pdfcraft-fonts = { workspace = true }
++pdfcraft-collate = { workspace = true }
+ pdfcraft-engine = { workspace = true }
+ pdfcraft-cos = { workspace = true }
+ pdfcraft-content = { workspace = true }
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+index 7c17bcfb4..c7b7421f8 100644
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -143,13 +143,14 @@ impl PdfCraftApp {
+         let mark = if dirty { " •" } else { "" };
+         let titled = |name: Option<String>| {
+             name.or_else(|| self.combine_showing().then(|| tl!("Combine files").to_owned()))
+-                .map_or_else(|| "PdfCraft".to_owned(), |name| format!("{name}{mark} — PdfCraft"))
++                .map_or_else(|| pdfcraft_engine::nexus::APP_NAME.to_owned(), |name| format!("{name}{mark} — {}", pdfcraft_engine::nexus::APP_NAME))
+         };
+         let title = titled(front.and_then(|i| crate::canvas::tab_label(self, i)));
+         // The web page's title is what an embedding host reads to tell which file opened, so it
+         // names the file even when the document asks to show its own title.
+         let page_title = titled(front.and_then(|i| self.views.get(i)).and_then(|v| self.session.get(v.id)).map(|d| d.name.clone()));
+-        if title != self.window_title {
++        // NexusOffice: a hosted app leaves the host window's title alone.
++        if !self.embedded && title != self.window_title {
+             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+             self.window_title = title;
+         }
+@@ -744,8 +745,9 @@ impl eframe::App for PdfCraftApp {
+     /// background jobs' results, and last the close path (the "save changes?" questions).
+     ///
+     /// Last-resort guard (app-agents.md rule 13, #3914): a panic in a frame is reported and the app, with
+-    /// every open tab, keeps running; see `frame_guard`.
+-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
++    /// every open tab, keeps running; see `frame_guard`. NexusOffice: a host window that embeds
++    /// the app in a tab calls this too and gets the same guard; embedded, closing is the host's.
++    pub fn frame_logic(&mut self, ctx: &egui::Context) {
+         self.begin_logic();
+         #[cfg(not(target_arch = "wasm32"))]
+         self.update_logic(ctx);
+@@ -798,6 +800,7 @@ impl PdfCraftApp {
+             self.poll_pending_destinations();
+         }
+         self.check_restored_recent();
++
+         // Showing a document hides the Combine files tab.
+         if self.active.is_some() && self.combine_tab.focused {
+             self.combine_tab.focused = false;
+@@ -870,6 +873,68 @@ impl PdfCraftApp {
+         self.sync_titles(ctx);
+     }
+ 
++    /// The interface fonts: the host window's set beside this app's when embedded (NexusOffice).
++    fn install_fonts(&mut self, ctx: &egui::Context, cjk: theme::CjkPreference) {
++        if self.embedded {
++            self.install_embedded_fonts(ctx, cjk);
++        } else {
++            theme::install_fonts_for(ctx, cjk);
++        }
++    }
++
++    /// The interface size follows the settings, except embedded, where it is the host window's.
++    fn sync_ui_scale(&mut self, ctx: &egui::Context) {
++        if !self.embedded {
++            let native = ctx.native_pixels_per_point().unwrap_or(1.0);
++            ui_scale::sync(ctx, ui_scale::zoom(self.ui_scale, self.system_text_scale, native), &mut self.ui_scale_applied);
++        }
++    }
++
++    /// Closing the window asks about unsaved work; embedded, closing the host window is the
++    /// host's to guard (it asks each tab about its changes).
++    fn guard_close(&mut self, ctx: &egui::Context) {
++        if self.embedded {
++            self.sync_unsaved_flag();
++        } else {
++            self.guard_quit(ctx);
++            // macOS: quit through `terminate:` instead of dropping the window (Touch Bar crash, #1136).
++            #[cfg(target_os = "macos")]
++            craft_quit::on_close_request(ctx);
++        }
++    }
++
++    /// NexusOffice: the host window's share of a frame (dialog failures, Ctrl+N, strays).
++    fn host_tick(&mut self, ctx: &egui::Context) {
++        // NexusOffice: a host file dialog that could not be shown says why.
++        let why = self.host_dialog_error.lock().map(|mut e| e.take()).unwrap_or_default();
++        if let Some(why) = why {
++            self.notify(crate::i18n::fmt(nexus_wps::tx("No file dialog could be shown: {e}"), &[("e", &why)]));
++        }
++        // NexusOffice: Ctrl+N asks the host for a new tab; documents other than the tab's own go
++        // to the host's tabs.
++        if self.embedded
++            && !self.modal_open()
++            && ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::N, pressed: true, modifiers, .. } if modifiers.matches_exact(egui::Modifiers::COMMAND))))
++            && let Some(new) = &self.host.new_document
++        {
++            // Once per pass: a host may run `logic` twice in a frame (a tab brought forward).
++            let pass = ctx.cumulative_pass_nr();
++            let seen = egui::Id::unique("nexus_ctrl_n_pass");
++            if ctx.data(|d| d.get_temp::<u64>(seen)) != Some(pass) {
++                ctx.data_mut(|d| d.insert_temp(seen, pass));
++                new();
++            }
++        }
++        self.hand_strays_to_host();
++    }
++
++    /// Draws the frame, under the same last-resort guard as [`Self::frame_logic`].
++    pub fn frame_ui(&mut self, ui: &mut egui::Ui) {
++        self.begin_ui();
++        self.guarded_frame(|app| app.ui_unguarded(ui));
++        self.end_ui();
++    }
++
+     fn ui_unguarded(&mut self, ui: &mut egui::Ui) {
+         #[cfg(test)]
+         self.injected_panic(crate::frame_guard::FramePart::Ui);
+diff --git a/crates/ui-egui/src/app/control.rs b/crates/ui-egui/src/app/control.rs
+index 17ca59a4c..d8a4b7986 100644
+--- a/crates/ui-egui/src/app/control.rs
++++ b/crates/ui-egui/src/app/control.rs
+@@ -42,6 +42,39 @@ impl PdfCraftApp {
+                 };
+                 self.set_theme_preference(preference);
+             }
++            // NexusOffice: `--accent '#6366F1'` sets the accent colour, `none` (or empty) goes back
++            // to the app colour; the control channel's `ui.state` reports it as `accent`.
++            ("accent", _) => {
++                let accent = match value.trim() {
++                    "" | "none" | "default" | "app" => None,
++                    hex => Some(theme::parse_hex(hex).ok_or("accent must be #RRGGBB, or none for the app colour")?),
++                };
++                self.set_accent(accent);
++            }
++            // NexusOffice: `--ui-layout wps` (the WPS-style layout, the Nexus PDF default) or
++            // `classic` (upstream's mode bar and panels); `--embedded true` draws as a tab of a
++            // host window.
++            ("ui-layout", _) => {
++                self.wps = match value {
++                    "wps" => true,
++                    "classic" => false,
++                    _ => return Err("ui-layout must be wps or classic".into()),
++                };
++            }
++            ("embedded", _) => {
++                self.embedded = match value {
++                    "true" | "1" | "yes" => true,
++                    "false" | "0" | "no" => false,
++                    _ => return Err("embedded must be true or false".into()),
++                };
++            }
++            ("wps-tab", _) => {
++                self.wps_tab = nexus_wps::WpsTab::ALL
++                    .iter()
++                    .copied()
++                    .find(|t| t.label().eq_ignore_ascii_case(value))
++                    .ok_or("wps-tab must be home, edit, comment, pages, convert, forms, protect, sign, view or tools")?;
++            }
+             ("show_page_edge_shadows", _) => {
+                 self.show_page_edge_shadows = value.parse::<bool>().map_err(|_| "show_page_edge_shadows must be true or false")?;
+             }
+diff --git a/crates/ui-egui/src/app/files.rs b/crates/ui-egui/src/app/files.rs
+index f3533cd53..c052a1228 100644
+--- a/crates/ui-egui/src/app/files.rs
++++ b/crates/ui-egui/src/app/files.rs
+@@ -970,6 +970,10 @@ impl PdfCraftApp {
+             }
+             return OpenOutcome::Pending;
+         }
++        // NexusOffice: embedded, a file opened beside this tab's document gets a tab of its own.
++        if self.hand_to_host(path) {
++            return OpenOutcome::Opened;
++        }
+         let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string());
+         // Taken before reading: a build that rewrites the file meanwhile still counts as a change.
+         let stamp = FileStamp::at(std::path::Path::new(path));
+diff --git a/crates/ui-egui/src/app/prefs.rs b/crates/ui-egui/src/app/prefs.rs
+index ca53c89ea..d2c3b084b 100644
+--- a/crates/ui-egui/src/app/prefs.rs
++++ b/crates/ui-egui/src/app/prefs.rs
+@@ -109,6 +109,15 @@ impl PdfCraftApp {
+         }
+     }
+ 
++    /// NexusOffice: sets (or with `None` clears) the user's accent colour and applies it through
++    /// the theme tokens.
++    pub fn set_accent(&mut self, accent: Option<egui::Color32>) {
++        self.accent = accent;
++        if let Some(ctx) = self.ctx.clone() {
++            theme::set_accent(&ctx, accent);
++        }
++    }
++
+     /// The app-wide reading-colours preference: sets it and applies it to every open document,
+     /// not just the active one (Preferences ▸ Reading colours, Acrobat's Replace Document
+     /// Colors). A document the change actually touches re-renders.
+diff --git a/crates/ui-egui/src/canvas/bars.rs b/crates/ui-egui/src/canvas/bars.rs
+index 7f37802d4..454c3d6e2 100644
+--- a/crates/ui-egui/src/canvas/bars.rs
++++ b/crates/ui-egui/src/canvas/bars.rs
+@@ -346,3 +346,29 @@ fn warned_pages_bar(view: &mut DocView, ui: &mut egui::Ui) {
+         view.warn_notice_dismissed.extend(warned.iter().map(|(page, _)| *page));
+     }
+ }
++
++#[cfg(test)]
++mod nexus_tests {
++    use egui::Color32;
++
++    use crate::theme::Tokens;
++
++    /// NexusOffice: information notices (form fields, secured, repaired, snapshot) use the
++    /// neutral info tint, whatever the accent; warnings keep the soft accent tint.
++    #[test]
++    fn info_notice_bars_do_not_follow_the_accent() {
++        use crate::theme::{ThemeKind, with_accent};
++        for kind in [ThemeKind::Light, ThemeKind::Dark] {
++            let base = Tokens::for_kind(kind);
++            for c in [crate::theme::APP_COLOR, Color32::from_rgb(0x63, 0x66, 0xF1), Color32::from_rgb(0xF5, 0x9E, 0x0B)] {
++                let t = with_accent(base, c);
++                for info in ["text-cursor-input", "lock", "bandage", "clock"] {
++                    assert_eq!(super::notice_colors(&t, info), (base.info_bg, base.info_icon), "{kind:?} {info}");
++                }
++                assert_eq!(super::notice_colors(&t, "triangle-alert"), (t.accent_soft, t.accent_text), "{kind:?}");
++            }
++            assert_eq!(super::notice_colors(&base, "text-cursor-input").0, base.info_bg);
++            assert_ne!(base.info_bg, base.accent_soft);
++        }
++    }
++}
+diff --git a/crates/ui-egui/src/canvas/image_pick.rs b/crates/ui-egui/src/canvas/image_pick.rs
+index 555a116df..5c82b2b7e 100644
+--- a/crates/ui-egui/src/canvas/image_pick.rs
++++ b/crates/ui-egui/src/canvas/image_pick.rs
+@@ -330,7 +330,7 @@ pub(crate) fn show_picked(ui: &mut egui::Ui, body: &PageBody<'_>, session: &Page
+ pub(crate) fn safe_name(s: &str) -> String {
+     let cleaned: String = s.chars().map(|c| if c.is_control() || r#"/\:*?"<>|"#.contains(c) { '_' } else { c }).take(80).collect();
+     let cleaned = cleaned.trim().trim_matches('.').to_string();
+-    if cleaned.is_empty() { "PdfCraft".into() } else { cleaned }
++    if cleaned.is_empty() { pdfcraft_engine::nexus::APP_NAME.into() } else { cleaned }
+ }
+ 
+ /// The per-user folder that holds the file of the last Copy Image in Original Format: `Clipboard`
+@@ -347,11 +347,13 @@ fn clipboard_dir() -> Option<std::path::PathBuf> {
+     }
+     let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from).filter(|p| p.is_absolute());
+     if cfg!(target_os = "macos") {
+-        env("HOME").map(|h| h.join("Library/Caches/PdfCraft/Clipboard"))
++        env("HOME").map(|h| h.join("Library/Caches").join(pdfcraft_engine::nexus::SETTINGS_DIR).join("Clipboard"))
+     } else if cfg!(windows) {
+-        env("LOCALAPPDATA").map(|d| d.join("PdfCraft").join("Clipboard"))
++        env("LOCALAPPDATA").map(|d| d.join(pdfcraft_engine::nexus::SETTINGS_DIR).join("Clipboard"))
+     } else {
+-        env("XDG_CACHE_HOME").or_else(|| env("HOME").map(|h| h.join(".cache"))).map(|d| d.join("pdfcraft/clipboard"))
++        env("XDG_CACHE_HOME")
++            .or_else(|| env("HOME").map(|h| h.join(".cache")))
++            .map(|d| d.join(pdfcraft_engine::nexus::SETTINGS_DIR_XDG).join("clipboard"))
+     }
+ }
+ 
+@@ -479,7 +481,7 @@ mod tests {
+     #[test]
+     fn file_names_are_safe() {
+         assert_eq!(safe_name("a/b:c"), "a_b_c");
+-        assert_eq!(safe_name("  ..  "), "PdfCraft");
++        assert_eq!(safe_name("  ..  "), "Nexus PDF");
+         assert_eq!(safe_name("Relazione 2026"), "Relazione 2026");
+     }
+ 
+diff --git a/crates/ui-egui/src/dialogs/comment_props.rs b/crates/ui-egui/src/dialogs/comment_props.rs
+index 769842925..81e14712b 100644
+--- a/crates/ui-egui/src/dialogs/comment_props.rs
++++ b/crates/ui-egui/src/dialogs/comment_props.rs
+@@ -645,3 +645,4 @@ fn changes(o: &CommentProps, e: &CommentProps, page: usize, index: usize, t: &Co
+         out.push(Edit::SetAnnotationInfo { page, index, author, subject, icon });
+     }
+ }
++
+diff --git a/crates/ui-egui/src/dialogs/marks_ui.rs b/crates/ui-egui/src/dialogs/marks_ui.rs
+index b257e08a2..0c2c5cfa5 100644
+--- a/crates/ui-egui/src/dialogs/marks_ui.rs
++++ b/crates/ui-egui/src/dialogs/marks_ui.rs
+@@ -1327,6 +1327,7 @@ impl PdfCraftApp {
+             }
+         }
+ 
++
+         let Some(doc) = self.session.get(doc_id) else {
+             self.marks_preview = Some(preview);
+             return;
+@@ -1560,12 +1561,17 @@ mod tests {
+     #[test]
+     fn text_applying_would_refuse_is_caught_in_the_dialog() {
+         let mut d = MarksDraft::default();
+-        d.hf.text[5] = "Страница <<1>> из <<n>> / Page <<1>> of <<n>>".into();
+-        assert_eq!(undrawable(MarkKind::HeaderFooter, &d), Some('С'), "#2013: refused before OK, not after");
++        d.hf.text[5] = "页 <<1>> / Page <<1>> of <<n>>".into();
++        assert_eq!(undrawable(MarkKind::HeaderFooter, &d), Some('页'), "#2013: refused before OK, not after");
+         d.hf.text[5] = "Page <<1>> of <<n>> — café".into();
+         assert_eq!(undrawable(MarkKind::HeaderFooter, &d), None);
+-        d.wm.text = "ΑΠΟΡΡΗΤΟ".into();
+-        assert_eq!(undrawable(MarkKind::Watermark, &d), Some('Α'));
++        // NexusOffice (QC-PDF-02): Vietnamese, Greek and Cyrillic are drawn with the Unicode face.
++        d.hf.text[5] = "Công ty Ánh Dương — Страница <<1>>".into();
++        assert_eq!(undrawable(MarkKind::HeaderFooter, &d), None);
++        d.wm.text = "TÀI LIỆU MẬT — Đắk Lắk".into();
++        assert_eq!(undrawable(MarkKind::Watermark, &d), None);
++        d.wm.text = "机密".into();
++        assert_eq!(undrawable(MarkKind::Watermark, &d), Some('机'));
+         d.use_file = true;
+         assert_eq!(undrawable(MarkKind::Watermark, &d), None, "a picture watermark draws no text");
+         assert_eq!(undrawable(MarkKind::Background, &d), None);
+diff --git a/crates/ui-egui/src/editing.rs b/crates/ui-egui/src/editing.rs
+index 3d4f4f42f..dce722175 100644
+--- a/crates/ui-egui/src/editing.rs
++++ b/crates/ui-egui/src/editing.rs
+@@ -217,7 +217,9 @@ impl PdfCraftApp {
+             }
+             _ => Vec::new(),
+         };
+-        match self.session.apply(id, edit.clone()) {
++        let applied = self.session.apply(id, edit.clone());
++        self.nexus_after_keep_face(id, loaded_font, applied.is_ok());
++        match applied {
+             Ok(()) => {
+                 let Some(doc) = self.session.get(id) else { return Ok(()) };
+                 let info = &doc.info;
+@@ -1147,7 +1149,28 @@ impl PdfCraftApp {
+ 
+     /// Whether tab `index` has work that isn't saved: edits, or form typing not committed yet.
+     pub(crate) fn has_unsaved_work(&self, index: usize) -> bool {
+-        self.views.get(index).and_then(|v| self.session.get(v.id)).is_some_and(|doc| doc.dirty) || self.has_unsaved_typing(index)
++        let dirty = self.views.get(index).and_then(|v| self.session.get(v.id)).is_some_and(|d| d.dirty);
++        dirty || self.work_not_in_the_document(index)
++    }
++
++    /// Typing or a draft in tab `index` not in its document yet (no engine edit counts it): what
++    /// [`Self::commit_typing_in`] would commit (the edit being typed, a focused form field, Fill
++    /// & Sign text, added text being written) and the drafts [`Self::has_unsaved_work`] counts
++    /// (the text editor's paragraph, comments being written). A document with any of these isn't
++    /// "unchanged", whatever its edit generation says.
++    pub(crate) fn typing_pending(&self, index: usize) -> bool {
++        self.views.get(index).is_some_and(|v| v.forms.focus.is_some() || v.content.draft.is_some()) || self.work_not_in_the_document(index)
++    }
++
++    /// [`Self::has_unsaved_work`] beyond the document's own unsaved changes.
++    fn work_not_in_the_document(&self, index: usize) -> bool {
++        self.has_unsaved_typing(index)
++    }
++
++    /// NexusOffice: whether any tab has work that isn't in its document yet (form typing, a text
++    /// edit or a comment being written): what the document's bytes would leave behind.
++    pub fn has_drafts(&self) -> bool {
++        (0..self.views.len()).any(|i| self.has_unsaved_typing(i))
+     }
+ 
+     /// Whether tab `index` holds work of its own that isn't in its document yet: form typing not
+diff --git a/crates/ui-egui/src/editing/save.rs b/crates/ui-egui/src/editing/save.rs
+index 28ca005e0..3e8d88247 100644
+--- a/crates/ui-egui/src/editing/save.rs
++++ b/crates/ui-egui/src/editing/save.rs
+@@ -584,3 +584,11 @@ pub(crate) fn unredacted_file_name(name: &str) -> String {
+ fn short_name(path: &Path) -> String {
+     path.file_name().map_or_else(|| path.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned())
+ }
++
++/// `path` as a PDF's: `.pdf` added unless it ends with it (any case). A host's Save dialog may
++/// answer a name typed without it, or with a dot that isn't a type ("Báo cáo 10.2026").
++#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
++pub(crate) fn with_pdf_extension(path: &str) -> String {
++    let is_pdf = std::path::Path::new(path).extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
++    if is_pdf { path.to_string() } else { format!("{path}.pdf") }
++}
+diff --git a/crates/ui-egui/src/home.rs b/crates/ui-egui/src/home.rs
+index 7a97abd0c..234ff5d7d 100644
+--- a/crates/ui-egui/src/home.rs
++++ b/crates/ui-egui/src/home.rs
+@@ -55,6 +55,7 @@ fn recommended_grid(ui: &mut egui::Ui, groups: &[&'static ToolGroup], asked: &Re
+             } else {
+                 Tile::new(tl!("Open file").to_string()).icon(IconId::new("folder_open")).summary_action("")
+             }
++
+         });
+     for event in out.response.events {
+         if let CollectionEvent::Activate(key) = event {
+diff --git a/crates/ui-egui/src/i18n.rs b/crates/ui-egui/src/i18n.rs
+index 6741e014a..af9e98612 100644
+--- a/crates/ui-egui/src/i18n.rs
++++ b/crates/ui-egui/src/i18n.rs
+@@ -32,10 +32,14 @@
+ //! - [`trn`]: plural-aware (`{n}` is filled in). [`fmt`]: fill `{name}` placeholders after [`tr`];
+ //!   translators may reorder placeholders freely.
+ 
++mod brand;
++mod nexus_catalog;
++
+ use std::cell::Cell;
+ use std::collections::HashSet;
+ use std::sync::{Arc, LazyLock, OnceLock};
+ 
++pub use brand::brand;
+ use craft_i18n::I18n;
+ 
+ include!(concat!(env!("OUT_DIR"), "/craft_i18n.rs"));
+@@ -540,10 +544,14 @@ pub fn current() -> Lang {
+ 
+ /// Does `lang` have a catalog entry for this plain string? (English never does: it is the source.)
+ pub fn has(lang: Lang, s: &str) -> bool {
+-    lang.i18n().get(lang.lang, "", s).is_some()
++    // NexusOffice: a Nexus Vietnamese row ([`nexus_catalog`]), or one renamed at the source.
++    nexus_catalog::get(lang.code(), s).is_some()
++        || lang.i18n().get(lang.lang, "", s).is_some()
++        || brand::upstream_key(s).is_some_and(|key| lang.i18n().get(lang.lang, "", &key).is_some())
+ }
+ 
+ /// Translate an English UI string into the current language ([`tr`] with [`current`]).
++/// Interface strings only, never document or user text (see [`tr`]).
+ pub fn t(s: &str) -> &str {
+     tr(current(), s)
+ }
+@@ -556,8 +564,31 @@ pub fn key_name(s: &str) -> &str {
+ }
+ 
+ /// Translate an English UI string; unknown strings come back unchanged.
++///
++/// NexusOffice: what comes back is branded ([`brand`]: "PdfCraft" reads "Nexus PDF" in every
++/// language, English included). So `s` must be an interface string, **never document or user
++/// text** (file names, field values, comment text): those are shown as they are, not looked up.
++/// An untranslated `s` is branded only when it is a key of a bundled catalog. A label that names a
++/// Microsoft product ("Export to Word…") reads with the format's name instead, in English and
++/// Vietnamese ([`brand`]'s `vendor_free`).
+ pub fn tr(lang: Lang, s: &str) -> &str {
+-    lang.i18n().t(lang.lang, s)
++    // NexusOffice: labels that name a Microsoft product name the file format instead (brand.rs).
++    if let Some(shown) = brand::vendor_free(lang.code(), s) {
++        return shown;
++    }
++    // NexusOffice: the Nexus Vietnamese rows ([`nexus_catalog`]) come before craft-i18n's.
++    if let Some(shown) = nexus_catalog::get(lang.code(), s) {
++        return shown;
++    }
++    let i18n = lang.i18n();
++    if let Some(translated) = i18n.get(lang.lang, "", s) {
++        return brand::branded(translated);
++    }
++    // An engine message renamed at the source ("reinstall Nexus PDF") keeps upstream's translation.
++    match brand::upstream_key(s).and_then(|key| i18n.get(lang.lang, "", &key).map(brand::interned)) {
++        Some(translated) => translated,
++        None => brand::branded_key(s),
++    }
+ }
+ 
+ /// How the layers below say their own sentences in the current language.
+@@ -573,13 +604,23 @@ pub fn words(wording: &str) -> String {
+ 
+ /// Like [`tr`], for an English string that needs a disambiguating `context`.
+ pub fn tr_ctx<'a>(lang: Lang, context: &str, s: &'a str) -> &'a str {
+-    lang.i18n().tc(lang.lang, context, s)
++    // NexusOffice: a context's own row wins, branded; otherwise the plain lookup ([`tr`]: the
++    // Nexus Vietnamese rows, then craft-i18n's plain row, then the English).
++    match lang.i18n().get(lang.lang, context, s) {
++        Some(translated) => brand::branded(translated),
++        None => tr(lang, s),
++    }
+ }
+ 
+ /// A string keyed by its command id, falling back to the translation of the English `label`. Only
+ /// PdfCraft's own `@id` rows count ([`own_id`]).
+ pub fn tr_id<'a>(lang: Lang, id: &str, label: &'a str) -> &'a str {
+-    if own_id(lang, id, label) { lang.i18n().tid(lang.lang, id, label) } else { tr(lang, label) }
++    // NexusOffice: a label naming a Microsoft product names the format (brand.rs); rows branded.
++    if brand::vendor_free(lang.code(), label).is_none() && own_id(lang, id, label) {
++        brand::branded(lang.i18n().tid(lang.lang, id, label))
++    } else {
++        tr(lang, label)
++    }
+ }
+ 
+ /// A platform service's message in the current language: its catalog id's row, else the translation of its English.
+@@ -651,7 +692,8 @@ pub fn edit_label(label: &pdfcraft_engine::Label) -> String {
+     if let Some(name) = label.value.as_deref().filter(|_| label.wording == "{batch}") {
+         return t(name).to_owned();
+     }
+-    label.said(t(label.wording))
++    // NexusOffice: wordings of the fork's own edits (Load installed font) are in its table.
++    label.said(crate::nexus_wps::tx(label.wording))
+ }
+ 
+ /// A command label such as "Undo Insert pages from a.pdf" in the current language. A catalog
+@@ -677,8 +719,11 @@ pub fn command_label(text: &str) -> String {
+ /// label.
+ pub fn menu_label(id: &str, label: &str) -> String {
+     let lang = current();
+-    match own_id(lang, id, label).then(|| lang.i18n().get(lang.lang, "@id", id)).flatten() {
+-        Some(translated) => translated.to_owned(),
++    // NexusOffice: a label naming a Microsoft product names the format instead (brand.rs), and
++    // an `@id` row is branded like every other lookup.
++    let own = brand::vendor_free(lang.code(), label).is_none() && own_id(lang, id, label);
++    match own.then(|| lang.i18n().get(lang.lang, "@id", id)).flatten() {
++        Some(translated) => brand::brand(translated).into_owned(),
+         None => command_label(label),
+     }
+ }
+@@ -687,7 +732,9 @@ pub fn menu_label(id: &str, label: &str) -> String {
+ /// The form is the language's CLDR category; `{n}` is written in `0`–`9` without grouping or
+ /// isolate marks, as PdfCraft always has.
+ pub fn trn(lang: Lang, n: u64, one: &str, other: &str) -> String {
+-    lang.i18n().trn_plain(lang.lang, n, one, other)
++    let text = lang.i18n().trn_plain(lang.lang, n, one, other);
++    // NexusOffice: a plural message names Nexus PDF where upstream's says PdfCraft (brand.rs).
++    if brand::names_upstream(&text) { brand::brand(&text).into_owned() } else { text }
+ }
+ 
+ /// `name` lowercased with the Latin accents that occur in language names folded away, so a
+diff --git a/crates/ui-egui/src/i18n/tests.rs b/crates/ui-egui/src/i18n/tests.rs
+index 9b49fb534..32a46acb5 100644
+--- a/crates/ui-egui/src/i18n/tests.rs
++++ b/crates/ui-egui/src/i18n/tests.rs
+@@ -519,7 +519,8 @@ fn arabic_catalog_stays_logical() {
+     needs_catalogs!();
+     let ar = arabic();
+     assert_eq!(tr(ar, "Save as…"), "حفظ باسم…");
+-    assert_eq!(tr(ar, "About PdfCraft"), "حول PdfCraft");
++    // NexusOffice: the translation is branded (brand.rs).
++    assert_eq!(tr(ar, "About PdfCraft"), "حول Nexus PDF");
+     assert_eq!(tr(ar, "Name:"), "الاسم:");
+     assert_eq!(tr(ar, "Issued by: "), "صادرة عن: ");
+     // Placeholders survive in their logical positions.
+@@ -689,6 +690,20 @@ fn date_languages_are_the_interface_languages() {
+     assert_eq!(dates, interface);
+ }
+ 
++/// NexusOffice: every interface literal that names upstream (`tl!("…PdfCraft…")`) reads
++/// Nexus PDF in every language, English included (brand.rs).
++#[test]
++fn ui_literals_naming_upstream_are_branded_in_every_language() {
++    let named: Vec<String> = ui_literals().into_iter().filter(|l| l.contains("PdfCraft") || l.contains("ArtCraft")).collect();
++    assert!(named.len() >= 10, "{named:#?}");
++    for lang in Lang::all() {
++        for label in &named {
++            let shown = tr(lang, label);
++            assert!(!shown.contains("PdfCraft") && !shown.contains("ArtCraft"), "{}: {label:?} shows {shown:?}", lang.code());
++        }
++    }
++}
++
+ /// The stale-draft notice remains discoverable after the UI modules are reorganized.
+ #[test]
+ fn properties_stale_notice_is_in_translation_scan() {
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+index c53d47240..c65593595 100644
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -9,8 +9,8 @@
+ // The settings object in `persist` is one `json!` literal past the default limit of 128.
+ #![recursion_limit = "256"]
+ 
+-/// PdfCraft as craft-update knows it, with its 128 px icon and accent colour: the update
+-/// prompt shows both, and an AppImage's menu entry gets the icon.
++/// The app as craft-update knows it. NexusOffice: Nexus PDF in the fork's releases
++/// ([`nexus::UPDATE_APP`]), never upstream's PdfCraft (its icon is not compiled in).
+ #[cfg(not(target_arch = "wasm32"))]
+ pub const UPDATE_APP: craft::update::app::App = craft::update::app::App {
+     icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.pdfcraft.png")),
+@@ -41,6 +41,14 @@ pub use combine_ui::{CombineView, Lock as CombineLock, SortKey};
+ mod commands;
+ pub mod control;
+ mod menus;
++pub mod nexus;
++pub mod nexus_backstage;
++mod nexus_installed_font;
++pub mod nexus_save_prompt;
++#[cfg(test)]
++mod nexus_save_prompt_tests;
++mod nexus_vi;
++pub mod nexus_wps;
+ mod properties_session;
+ /// Header & footer / watermark / background dialog types (tests and automation).
+ pub mod marks {
+@@ -779,4 +787,37 @@ pub struct PdfCraftApp {
+     pub pending_window: Option<viewer_prefs::PendingWindow>,
+     /// An absolute GoToR target waiting for approval, before any target-file I/O (#1364).
+     pub pending_remote_link: Option<PendingRemoteLink>,
++    /// NexusOffice layout in the style of WPS Office ([`nexus_wps`]): File, Quick Access and the
++    /// tool tabs in one row, the current tab's tools in a flat strip under it, navigation panels
++    /// on the left and a status bar. Off keeps upstream's mode bar, docking panels and rail.
++    pub wps: bool,
++    /// Hosted in another program's window (a tab of the NexusOffice window): the app leaves the
++    /// window title, its frame and closing it to the host, draws no document tab strip, and hands
++    /// new and opened documents to the host ([`Self::host`]).
++    pub embedded: bool,
++    /// NexusOffice: the rectangle the app was last drawn in (its tab, when [`embedded`](Self::embedded)),
++    /// which "Lưu thay đổi?" dims and centres on.
++    pub(crate) drawn_in: egui::Rect,
++    /// What the host window does for an embedded app ([`nexus_wps::Host`]).
++    pub host: nexus_wps::Host,
++    /// The WPS strip's current tab, and whether the strip is folded away.
++    pub wps_tab: nexus_wps::WpsTab,
++    pub wps_collapsed: bool,
++    /// The File (Tệp) page of the WPS layout, while it is open.
++    pub backstage: Option<nexus_backstage::Page>,
++    /// The embedded tab's own document (others go to the host's tabs).
++    pub(crate) nexus_own: Option<DocId>,
++    /// Documents that couldn't be handed to the host: they stay here, and were reported once.
++    pub(crate) nexus_kept: Vec<DocId>,
++    /// Documents handed to the host and not yet answered for ([`Self::adoption_answered`]): they
++    /// stay here, out of sight, with the recovery key they went with and the frames they have
++    /// waited, until the new tab opened.
++    /// The edit generation each went with ([`pdfcraft_engine::Document::edit_generation`]).
++    pub(crate) nexus_handed: Vec<(DocId, Option<String>, u32, u64)>,
++    /// Handed over, unanswered for [`nexus_wps::HANDOVER_FRAMES`] frames and so kept here: the
++    /// recovery key and edit generation each went with, to answer a late `Ok`
++    /// ([`Self::adoption_answered`]).
++    pub(crate) nexus_gave_up: Vec<(DocId, Option<String>, u64)>,
++    /// Why the host could show no file dialog, from its worker, for the next frame's notice.
++    pub(crate) host_dialog_error: std::sync::Arc<std::sync::Mutex<Option<String>>>,
+ }
+diff --git a/crates/ui-egui/src/menus.rs b/crates/ui-egui/src/menus.rs
+index 835bbc37a..8554474a7 100644
+--- a/crates/ui-egui/src/menus.rs
++++ b/crates/ui-egui/src/menus.rs
+@@ -17,8 +17,8 @@ use crate::{PdfCraftApp, RightPanel};
+ 
+ pub(super) mod tab_context;
+ 
+-/// The app's name in the menus the layouts write (About, Hide, Quit).
+-pub(crate) const APP_NAME: &str = "PdfCraft";
++/// The app's name in the menus the layouts write (About, Hide, Quit). NexusOffice: Nexus PDF.
++pub(crate) const APP_NAME: &str = pdfcraft_engine::nexus::APP_NAME;
+ 
+ /// Menu-only commands. The registry's commands keep their own ids.
+ pub(crate) const CUT: &str = "edit.cut";
+@@ -216,8 +216,9 @@ const SIGN: &[&str] = &[
+     "sign.panel",
+ ];
+ const WINDOW: &[&str] = &["view.next_tab", "view.previous_tab"];
+-const HELP: &[&str] =
+-    &["help.shortcuts", SEP, "help.app_page", "help.github", "help.website", "help.discord", SEP, "help.check_updates", SEP, "help.about"];
++/// NexusOffice: only the fork's source is linked (`help.app_page`, `help.website` and
++/// `help.discord` point at ArtCraft and are not registered in this build).
++const HELP: &[&str] = &["help.shortcuts", SEP, "help.github", SEP, "help.check_updates", SEP, "help.about"];
+ 
+ /// Where the menu bar lists command `id`: the English titles of its menu and submenu, top menu first,
+ /// as [`MenuBar`] builds them. The shortcuts window groups its rows by them. `None` for a command
+diff --git a/crates/ui-egui/src/panels/all_tools_ui.rs b/crates/ui-egui/src/panels/all_tools_ui.rs
+index 3b464f2af..0835861a3 100644
+--- a/crates/ui-egui/src/panels/all_tools_ui.rs
++++ b/crates/ui-egui/src/panels/all_tools_ui.rs
+@@ -58,7 +58,8 @@ fn tile(g: &'static ToolGroup, items: &[&'static str]) -> Tile<'static> {
+     let note = if items.is_empty() {
+         match g.availability {
+             Availability::Ready => String::new(),
+-            Availability::Planned(m) => format!("{} · {m}", tl!("Planned")),
++            // NexusOffice (QC-PDF-05): no internal milestone codes in the interface.
++            Availability::Planned(_) => tl!("Planned").to_owned(),
+             Availability::Provider => g.badge.map(|b| tl!(b).to_owned()).unwrap_or_default(),
+         }
+     } else {
+diff --git a/crates/ui-egui/src/panels/comments_panel.rs b/crates/ui-egui/src/panels/comments_panel.rs
+index 09ab24827..77894f0a3 100644
+--- a/crates/ui-egui/src/panels/comments_panel.rs
++++ b/crates/ui-egui/src/panels/comments_panel.rs
+@@ -24,7 +24,6 @@ use crate::panels::Nav;
+ /// Where a new note goes: this far from the page's right edge and down from its top, in page units.
+ const NOTE_FROM_RIGHT: f32 = 44.0;
+ const NOTE_FROM_TOP: f32 = 24.0;
+-
+ /// Reader-friendly names for annotation subtypes (the PDF names are shown in tooltips).
+ pub fn subtype_label(s: &str) -> &str {
+     match s {
+@@ -356,6 +355,7 @@ pub(crate) fn show(
+                     }
+                     applied.push(Edit::DeleteAnnotation { page, index: at });
+                 }
++
+             }
+             CommentEdit::SetStatus { thread, status, .. } => {
+                 if let Some((page, index)) = map.key(thread, 0) {
+@@ -409,6 +409,7 @@ pub(crate) fn show(
+                 view.session.comments.select_only(key);
+                 view.session.comments.copy_request = true;
+             }
++
+         }
+     }
+     match applied.len() {
+diff --git a/crates/ui-egui/src/panels/edit.rs b/crates/ui-egui/src/panels/edit.rs
+index 9a6e972a8..a617d91c7 100644
+--- a/crates/ui-egui/src/panels/edit.rs
++++ b/crates/ui-egui/src/panels/edit.rs
+@@ -370,6 +370,7 @@ fn format_section(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+     }
+ }
+ 
++
+ impl PdfCraftApp {
+     /// Format text changed while added text is being typed in view `index`: the box takes the new
+     /// style at once and stays open. Text already on the page is updated with what has been typed,
+diff --git a/crates/ui-egui/src/panels/pages.rs b/crates/ui-egui/src/panels/pages.rs
+index 2d783611a..e5afdfd67 100644
+--- a/crates/ui-egui/src/panels/pages.rs
++++ b/crates/ui-egui/src/panels/pages.rs
+@@ -125,6 +125,7 @@ pub(super) fn body(app: &mut PdfCraftApp, ui: &mut egui::Ui) -> PanelResult {
+             if MenuItem::new(tl!("Delete pages")).enabled(editable && some_left).show(ui).ran {
+                 delete_pages(view, count, doc.edit_generation());
+             }
++
+         });
+         if menu.output.closed.is_some() {
+             target = None;
+diff --git a/crates/ui-egui/src/panels/tools.rs b/crates/ui-egui/src/panels/tools.rs
+index ac876426a..a51b1faab 100644
+--- a/crates/ui-egui/src/panels/tools.rs
++++ b/crates/ui-egui/src/panels/tools.rs
+@@ -92,7 +92,7 @@ fn tool_row(g: &'static ToolGroup, pinned: bool) -> ListRow<'static> {
+     row = if pinned { row.trailing_part(PIN, face, pin_name) } else { row.trailing_part_revealed(PIN, face, pin_name) };
+     let tip = match g.availability {
+         Availability::Ready => tl!("Available").to_string(),
+-        Availability::Planned(m) => format!("{} {m} — {}", tl!("Planned for milestone"), tl!("open to see what it will include")),
++        Availability::Planned(_) => format!("{} — {}", tl!("Planned"), tl!("open to see what it will include")),
+         Availability::Provider => tl!("Optional: needs an AI provider you configure").into(),
+     };
+     row.tooltip(tip)
+diff --git a/crates/ui-egui/src/persist/recovery.rs b/crates/ui-egui/src/persist/recovery.rs
+index cd4c95b07..3f11abc1e 100644
+--- a/crates/ui-egui/src/persist/recovery.rs
++++ b/crates/ui-egui/src/persist/recovery.rs
+@@ -75,11 +75,13 @@ pub fn default_dictionary_dir() -> Option<PathBuf> {
+     }
+     let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+     if cfg!(target_os = "macos") {
+-        env("HOME").map(|h| h.join("Library/Application Support/PdfCraft/Dictionary"))
++        env("HOME").map(|h| h.join("Library/Application Support").join(pdfcraft_engine::nexus::SETTINGS_DIR).join("Dictionary"))
+     } else if cfg!(windows) {
+-        env("LOCALAPPDATA").map(|d| d.join("PdfCraft").join("Dictionary"))
++        env("LOCALAPPDATA").map(|d| d.join(pdfcraft_engine::nexus::SETTINGS_DIR).join("Dictionary"))
+     } else {
+-        env("XDG_DATA_HOME").or_else(|| env("HOME").map(|h| h.join(".local/share"))).map(|d| d.join("pdfcraft/dictionary"))
++        env("XDG_DATA_HOME")
++            .or_else(|| env("HOME").map(|h| h.join(".local/share")))
++            .map(|d| d.join(pdfcraft_engine::nexus::SETTINGS_DIR_XDG).join("dictionary"))
+     }
+ }
+ 
+@@ -293,6 +295,45 @@ impl PdfCraftApp {
+         let _ = keys;
+     }
+ 
++    /// NexusOffice: whether every document here with unsaved changes has a recovery copy on disk
++    /// (`false` without recovery). It checks that the copy **exists**, not that it holds the
++    /// latest change: right after [`Self::open_adopted`] (which writes at once) that is the same,
++    /// which is when a window that took a document from another one asks; the other window then
++    /// deletes its own copy.
++    pub fn recovery_copies_written(&self) -> bool {
++        let Some(store) = &self.recovery else { return false };
++        self.views.iter().all(|v| {
++            let dirty = self.session.get(v.id).is_some_and(|d| d.dirty);
++            !dirty || self.recovery_keys.get(&v.id).is_some_and(|key| store.dir.join(format!("{key}.pdf")).is_file())
++        })
++    }
++
++    /// NexusOffice: the tab's only document stops being its file's (another window kept the file
++    /// open): it goes on unsaved as `name`, with no path, and its recovery copy is written again
++    /// at once without the path (recovered, it must not write over the file). `false` with
++    /// several documents or none.
++    pub fn become_unsaved_copy(&mut self, name: &str) -> bool {
++        let [view] = self.views.as_slice() else { return false };
++        let id = view.id;
++        if !self.session.detach_from_file(id, name) {
++            return false;
++        }
++        self.autosave_now();
++        true
++    }
++
++    /// NexusOffice: the documents here moved to another window, which keeps recovery copies of
++    /// its own: this app's copies go now, and none is written again (two copies of one document
++    /// would both be offered after a crash).
++    pub fn drop_recovery_copies(&mut self) {
++        if let Some(store) = self.recovery.take() {
++            for key in self.recovery_keys.values() {
++                store.remove(key);
++            }
++        }
++        self.recovery_keys.clear();
++    }
++
+     /// Clean shutdown: documents were saved or discarded, so nothing needs recovering.
+     pub fn shutdown_recovery(&mut self) {
+         #[cfg(not(target_arch = "wasm32"))]
+diff --git a/crates/ui-egui/src/platform/macos_association.rs b/crates/ui-egui/src/platform/macos_association.rs
+index 902134e93..72f8286aa 100644
+--- a/crates/ui-egui/src/platform/macos_association.rs
++++ b/crates/ui-egui/src/platform/macos_association.rs
+@@ -7,7 +7,9 @@ use std::{io, path::Path};
+ 
+ const OPEN_WITH: &str = "com.apple.LaunchServices.OpenWith";
+ const QUARANTINE: &str = "com.apple.quarantine";
+-const BUNDLE_ID: &str = "ai.storyteller.pdfcraft";
++// NexusOffice: Nexus PDF's bundle id (`packaging/macos/Info.plist.in`), never upstream's
++// `ai.storyteller.pdfcraft`: the binding has to name this app.
++const BUNDLE_ID: &str = "vn.sonnytech.nexus.pdf";
+ const MAX_ATTRIBUTE: usize = 64 * 1024;
+ 
+ /// A bounded snapshot used only to decide whether native association recovery is eligible.
+@@ -365,7 +367,9 @@ mod tests {
+         let hex = "62706c6973743030d30102030405065776657273696f6e54706174685f101062756e646c656964656e74696669657210005f101a2f4170706c69636174696f6e732f50646643726166742e6170705f101761692e73746f727974656c6c65722e7064666372616674080f171c2f314e0000000000000101000000000000000700000000000000000000000000000068";
+         let captured: Vec<u8> =
+             hex.as_bytes().as_chunks::<2>().0.iter().map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap()).collect();
+-        assert!(points_to_this_app(&captured, Path::new("/Applications/PdfCraft.app")));
++        // NexusOffice: the captured binding names upstream's app (`ai.storyteller.pdfcraft`):
++        // another app's binding, which never counts as Nexus PDF's even at the same path.
++        assert!(!points_to_this_app(&captured, Path::new("/Applications/PdfCraft.app")));
+         let package = plist::from_bytes::<plist::Value>(include_bytes!("../../../../packaging/macos/Info.plist.in")).unwrap();
+         assert_eq!(package.as_dictionary().unwrap().get("CFBundleIdentifier").unwrap().as_string(), Some(BUNDLE_ID));
+     }
+diff --git a/crates/ui-egui/src/platform/updates.rs b/crates/ui-egui/src/platform/updates.rs
+index 1a863319d..91f6ca067 100644
+--- a/crates/ui-egui/src/platform/updates.rs
++++ b/crates/ui-egui/src/platform/updates.rs
+@@ -10,10 +10,12 @@ use craft::update::stack_dialogs::{CheckChoice, UpdateCheckDialog};
+ #[cfg(not(target_arch = "wasm32"))]
+ use craft::update::updater::{Action, Status};
+ 
+-use crate::PdfCraftApp;
++use egui::{Align, Layout};
+ 
+-/// Where every PdfCraft release is listed.
+-pub const RELEASES_PAGE: &str = "https://github.com/storytold/pdfcraft/releases";
++use crate::{PdfCraftApp, theme, widgets};
++
++/// Where every release is listed (NexusOffice: the fork's releases, never upstream's).
++pub const RELEASES_PAGE: &str = "https://github.com/nhdai111983/pdfcraft/releases";
+ 
+ impl PdfCraftApp {
+     /// Whether the app asks for a newer release on its first frame (off until the desktop app turns it on).
+@@ -25,6 +27,10 @@ impl PdfCraftApp {
+     /// Help ▸ Check for updates: ask for the latest release. The result dialog opens while the
+     /// updater's status is not idle ([`Self::update_logic`]).
+     pub fn check_for_updates(&mut self) {
++        if crate::nexus::UPDATES_THROUGH_INSTALLER {
++            self.updates.open = true;
++            return;
++        }
+         #[cfg(not(target_arch = "wasm32"))]
+         self.updater.check_now();
+         #[cfg(target_arch = "wasm32")]
+diff --git a/crates/ui-egui/src/tools/camera_ui.rs b/crates/ui-egui/src/tools/camera_ui.rs
+index 5060a9ba6..66d20d50c 100644
+--- a/crates/ui-egui/src/tools/camera_ui.rs
++++ b/crates/ui-egui/src/tools/camera_ui.rs
+@@ -29,6 +29,7 @@ const SHIELD_OPACITY: f32 = 43.0;
+ /// The slider's top.
+ pub const MAX_LEVEL: u8 = pdfcraft_engine::camera_clean::MAX_LEVEL;
+ 
++
+ /// The quadrilateral being placed: its page and its corners in view space (points, y down).
+ #[derive(Clone, Copy, Debug, PartialEq)]
+ pub struct CameraQuad {
+diff --git a/crates/ui-egui/src/tools/comments/state.rs b/crates/ui-egui/src/tools/comments/state.rs
+index 980e6aec5..48da72cae 100644
+--- a/crates/ui-egui/src/tools/comments/state.rs
++++ b/crates/ui-egui/src/tools/comments/state.rs
+@@ -18,7 +18,8 @@ pub(super) fn login_name() -> String {
+             return v;
+         }
+     }
+-    "Guest".into()
++    // NexusOffice (QC-PDF-03): without a login name, the product's author name, not "Guest".
++    pdfcraft_engine::nexus::DEFAULT_AUTHOR.into()
+ }
+ 
+ #[derive(Clone, Debug, PartialEq)]
+diff --git a/crates/ui-egui/src/tools/content_ui.rs b/crates/ui-egui/src/tools/content_ui.rs
+index bc4e1f475..17e76efc5 100644
+--- a/crates/ui-egui/src/tools/content_ui.rs
++++ b/crates/ui-egui/src/tools/content_ui.rs
+@@ -78,6 +78,7 @@ pub(crate) fn undrawn_message(n: &pdfcraft_engine::TextNotice) -> String {
+     crate::i18n::fmt(template, &[("c", &n.ch.to_string()), ("code", &format!("U+{:04X}", u32::from(n.ch)))])
+ }
+ 
++
+ /// The text being typed or retyped in place.
+ #[derive(Clone, Debug)]
+ pub struct TextDraft {
+diff --git a/crates/ui-egui/src/tools/edit_text_ui.rs b/crates/ui-egui/src/tools/edit_text_ui.rs
+index 1d2f56772..0f3ae75b4 100644
+--- a/crates/ui-egui/src/tools/edit_text_ui.rs
++++ b/crates/ui-egui/src/tools/edit_text_ui.rs
+@@ -450,6 +450,13 @@ impl LineEditor {
+         style
+     }
+ 
++    /// The editor wasn't drawn for a frame (embedded: the window's fonts were being installed
++    /// again): it takes the keyboard back when it is drawn next, instead of losing it (and
++    /// applying the edit as if the user had clicked away).
++    pub(crate) fn keep_focus(&mut self) {
++        self.focus = true;
++    }
++
+     /// An explicit size commit also normalizes a mixed selection to the displayed value.
+     pub(crate) fn choose_size(&mut self, size: f64) {
+         self.look.size = size;
+@@ -1551,6 +1558,48 @@ mod tests {
+         (app, ed)
+     }
+ 
++    /// NexusOffice: a paragraph draft that can't be applied stops Save: the draft stays open, the
++    /// file isn't written, and the user is told in the interface language (the draft was dropped
++    /// silently and the document saved without it).
++    #[test]
++    fn a_draft_that_cant_be_applied_stops_save_and_stays_open() {
++        if !crate::i18n::needs_catalogs() {
++            return;
++        }
++        let (mut app, mut ed) = preview_app();
++        crate::i18n::set_current(crate::i18n::Lang::from_code("vi").unwrap());
++        ed.text = "Bản nháp không mất".into();
++        // A paragraph the page doesn't have: applying it fails.
++        ed.block = 9_999;
++        app.views[0].line_editor = Some(ed.clone());
++        let dir = std::env::temp_dir().join(format!("nexus-pdf-draft-fail-{}", std::process::id()));
++        std::fs::create_dir_all(&dir).unwrap();
++        let out = dir.join("preview.pdf");
++        let _ = std::fs::remove_file(&out);
++        app.save_override = Some(out.to_string_lossy().into_owned());
++        // What the engine says about this paragraph, asked separately.
++        let why = {
++            let mut s = pdfcraft_engine::Session::new();
++            let bytes = app.session.get(app.views[0].id).unwrap().bytes.clone();
++            let id = s.open("preview.pdf", None, bytes, None).unwrap();
++            s.apply(id, finished_edit(ed.clone()).unwrap()).unwrap_err().to_string()
++        };
++        // A message already on screen is not the reason.
++        app.toast = Some(("an older message".into(), 0.0));
++        crate::nexus_wps::tests::capture_logs();
++        assert!(!app.save_view(0, crate::SaveTarget::InPlace), "not saved");
++        // The engine's reason, which the message replaced on screen, is in the log as it is.
++        let logs = crate::nexus_wps::tests::logged();
++        let line = format!("Save stopped: the paragraph being edited couldn't be applied: {why}");
++        assert!(logs.contains(&line), "{line:?} in {logs:?}");
++        assert!(!out.exists(), "nothing written without the draft");
++        assert_eq!(app.views[0].line_editor.as_ref(), Some(&ed), "the draft is still open");
++        let toast = app.toast.clone().map(|(t, _)| t).unwrap_or_default();
++        assert!(toast.starts_with("Không áp dụng được đoạn văn đang sửa nên chưa lưu gì"), "{toast}");
++        crate::i18n::set_current(crate::i18n::Lang::EN);
++        let _ = std::fs::remove_dir_all(&dir);
++    }
++
+     #[test]
+     fn review_committing_the_shown_size_applies_it_to_a_mixed_selection() {
+         let (_app, mut ed) = preview_app();
+diff --git a/crates/ui-egui/src/tools/link_ui.rs b/crates/ui-egui/src/tools/link_ui.rs
+index 344c72a78..0a74a69fd 100644
+--- a/crates/ui-egui/src/tools/link_ui.rs
++++ b/crates/ui-egui/src/tools/link_ui.rs
+@@ -29,6 +29,7 @@ use crate::canvas::page_overlays::LinkEvent;
+ use crate::colour_picker::PickerHost;
+ use crate::comments::{RecentColours, palette, to_rgb};
+ 
++
+ /// How far around a link (screen points) the Link tool finds it, so a thin one can be picked.
+ pub(crate) const LINK_TOOL_MARGIN: f32 = 2.0;
+ 
+diff --git a/crates/ui-egui/src/tools/prepare.rs b/crates/ui-egui/src/tools/prepare.rs
+index f27231dd1..cdebef17c 100644
+--- a/crates/ui-egui/src/tools/prepare.rs
++++ b/crates/ui-egui/src/tools/prepare.rs
+@@ -25,6 +25,7 @@ pub use dialog::FieldPropsDialog;
+ pub use draft::{ACTION_KINDS, ActionDraft, FieldDraft, FieldTab};
+ pub(crate) use draft::{da_font, da_size};
+ 
++
+ /// The Add form components tools.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+ pub enum FieldTool {
+diff --git a/crates/ui-egui/src/workflows/create_ui.rs b/crates/ui-egui/src/workflows/create_ui.rs
+index 84a685fb0..d4fc88a78 100644
+--- a/crates/ui-egui/src/workflows/create_ui.rs
++++ b/crates/ui-egui/src/workflows/create_ui.rs
+@@ -164,6 +164,14 @@ impl PdfCraftApp {
+ 
+     /// Create ▸ Blank page: a new untitled document on the system region's paper (#5644).
+     pub(crate) fn create_blank(&mut self) {
++        // NexusOffice: a host with tabs makes the new PDF in a tab of its own.
++        if self.embedded
++            && let Some(new) = &self.host.new_document
++        {
++            new();
++            self.backstage = None;
++            return;
++        }
+         let (w, h) = self.blank_paper.points();
+         let created = self.session.create_blank(w, h, 1).map_err(|e| e.to_string());
+         if let Err(e) = created.and_then(|bytes| self.open_new_document("Untitled.pdf", bytes)) {
+diff --git a/crates/ui-egui/src/workflows/js_ui.rs b/crates/ui-egui/src/workflows/js_ui.rs
+index 974e5cb66..040469279 100644
+--- a/crates/ui-egui/src/workflows/js_ui.rs
++++ b/crates/ui-egui/src/workflows/js_ui.rs
+@@ -479,6 +479,7 @@ impl PdfCraftApp {
+     }
+ }
+ 
++
+ #[cfg(test)]
+ mod doc_error_notice_tests {
+     use super::*;
+diff --git a/crates/ui-egui/src/workflows/web_print.rs b/crates/ui-egui/src/workflows/web_print.rs
+index 3a1c7b3d3..f5b12a178 100644
+--- a/crates/ui-egui/src/workflows/web_print.rs
++++ b/crates/ui-egui/src/workflows/web_print.rs
+@@ -128,7 +128,10 @@ pub(crate) fn print_document_html(sheets: &[(f64, f64)], urls: &[String]) -> Str
+             html_sheets.push_str(&format!("<div class=\"s{k}\"><img alt=\"\" style=\"width:{w};height:{h}\" src=\"{src}\"></div>"));
+         }
+     }
+-    format!("<!doctype html><html><head><meta charset=\"utf-8\"><title>PdfCraft</title><style>{css}</style></head><body>{html_sheets}</body></html>")
++    format!(
++        "<!doctype html><html><head><meta charset=\"utf-8\"><title>{}</title><style>{css}</style></head><body>{html_sheets}</body></html>",
++        pdfcraft_engine::nexus::APP_NAME
++    )
+ }
+ 
+ /// A browser print being prepared: the print-ready PDF's sheets drawn one [`WebPrintJob::step`]
+diff --git a/crates/ui-egui/tests/it/comments.rs b/crates/ui-egui/tests/it/comments.rs
+index a4beb5a5f..b71e8395f 100644
+--- a/crates/ui-egui/tests/it/comments.rs
++++ b/crates/ui-egui/tests/it/comments.rs
+@@ -5111,6 +5111,7 @@ fn full_screen_closes_the_hotbar_tools_window() {
+     assert!(comments(&h).is_empty(), "Delete removed the comment");
+ }
+ 
++
+ /// "Open in Full Screen mode?", asked for a document that wants it, leaves the menus on as the
+ /// update prompt does, and covers the pages as it does, in full screen too: neither the user's
+ /// Delete nor Edit ▸ Delete from a native menu removes the comment selected in another document
+diff --git a/crates/ui-egui/tests/it/content.rs b/crates/ui-egui/tests/it/content.rs
+index 85d0b5463..e387335d9 100644
+--- a/crates/ui-egui/tests/it/content.rs
++++ b/crates/ui-egui/tests/it/content.rs
+@@ -734,6 +734,7 @@ fn format_text_panel_sets_alignment_and_bold_for_the_armed_style() {
+     let mut h = harness();
+     assert!(h.execute("edit.text"));
+     h.run_steps(3);
++
+     h.get_by_label("Alignment").click();
+     h.run_steps(2);
+     h.get_by_label("Center text").click();
+diff --git a/crates/ui-egui/tests/it/control.rs b/crates/ui-egui/tests/it/control.rs
+index 06ca77e77..3d6755b88 100644
+--- a/crates/ui-egui/tests/it/control.rs
++++ b/crates/ui-egui/tests/it/control.rs
+@@ -1074,7 +1074,8 @@ fn preferences_menu_and_shortcut_allow_switching_interface_languages() {
+     // the label.
+     let (menu, preferences) = if h.ctx.os() == egui::os::OperatingSystem::Mac {
+         let ja = pdfcraft_ui_egui::i18n::Lang::from_code("ja").unwrap();
+-        ("PdfCraft", pdfcraft_ui_egui::i18n::tr(ja, "Settings…").trim_end_matches('…'))
++        // NexusOffice: the macOS app menu is named after the product, Nexus PDF.
++        ("Nexus PDF", pdfcraft_ui_egui::i18n::tr(ja, "Settings…").trim_end_matches('…'))
+     } else {
+         ("編集", "環境設定")
+     };
+@@ -1616,6 +1617,8 @@ fn a_script_opened_panel_shows() {
+     ok(&mut h, &c, "ui.set", json!({"key":"panel", "value":"pages"}));
+     h.run_steps(3);
+     assert!(h.query_by_label("This document has no bookmarks.").is_none());
++    // NexusOffice: JavaScript is off by default; this test runs a script.
++    h.state_mut().session.set_javascript(true);
+     let id = h.state().active_ids().unwrap().1;
+     h.run_button_script(id, "", "app.execMenuItem('ShowHideBookmarks')");
+     assert!(crate::support::step_until(&mut h, |h| h.query_by_label("This document has no bookmarks.").is_some()));
+diff --git a/crates/ui-egui/tests/it/editing.rs b/crates/ui-egui/tests/it/editing.rs
+index aa290c767..4eb8bfeb1 100644
+--- a/crates/ui-egui/tests/it/editing.rs
++++ b/crates/ui-egui/tests/it/editing.rs
+@@ -6801,7 +6801,7 @@ fn private_document_regions_open_as_one_editor() {
+                 .iter()
+                 .filter(|s| {
+                     matches!(&s.shape,
+-                egui::Shape::Rect(r) if r.stroke.color==egui::Color32::from_rgb(0x14,0x73,0xE6)
++                egui::Shape::Rect(r) if r.stroke.color==pdfcraft_ui_egui::theme::SELECTION
+                     && r.rect.width()>50.0 && page.contains(r.rect.center()))
+                 })
+                 .count();
+@@ -7043,7 +7043,7 @@ fn cropped_images_do_not_intercept_text_and_stay_inside_each_page() {
+         assert!(h.state().views[0].session.image_selection.as_ref().is_some_and(|s| s.page == page));
+         for shape in &h.output().shapes {
+             if let egui::Shape::Rect(rect) = &shape.shape
+-                && rect.stroke.color == egui::Color32::from_rgb(0x14, 0x73, 0xE6)
++                && rect.stroke.color == pdfcraft_ui_egui::theme::SELECTION
+                 && rect.rect.width() > 50.0
+             {
+                 assert!(r.expand(3.0).contains_rect(rect.rect), "no image frame escapes its own page");
+diff --git a/crates/ui-egui/tests/it/field_triggers.rs b/crates/ui-egui/tests/it/field_triggers.rs
+index e97b2579e..b7e45d7b3 100644
+--- a/crates/ui-egui/tests/it/field_triggers.rs
++++ b/crates/ui-egui/tests/it/field_triggers.rs
+@@ -70,6 +70,7 @@ fn log(h: &Harness<'static, PdfCraftApp>) -> String {
+ #[test]
+ fn the_pointer_entering_and_leaving_a_widget_runs_its_scripts() {
+     let mut h = harness();
++    h.state_mut().session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
+     let hot = centre(&h, "hot");
+     let away = hot + egui::vec2(0.0, 200.0);
+     h.hover_at(away);
+@@ -89,6 +90,7 @@ fn the_pointer_entering_and_leaving_a_widget_runs_its_scripts() {
+ #[test]
+ fn a_check_box_mouse_up_script_sees_the_value_its_click_stored() {
+     let mut h = harness();
++    h.state_mut().session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
+     let strike = centre(&h, "strike");
+     let click = |h: &mut Harness<'static, PdfCraftApp>| {
+         h.hover_at(strike);
+@@ -113,6 +115,7 @@ fn a_check_box_mouse_up_script_sees_the_value_its_click_stored() {
+ #[test]
+ fn a_push_button_with_only_a_mouse_down_action_runs_it_on_press() {
+     let mut h = harness();
++    h.state_mut().session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
+     let step = centre(&h, "step");
+     h.hover_at(step);
+     h.run_steps(1);
+diff --git a/crates/ui-egui/tests/it/javascript.rs b/crates/ui-egui/tests/it/javascript.rs
+index 5227f6136..44ad696ff 100644
+--- a/crates/ui-egui/tests/it/javascript.rs
++++ b/crates/ui-egui/tests/it/javascript.rs
+@@ -85,7 +85,7 @@ fn console_runs_scripts_against_the_document() {
+ /// A button's script fills a field and its message takes the toast.
+ #[test]
+ fn button_scripts_run_and_alert() {
+-    let mut h = harness();
++    let mut h = harness_with(true);
+     let id = h.state().active_ids().unwrap().1;
+     h.run_button_script(id, "hello", "getField('greeting').value = 'Hello from JavaScript'; app.alert('Filled in');");
+     wait_for(&mut h, "Filled in");
+@@ -243,6 +243,17 @@ fn document_scripts_and_preferences() {
+     h.run_steps(2);
+     h.get_by_label("Enable Acrobat JavaScript").scroll_to_me();
+     h.run_steps(4);
++    assert!(!h.state().session.javascript(), "off by default in the Nexus build");
++    h.get_by_label("Enable Acrobat JavaScript").click();
++    h.run_steps(2);
++    assert!(h.state().session.javascript());
++    let saved = h.state().persist();
++    let mut fresh = PdfCraftApp::new();
++    fresh.set_option("language", "en").unwrap();
++    assert!(!fresh.session.javascript());
++    fresh.restore(&saved);
++    assert!(fresh.session.javascript(), "the preference is remembered");
++    // Turning it off again is remembered too.
+     h.get_by_label("Enable Acrobat JavaScript").click();
+     h.run_steps(2);
+     h.get_by_label("OK").click();
+@@ -353,13 +364,13 @@ fn native_script_prompts_show_an_app_owned_caption() {
+         ("app.alert({cMsg:'Untitled alert',cTitle:''});", "Untitled alert", None),
+         ("app.popUpMenuEx({cName:'Pick a value',cReturn:'yes'});", "Pick a value", None),
+     ] {
+-        let mut h = harness();
++        let mut h = harness_with(true);
+         let id = h.state().active_ids().unwrap().1;
+         h.run_button_script(id, "hello", script);
+         wait_for(&mut h, body);
+         assert!(h.query_by_role_and_label(egui::accesskit::Role::Dialog, "This document's script is asking").is_some(), "{script}");
+         assert_eq!(
+-            h.query_by_label("This request comes from the document, not PdfCraft. Only enter a password if you trust this document.").is_some(),
++            h.query_by_label("This request comes from the document, not Nexus PDF. Only enter a password if you trust this document.").is_some(),
+             script.contains("bPassword:true"),
+             "{script}"
+         );
+@@ -400,7 +411,7 @@ fn native_script_prompt_uses_the_german_catalog_when_available() {
+ /// A real UI menu followed by input resumes once and does not leak the menu click into the next modal.
+ fn native_button_popup_and_response_resume_without_replaying_the_script() {
+     for typed in [false, true] {
+-        let mut h = harness();
++        let mut h = harness_with(true);
+         let id = h.state().active_ids().unwrap().1;
+         h.run_button_script(id,"hello","var calls=typeof calls==='number'?calls:0;calls++;var choice=app.popUpMenuEx({cName:'Morning',cReturn:'08:00'});var extra=app.response({cTitle:'Manual time',cQuestion:'Suffix',cDefault:'x'});getField('greeting').value=choice+'/'+extra+'/'+calls;");
+         wait_for(&mut h, "Morning");
+@@ -429,7 +440,7 @@ fn native_button_popup_and_response_resume_without_replaying_the_script() {
+ #[test]
+ /// Cancelling a native menu returns null to the same invocation without duplicating preceding work.
+ fn native_popup_cancellation_returns_null_and_preserves_the_single_invocation() {
+-    let mut h = harness();
++    let mut h = harness_with(true);
+     let id = h.state().active_ids().unwrap().1;
+     let script = "var calls=typeof calls==='number'?calls:0;calls++;var choice=app.popUpMenuEx({cName:'Choose',cReturn:'yes'});getField('greeting').value=String(choice)+'/'+calls;";
+     h.run_button_script(id, "hello", script);
+@@ -445,7 +456,7 @@ fn native_popup_cancellation_returns_null_and_preserves_the_single_invocation()
+ /// A nested menu exposes only enabled leaves as valid replies to the waiting script.
+ #[test]
+ fn native_popup_submenu_keeps_disabled_items_unselectable() {
+-    let mut h = harness();
++    let mut h = harness_with(true);
+     let id = h.state().active_ids().unwrap().1;
+     let script = "var calls=typeof calls==='number'?calls:0; calls++; \
+                   var choice=app.popUpMenuEx({cName:'Group',oSubMenu:[{cName:'Disabled',bEnabled:false}, \
+@@ -464,7 +475,7 @@ fn native_popup_submenu_keeps_disabled_items_unselectable() {
+ #[test]
+ /// An intervening document edit prevents an older pending script result from replacing current values.
+ fn native_popup_completion_is_discarded_after_the_document_is_edited() {
+-    let mut h = harness();
++    let mut h = harness_with(true);
+     let id = h.state().active_ids().unwrap().1;
+     h.run_button_script(id, "hello", "app.popUpMenuEx({cName:'Wait',cReturn:'yes'});getField('greeting').value='stale';");
+     wait_for(&mut h, "Wait");
+@@ -490,7 +501,7 @@ fn native_popup_completion_is_discarded_after_the_document_is_edited() {
+ /// Native Mouse Up must expose the same willCommit flag as the headless button path.
+ #[test]
+ fn native_button_events_match_headless_will_commit() {
+-    let mut h = harness();
++    let mut h = harness_with(true);
+     let id = h.state().active_ids().unwrap().1;
+     let headless = h.state_mut().session.run_javascript(id, "String(event.willCommit);", Some("hello")).unwrap();
+     assert_eq!(headless.result.as_deref(), Some("false"));
+@@ -498,6 +509,7 @@ fn native_button_events_match_headless_will_commit() {
+     wait_value(&mut h, "greeting", "false");
+ }
+ 
++
+ /// A real pointer click must retain the second same-named button through native completion.
+ #[test]
+ fn clicking_duplicate_named_buttons_targets_the_clicked_object() {
+diff --git a/crates/ui-egui/tests/it/links.rs b/crates/ui-egui/tests/it/links.rs
+index 8d821fdb3..7da60d971 100644
+--- a/crates/ui-egui/tests/it/links.rs
++++ b/crates/ui-egui/tests/it/links.rs
+@@ -20,14 +20,17 @@ fn harness(setup: impl FnOnce(&mut PdfCraftApp) + 'static) -> Harness<'static, P
+ }
+ 
+ #[test]
++
+ fn home_community_card_closes_for_this_run() {
++    // NexusOffice: the card is the Nexus PDF card (`nexus::home_card`), closable as upstream's.
++    let card = "Part of the NexusOffice suite by SonnyTech. Free and open source.";
+     let mut h = harness(|_| {});
+     h.get_by_role_and_label(egui::accesskit::Role::Group, "Join the ArtCraft community");
+     h.get_by_role_and_label(egui::accesskit::Role::Group, "Join the ArtCraft community").get_by_label("Close").click();
+     h.run_steps(2);
+     assert!(h.state().community_card_closed);
+-    assert!(h.query_by_label("Join the ArtCraft community").is_none());
+-    assert!(h.query_by_label("Join our Discord").is_none());
++    assert!(h.query_by_label(card).is_none());
++    assert!(h.query_by_label("Nexus PDF on GitHub").is_none());
+     // Not remembered: a fresh app shows the card again.
+     assert!(!crate::control::new_app().community_card_closed);
+ }
+diff --git a/crates/ui-egui/tests/it/pickers.rs b/crates/ui-egui/tests/it/pickers.rs
+index 4798f8ba7..269306191 100644
+--- a/crates/ui-egui/tests/it/pickers.rs
++++ b/crates/ui-egui/tests/it/pickers.rs
+@@ -728,7 +728,7 @@ fn a_late_startup_url_preserves_home_even_after_all_other_tabs_are_closed() {
+         h.deliver("late.pdf", fixture(1));
+         h.steps(2);
+         assert_eq!(h.state().active, None, "Home stays selected (closed tabs: {close})");
+-        h.get_by_label_contains("Welcome to PdfCraft");
++        h.get_by_label_contains("Welcome to Nexus PDF");
+         h.get_by_label("late.pdf").click();
+         h.steps(2);
+         assert!(h.state().active.is_some());
+@@ -907,6 +907,7 @@ fn a_background_startup_forms_script_notice_waits_until_its_tab_is_selected() {
+ #[test]
+ fn a_background_forms_highlight_request_applies_at_once() {
+     let mut h = harness(&[3]);
++    h.state_mut().session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
+     // Highlighting is on by default: start from a user who turned it off.
+     h.state_mut().apply_settings(&pdfcraft_ui_egui::settings::import_json(r#"{"highlight_fields": false}"#).0);
+     h.state_mut().views[0].session.highlight_fields = false;
+diff --git a/crates/ui-egui/tests/it/recent_files.rs b/crates/ui-egui/tests/it/recent_files.rs
+index 819a71e19..6b217300f 100644
+--- a/crates/ui-egui/tests/it/recent_files.rs
++++ b/crates/ui-egui/tests/it/recent_files.rs
+@@ -82,8 +82,8 @@ fn at_zero_opening_a_file_records_nothing() {
+ fn at_zero_home_has_no_recent_section() {
+     let h = harness(0, &[]);
+     assert!(h.query_by_label("Recent").is_none(), "no heading");
+-    assert!(h.query_by_label_contains("Files you open in PdfCraft appear here").is_none(), "and no promise of a list");
+-    h.get_by_label_contains("PdfCraft works offline");
++    assert!(h.query_by_label_contains("Files you open in Nexus PDF appear here").is_none(), "and no promise of a list");
++    h.get_by_label_contains("Nexus PDF works offline");
+ }
+ 
+ #[test]
+diff --git a/crates/ui-egui/tests/it/signing.rs b/crates/ui-egui/tests/it/signing.rs
+index 606c823c0..e69c78224 100644
+--- a/crates/ui-egui/tests/it/signing.rs
++++ b/crates/ui-egui/tests/it/signing.rs
+@@ -545,6 +545,7 @@ fn signing_an_xfa_box_runs_its_signing_scripts_in_the_app() {
+     let dir = dir().join("xfa-events");
+     std::fs::create_dir_all(&dir).unwrap();
+     let mut h = harness(dir.clone());
++    h.state_mut().session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
+     let bytes = pdfcraft_xfa::fixtures::shell(&pdfcraft_xfa::fixtures::signing_events_template());
+     let ctx_h = h.ctx.clone();
+     h.state_mut().open_bytes(&ctx_h, "events.pdf", None, bytes).unwrap();
+@@ -604,6 +605,7 @@ fn cancelling_signing_takes_back_the_presign_scripts_changes() {
+     let dir = dir().join("xfa-events-cancel");
+     std::fs::create_dir_all(&dir).unwrap();
+     let mut h = harness(dir.clone());
++    h.state_mut().session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
+     let bytes = pdfcraft_xfa::fixtures::shell(&pdfcraft_xfa::fixtures::signing_events_template());
+     let ctx_h = h.ctx.clone();
+     h.state_mut().open_bytes(&ctx_h, "events.pdf", None, bytes).unwrap();
+@@ -795,7 +797,7 @@ fn windows_store_identity_does_not_ask_for_a_file_password() {
+     h.run_steps(3);
+     h.get_by_role_and_label(egui::accesskit::Role::Dialog, "Sign as \"Store signer\"");
+     assert_eq!(h.query_all_by_label("Digital ID password").count(), 0);
+-    h.get_by_label("The key is in the Windows certificate store, which may ask to allow PdfCraft to use it.");
++    h.get_by_label("The key is in the Windows certificate store, which may ask to allow Nexus PDF to use it.");
+     support::outside_menus(&h, "Sign").click();
+     h.run_steps(3);
+     assert!(h.state().sign_draft.is_some());
+diff --git a/crates/ui-egui/tests/it/ui.rs b/crates/ui-egui/tests/it/ui.rs
+index 1be64132f..720f72916 100644
+--- a/crates/ui-egui/tests/it/ui.rs
++++ b/crates/ui-egui/tests/it/ui.rs
+@@ -38,7 +38,7 @@ fn harness(setup: impl FnOnce(&mut PdfCraftApp) + 'static) -> Harness<'static, P
+ #[test]
+ fn home_shows_welcome_and_tools() {
+     let h = harness(|_| {});
+-    h.get_by_label_contains("Welcome to PdfCraft");
++    h.get_by_label_contains("Welcome to Nexus PDF");
+     assert!(h.query_all_by_label("Organize pages").count() >= 2, "tool list + home card");
+     // Home has no Open button of its own (the title bar's stays), as production's.
+     assert!(h.query_all_by_role_and_label(egui::accesskit::Role::Button, "Open…").count() >= 1, "Open stays reachable");
+@@ -182,7 +182,7 @@ fn home_removes_one_recent_file_or_clears_them_all() {
+     // The menu delivers its action after closing; the next frame draws the empty list.
+     h.run_steps(3);
+     assert!(h.state().recent.is_empty(), "Clear empties the list");
+-    h.get_by_label_contains("Files you open in PdfCraft appear here");
++    h.get_by_label_contains("Files you open in Nexus PDF appear here");
+     assert!(h.query_by_label("Clear Recent Files").is_none(), "and goes away with nothing left to clear");
+ }
+ 
+@@ -322,7 +322,7 @@ fn another_tab_coming_forward_puts_the_expanded_all_tools_away() {
+     h.set_option("home", "").unwrap();
+     h.run_steps(3);
+     assert!(!h.state().all_tools_full);
+-    h.get_by_label_contains("Welcome to PdfCraft");
++    h.get_by_label_contains("Welcome to Nexus PDF");
+     // Another document's tab.
+     let mut h = harness(|app| {
+         app.open_bytes(&egui::Context::default(), "one.pdf", None, FIXTURE.to_vec()).expect("fixture opens");
+@@ -342,7 +342,7 @@ fn going_home_with_no_document_puts_the_expanded_all_tools_away() {
+     h.set_option("home", "").unwrap();
+     h.run_steps(3);
+     assert!(!h.state().all_tools_full);
+-    h.get_by_label_contains("Welcome to PdfCraft");
++    h.get_by_label_contains("Welcome to Nexus PDF");
+ }
+ 
+ #[test]
+@@ -744,7 +744,6 @@ fn tabs_shrink_to_fit_then_arrows_step_through_them_and_open_stays_in_sight() {
+     let discord = h.get_by_label("Discord").rect();
+     assert!(open.left() > 0.0 && open.right() <= discord.left(), "Open {open:?} stays in sight left of Discord {discord:?}");
+ }
+-
+ #[test]
+ fn garbage_input_is_rejected_without_panicking() {
+     let mut app = crate::control::new_app();
+@@ -1589,7 +1588,7 @@ fn closing_the_last_active_tab_selects_the_previous_one_then_home() {
+         assert!(app.session.get(ids[removed]).is_none());
+     }
+     assert_eq!(h.state().active, None);
+-    h.get_by_label_contains("Welcome to PdfCraft");
++    h.get_by_label_contains("Welcome to Nexus PDF");
+ }
+ 
+ #[test]
+@@ -1752,6 +1751,7 @@ fn dragging_a_tab_moves_it_and_keeps_the_same_document_active() {
+     }
+ }
+ 
++
+ #[test]
+ fn a_tab_dropped_where_it_was_stays_and_a_click_still_selects_it() {
+     let mut h = three_tab_harness();
+diff --git a/crates/ui-egui/tests/it/updates.rs b/crates/ui-egui/tests/it/updates.rs
+index a4c3bf962..64bab05c3 100644
+--- a/crates/ui-egui/tests/it/updates.rs
++++ b/crates/ui-egui/tests/it/updates.rs
+@@ -137,7 +137,7 @@ fn run_until_asked(h: &mut Harness<'static, PdfCraftApp>, calls: &AtomicUsize, t
+     let deadline = std::time::Instant::now() + time;
+     while calls.load(SeqCst) == 0 && std::time::Instant::now() < deadline {
+         h.run_steps(2);
+-        std::thread::sleep(std::time::Duration::from_millis(5));
++        std::thread::sleep(std::time::Duration::from_millis(20));
+     }
+ }
+ 
+diff --git a/crates/ui-egui/tests/it/view.rs b/crates/ui-egui/tests/it/view.rs
+index be656eb3d..378aaa391 100644
+--- a/crates/ui-egui/tests/it/view.rs
++++ b/crates/ui-egui/tests/it/view.rs
+@@ -3084,7 +3084,7 @@ fn a_page_whose_content_was_cut_is_named_in_a_notice() {
+     h.run_steps(2);
+     assert_eq!(h.state().views[0].cut_pages(), [0]);
+     assert!(h.state().views[0].page_errors().is_empty(), "a cut page still draws");
+-    h.get_by_label_contains("Page 1 holds more content than PdfCraft can read");
++    h.get_by_label_contains("Page 1 holds more content than Nexus PDF can read");
+     // Automation counts pages from 1, as the notice does (review on #2113).
+     let state = crate::control::ok(&mut h, &client, "ui.state", serde_json::json!({}));
+     assert_eq!(state["active"]["cut_pages"], serde_json::json!([1]), "{state}");
+diff --git a/crates/ui-egui/tests/it/viewer.rs b/crates/ui-egui/tests/it/viewer.rs
+index 25ed23320..89b30ff62 100644
+--- a/crates/ui-egui/tests/it/viewer.rs
++++ b/crates/ui-egui/tests/it/viewer.rs
+@@ -1312,7 +1312,7 @@ fn tab_and_window_show_the_document_title_when_asked() {
+     use pdfcraft_engine::Edit;
+     let mut h = harness();
+     h.run_steps(2);
+-    assert_eq!(h.state().window_title, "b.pdf — PdfCraft");
++    assert_eq!(h.state().window_title, "b.pdf — Nexus PDF");
+     {
+         let s = h.state_mut();
+         let id = s.views[s.active.unwrap()].id;
+@@ -1337,6 +1337,7 @@ fn tab<'h>(h: &'h Harness<'static, PdfCraftApp>, name: &str) -> egui_kittest::No
+ #[test]
+ fn the_window_title_marks_unsaved_changes_until_saved() {
+     use pdfcraft_engine::Edit;
++
+     // Removed on drop, so a failing assert below doesn't leave it behind.
+     struct Dir(std::path::PathBuf);
+     impl Drop for Dir {
+@@ -1362,7 +1363,7 @@ fn the_window_title_marks_unsaved_changes_until_saved() {
+     h.run_steps(2);
+     let s = h.state();
+     assert!(!s.session.get(s.views[s.active.unwrap()].id).unwrap().dirty);
+-    assert_eq!(s.window_title, "b.pdf — PdfCraft", "saved");
++    assert_eq!(s.window_title, "b.pdf — Nexus PDF", "saved");
+ }
+ 
+ /// #3640: text typed but not yet applied is unsaved work too, as closing the tab says, so the
+@@ -1372,7 +1373,7 @@ fn the_window_title_marks_a_draft_that_is_not_applied_yet() {
+     use pdfcraft_ui_egui::fill_sign::TypeBox;
+     let mut h = harness();
+     h.run_steps(2);
+-    assert_eq!(h.state().window_title, "b.pdf — PdfCraft");
++    assert_eq!(h.state().window_title, "b.pdf — Nexus PDF");
+     let i = h.state().active.unwrap();
+     h.state_mut().views[i].session.fill_text = Some(TypeBox {
+         page: 0,
+@@ -1386,8 +1387,8 @@ fn the_window_title_marks_a_draft_that_is_not_applied_yet() {
+     h.run_steps(2);
+     let s = h.state();
+     assert!(!s.session.get(s.views[i].id).unwrap().dirty, "nothing applied to the document yet");
+-    assert_eq!(s.window_title, "b.pdf • — PdfCraft");
+-    assert_eq!(s.page_title, "b.pdf • — PdfCraft");
++    assert_eq!(s.window_title, "b.pdf • — Nexus PDF");
++    assert_eq!(s.page_title, "b.pdf • — Nexus PDF");
+ }
+ 
+ /// #3640: a document that arrives while the window or browser tab is hidden, when eframe runs
+@@ -1423,8 +1424,8 @@ fn a_document_opened_while_hidden_names_the_titles() {
+     }
+     let s = h.state();
+     assert_eq!(s.views.len(), before + 1, "the document opened in logic");
+-    assert_eq!(s.page_title, "arrived.pdf — PdfCraft");
+-    assert_eq!(s.window_title, "arrived.pdf — PdfCraft");
++    assert_eq!(s.page_title, "arrived.pdf — Nexus PDF");
++    assert_eq!(s.window_title, "arrived.pdf — Nexus PDF");
+ }
+ 
+ /// #3640: a document that asks to show its own title shows it in the window, but the web page's
+@@ -1442,8 +1443,8 @@ fn the_web_page_title_names_the_file_when_the_document_shows_its_title() {
+         s.session.apply(id, Edit::SetInitialView(Box::new(v))).unwrap();
+     }
+     h.run_steps(2);
+-    assert_eq!(h.state().window_title, "Budget 2026 • — PdfCraft");
+-    assert_eq!(h.state().page_title, "b.pdf • — PdfCraft");
++    assert_eq!(h.state().window_title, "Budget 2026 • — Nexus PDF");
++    assert_eq!(h.state().page_title, "b.pdf • — Nexus PDF");
+ }
+ 
+ #[test]
+@@ -1461,7 +1462,7 @@ fn a_placeholder_title_leaves_the_file_name_on_the_tab_and_window() {
+         s.session.apply(id, Edit::SetInitialView(Box::new(v))).unwrap();
+     }
+     h.run_steps(2);
+-    assert_eq!(h.state().window_title, "b.pdf • — PdfCraft");
++    assert_eq!(h.state().window_title, "b.pdf • — Nexus PDF");
+     assert!(h.query_by_label_contains("about:blank").is_none());
+ }
+ 
+@@ -2859,7 +2860,7 @@ fn the_accessible_window_has_the_window_title_as_its_name() {
+     let mut h = harness();
+     h.run_steps(2);
+     let name = |h: &Harness<'static, PdfCraftApp>| h.root().accesskit_node().label().map(|l| l.to_string());
+-    assert_eq!(name(&h).as_deref(), Some("b.pdf — PdfCraft"));
++    assert_eq!(name(&h).as_deref(), Some("b.pdf — Nexus PDF"));
+     {
+         use pdfcraft_engine::Edit;
+         let s = h.state_mut();
+@@ -2871,6 +2872,6 @@ fn the_accessible_window_has_the_window_title_as_its_name() {
+     }
+     h.run_steps(2);
+     // Unsaved, so it carries the window title's mark too (#3640).
+-    assert_eq!(name(&h).as_deref(), Some("Quarterly report • — PdfCraft"));
++    assert_eq!(name(&h).as_deref(), Some("Quarterly report • — Nexus PDF"));
+     assert_eq!(name(&h), Some(h.state().window_title.clone()));
+ }

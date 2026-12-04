@@ -28,7 +28,7 @@ fn usage_and_version_name_nexus_pdf_cli() {
 #[test]
 fn the_app_hint_names_nexus_pdf() {
     let (_, err) = run(&["ui"]);
-    assert!(err.contains("start the app with `nexus-pdf --control FILE`"), "{err}");
+    assert!(err.contains("start the app with `nexus-pdf --control PORT`"), "{err}");
     assert!(!err.contains("pdfcraft"), "{err}");
 }
 

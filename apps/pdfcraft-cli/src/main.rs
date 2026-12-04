@@ -92,8 +92,8 @@ nexus-pdf-cli run    --script steps.json [--root DIR] [--report]
 ",
     mcp_usage!(),
     "\
-nexus-pdf-cli ui     --control FILE <method> [key=value …] [--out shot.png]
-                                                            drive a running app started with --control FILE
+nexus-pdf-cli ui     --control PORT (--control-token-file FILE | --control-token TOKEN) <method> [key=value …] [--out shot.png]
+                                                           drive a running app started with --control PORT
 source: https://github.com/sonnytech-vn/pdfcraft"
 );
 

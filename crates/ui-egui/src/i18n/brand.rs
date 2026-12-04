@@ -135,17 +135,30 @@ const VENDOR_FREE: [(&str, &str, &str); 7] = [
 /// Upstream interface strings that name PdfCraft and that no embedded catalog has yet: they are
 /// still interface strings, so [`branded_key`] brands them like a catalog key (syncs 2026-11-05
 /// and 2026-11-14).
-const UNCATALOGUED_KEYS: [&str; 5] = [
+const UNCATALOGUED_KEYS: &[&str] = &[
     "Check for updates when PdfCraft starts",
-    "This request comes from the document, not PdfCraft. Only enter a password if you trust this document.",
+    "Files you open in PdfCraft appear here",
+    "Join the ArtCraft community",
     "Only web (http, https) and email addresses open, and PdfCraft asks first, as for other links.",
-    "PdfCraft's checks now find no problems for {level}. This is not a validator result. Save to keep the changes.",
+    "Page {page} holds more content than PdfCraft can read: part of it isn't drawn, and only part of its text can be found or copied.",
+    "PdfCraft works offline. No telemetry, no account, and no cloud processing unless you add a provider.",
     "PdfCraft's checks found no problems for {level}. This is not a validator result.",
+    "PdfCraft's checks now find no problems for {level}. This is not a validator result. Save to keep the changes.",
+    "Reopen the files that were open when PdfCraft last closed",
+    "Sign a sheet of white paper and take a photo of it in bright, even light (use the flash). Choose the photo or drop it here: PdfCraft finds the signature and removes the paper.",
+    "The fonts PdfCraft writes with can't draw “{c}” ({code}), so it shows as ? in every PDF viewer. The text is saved.",
+    "The key is in the Windows certificate store, which may ask to allow PdfCraft to use it.",
+    "The key is in the macOS Keychain, which may ask to allow PdfCraft to use it.",
+    "This field's font can't draw “{c}” ({code}), so PdfCraft shows ? in its place. The value is saved, and other PDF viewers redraw the field from it.",
+    "This is a dynamic XFA form, which PdfCraft can't display yet. What you see is the file's placeholder page.",
+    "This request comes from the document, not PdfCraft. Only enter a password if you trust this document.",
+    "Welcome to PdfCraft",
+    "{n} pages hold more content than PdfCraft can read, page {page} first: parts of them aren't drawn, and only part of their text can be found or copied.",
 ];
 
 /// The NexusOffice layout's own labels that name a Microsoft product (`nexus_wps.rs`,
 /// `nexus_backstage.rs`): English key and what English shows. Vietnamese comes from
-/// `crate::nexus_wps::NEXUS_VI`, the one table of the layout's Vietnamese.
+/// `crate::nexus_words::NEXUS_VI`, the one table of the layout's Vietnamese.
 const VENDOR_FREE_NEXUS: [(&str, &str); 5] = [
     ("To Word", "To DOCX"),
     ("To PowerPoint", "To PPTX"),
@@ -162,7 +175,7 @@ pub(super) fn vendor_free(lang: &str, key: &str) -> Option<&'static str> {
     }
     let (_, en) = VENDOR_FREE_NEXUS.iter().find(|(k, _)| *k == key)?;
     if lang == "vi"
-        && let Some((_, vi)) = crate::nexus_wps::NEXUS_VI.iter().find(|(k, _)| *k == key)
+        && let Some((_, vi)) = crate::nexus_words::NEXUS_VI.iter().find(|(k, _)| *k == key)
     {
         return Some(vi);
     }
@@ -276,7 +289,7 @@ mod tests {
                 .filter(|line| !line.starts_with('#'))
                 .filter_map(|line| line.split('\t').nth(1))
                 .map(|key| crate::i18n::t(key).to_string());
-            let layout = crate::nexus_wps::NEXUS_VI.iter().map(|(en, _)| crate::nexus_wps::tx(en).to_string());
+            let layout = crate::nexus_words::NEXUS_VI.iter().map(|(en, _)| crate::nexus_words::tx(en).to_string());
             for shown in commands.chain(tools).chain(keys).chain(layout) {
                 if names_microsoft_product(&shown) {
                     offenders.push(format!("{}: {shown}", lang.code()));

@@ -74,6 +74,9 @@ contents:
   - src: ${STAGE}/usr/bin/nexus-pdf-cli
     dst: /usr/bin/nexus-pdf-cli
     file_info: { mode: 0755 }
+  - src: ${STAGE}/usr/lib/
+    dst: /usr/lib/
+    type: tree
   - src: ${STAGE}/usr/share/
     dst: /usr/share/
     type: tree

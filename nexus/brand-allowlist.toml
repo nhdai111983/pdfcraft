@@ -355,3 +355,57 @@ reason = "Namespace XML của phần mở rộng XFDF: khoá định dạng, đ�
 path = "crates/export/src/tests.rs"
 pattern = 'assert!\(r\.contains\(r"\{\\\*\\generator Nexus PDF;\}"\) && !r\.contains\("WordCraft"\) && !r\.contains\("PdfCraft"\), "\{r\}"\);'
 reason = "Phép kiểm PHỦ ĐỊNH trong test (đồng bộ 2026-11-26): RTF xuất ra phải ghi generator là Nexus PDF và KHÔNG được chứa tên upstream. Tên upstream ở đây là thứ bài test cấm, không phát hành."
+
+# ---------------------------------------------------------------------------------------------
+# craft::ui port (nhánh nexus-port/craft-ui, 03/12)
+# ---------------------------------------------------------------------------------------------
+
+[[allow]]
+path = "{apps/pdfcraft/src/profile_root.rs,apps/pdfcraft/src/window_placement.rs,crates/edit/src/marks.rs,crates/engine/src/doc_state.rs,crates/engine/src/history.rs,crates/sign/src/trust.rs,crates/ui-egui/src/app.rs,crates/ui-egui/src/app/prefs.rs,crates/ui-egui/src/app/reload.rs,crates/ui-egui/src/app/settings.rs,crates/ui-egui/src/brand.rs,crates/ui-egui/src/dialogs/about.rs,crates/ui-egui/src/dialogs/preferences.rs,crates/ui-egui/src/fonts.rs,crates/ui-egui/src/notices.rs,crates/ui-egui/src/panels/attachments.rs,vendor/winit/src/platform_impl/linux/startup_token.rs}"
+pattern = '^\s*//.*'
+reason = "Chú thích Rust trong các tệp upstream mới gộp: không biên dịch vào binary"
+
+[[allow]]
+path = "{Cargo.toml,packaging/linux/nightly-arch-tar-test.sh,packaging/linux/nightly-arch-tar.sh,packaging/linux/nightly-launch.sh,packaging/macos/nightly-lib.sh,packaging/macos/nightly-verify.sh,packaging/macos/nightly.sh,packaging/nightly-common.sh,packaging/nightly-launcher-tests.py,packaging/nightly-release-tests.py}"
+pattern = '^\s*#.*'
+reason = "Chú thích # trong cấu hình/script, không hiện cho người dùng"
+
+[[allow]]
+path = "{.github/workflows/nightly.yml,.github/workflows/nightly-sign.yml,.github/workflows/nightly-dispatch.yml,packaging/linux/flatpak-bundle.sh,packaging/linux/package.sh,packaging/macos/nightly-lib.sh,packaging/macos/nightly-sign.sh,packaging/macos/nightly-verify.sh,packaging/macos/nightly.sh,packaging/macos/nightly_plist.py,packaging/macos/nightly_plist_tests.py,packaging/macos/nightly_sign_tests.py,packaging/nightly-common.sh,packaging/nightly-launcher-tests.py,packaging/nightly-release-tests.py,packaging/windows/nightly-package-tests.ps1,packaging/windows/nightly.ps1,packaging/windows/sign.ps1}"
+pattern = 'PdfCraft( Nightly)?'
+reason = "Đóng gói/ký kênh nightly của upstream (fork không phát hành nightly) và ví dụ trong ghi chú cách dùng sign.ps1; không vào gói Nexus"
+
+[[allow]]
+path = "Cargo.lock"
+pattern = 'github\.com/storytold/vectorcraft\.git'
+reason = "Nguồn build của crate phụ thuộc (ghim rev), không chạy lúc dùng"
+
+[[allow]]
+path = "apps/pdfcraft/src/profile_root.rs"
+pattern = '("pdfcraft", "PdfCraft", "PrintCraft"|"PdfCraft\.portable", "PdfCraftData"|join\("ArtCraft"\)\.join\("PdfCraft"\)|PdfCraft\.app)'
+reason = "Hàng rào hồ sơ nightly chặn cả thư mục/gói của PdfCraft upstream (để không ghi vào đó), không hiện cho người dùng"
+
+[[allow]]
+path = "{apps/pdfcraft/src/startup.rs,crates/ui-egui/src/app/reload.rs,crates/ui-egui/src/canvas/image_pick.rs,crates/ui-egui/src/canvas/pictures.rs,crates/ui-egui/src/dialogs/word_count_ui.rs,crates/ui-egui/src/editing/close.rs,crates/ui-egui/src/editing/tests.rs,crates/ui-egui/src/frame_guard.rs,crates/ui-egui/src/home.rs,crates/ui-egui/src/menus/tab_context.rs,crates/ui-egui/src/persist/recovery.rs,crates/ui-egui/src/platform/open_worker/tests.rs,crates/ui-egui/src/script_dialog.rs,crates/ui-egui/src/tools/sign_ui.rs,crates/ui-egui/src/workflows/create_ui.rs,crates/ui-egui/src/workflows/files.rs,crates/ui-egui/src/workflows/ocr_ui.rs,crates/ui-egui/src/workflows/optimize_ui.rs}"
+pattern = 'AppInfo \{ id: "pdfcraft(-test)?", name: "PdfCraft"'
+reason = "Host giả trong module #[cfg(test)] (đã kiểm từng chỗ), không vào binary"
+
+[[allow]]
+path = "crates/edit/src/tests.rs"
+pattern = '!err\.contains\("has no PdfCraft crop"\)'
+reason = "Test phủ định tên cũ"
+
+[[allow]]
+path = "crates/ui-egui/src/brand.rs"
+pattern = 'Picture::svg\("ArtCraft"\.to_string\(\), MARK\)'
+reason = "Mô-đun dấu ArtCraft của upstream; About của Nexus không dùng (chỉ ghi công bằng chữ)"
+
+[[allow]]
+path = "packaging/nightly-launcher-tests.py"
+pattern = "The plain tar's `pdfcraft` is"
+reason = "Docstring test của launcher nightly upstream (fork không phát hành nightly)"
+
+[[allow]]
+path = "vendor/winit/src/platform_impl/linux/startup_token.rs"
+pattern = 'gnome-shell/PdfCraft/1234'
+reason = "Chuỗi mẫu trong test của crate vendor winit, không vào binary"

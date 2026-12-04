@@ -9,26 +9,25 @@
 //! QC-PDF-06/09: in Vietnamese, margins show in centimetres rather than inches, the date formats
 //! list day-first ones first, and number fields use a decimal comma (`0,50`, `100,0%`).
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::cell::Cell;
 
 use pdfcraft_engine::FontFamily;
 
-/// The user picked a font family this session: their choice stands.
-static PICKED: AtomicBool = AtomicBool::new(false);
+thread_local! {
+    /// The user picked a font family this session: their choice stands. Per thread like the
+    /// drawing language ([`crate::i18n::current`]), so parallel test harnesses don't share it.
+    static PICKED: Cell<bool> = const { Cell::new(false) };
+}
 
 /// The user chose a family in a font picker.
 pub(crate) fn note_picked() {
-    PICKED.store(true, Ordering::Relaxed);
+    PICKED.set(true);
 }
 
 /// The family to show for `current`: Inter instead of the engine's Helvetica default while the
 /// interface is Vietnamese and nobody picked a font.
 pub(crate) fn default_family(current: FontFamily) -> FontFamily {
-    if current == FontFamily::Helvetica && !PICKED.load(Ordering::Relaxed) && crate::i18n::current().code() == "vi" {
-        FontFamily::Inter
-    } else {
-        current
-    }
+    if current == FontFamily::Helvetica && !PICKED.get() && crate::i18n::current().code() == "vi" { FontFamily::Inter } else { current }
 }
 
 /// The families a picker offers: the standard three, and Inter where the engine embeds it
@@ -44,27 +43,9 @@ pub(crate) fn families(unicode: bool) -> &'static [FontFamily] {
 /// The picker's label for `f`: Inter says it has Vietnamese.
 pub(crate) fn label(f: FontFamily) -> String {
     match f {
-        FontFamily::Inter => format!("{} ({})", f.label(), crate::nexus_wps::tx("Vietnamese")),
+        FontFamily::Inter => format!("{} ({})", f.label(), crate::nexus_words::tx("Vietnamese")),
         other => other.label().to_string(),
     }
-}
-
-/// A font-family picker; returns true when the user changed it.
-pub(crate) fn picker(ui: &mut egui::Ui, id: &str, family: &mut FontFamily, unicode: bool, width: f32) -> bool {
-    let before = *family;
-    craft_ui::ComboBox::from_id_salt(id).selected_text(label(*family)).width(width).show_ui(ui, |ui| {
-        for f in families(unicode) {
-            ui.selectable_value(family, *f, label(*f)).on_hover_text(match f {
-                FontFamily::Inter => crate::nexus_wps::tx("Embedded in the PDF; draws every Vietnamese letter."),
-                _ => crate::nexus_wps::tx("A standard PDF font; Western European letters only."),
-            });
-        }
-    });
-    let changed = *family != before;
-    if changed {
-        note_picked();
-    }
-    changed
 }
 
 /// A comment date ("2026-10-26 13:39", already local) as the interface writes dates: day first
@@ -113,25 +94,15 @@ pub(crate) fn date_formats(english: &'static [&'static str]) -> &'static [&'stat
 }
 
 /// `v` with `decimals`, with a decimal comma in Vietnamese.
-pub(crate) fn number(v: f64, decimals: std::ops::RangeInclusive<usize>) -> String {
+pub fn number(v: f64, decimals: std::ops::RangeInclusive<usize>) -> String {
     let s = egui::emath::format_with_decimals_in_range(v, decimals);
     if vi() { s.replace('.', ",") } else { s }
 }
 
 /// A typed number: a decimal comma is accepted (and a dot, as typed on any keyboard).
-pub(crate) fn parse(s: &str) -> Option<f64> {
+pub fn parse(s: &str) -> Option<f64> {
     let s: String = s.trim().chars().filter(|c| !c.is_whitespace() && !matches!(c, '%' | '°')).collect();
     s.replace(',', ".").parse().ok().filter(|v: &f64| v.is_finite())
-}
-
-/// A drag value that shows and takes the interface's decimal separator.
-pub(crate) fn drag(d: egui::DragValue<'_>) -> egui::DragValue<'_> {
-    if vi() { d.custom_formatter(number).custom_parser(parse) } else { d }
-}
-
-/// A slider that shows and takes the interface's decimal separator.
-pub(crate) fn slider(s: egui::Slider<'_>) -> egui::Slider<'_> {
-    if vi() { s.custom_formatter(number).custom_parser(parse) } else { s }
 }
 
 #[cfg(test)]
