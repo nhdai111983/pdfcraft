@@ -144,6 +144,8 @@ fn marks_that_cannot_fit_fail_before_will_print() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("wide.pdf"), pdf).unwrap();
     let mut a = Automation::new().with_root(&dir).unwrap().with_clock(|| 1_700_000_000);
+    // NexusOffice: the Nexus build starts with Acrobat JavaScript off.
+    a.call("js_enabled", &serde_json::json!({ "enabled": true })).unwrap();
     let doc = tool(&mut a, "doc_open", json!({ "path": "wide.pdf" }))["doc"].as_u64().unwrap();
     let refused = a.call("doc_print", &json!({ "doc": doc, "marks": ["trim"], "path": "marked.pdf" }));
     assert!(refused.is_err(), "{refused:?}");

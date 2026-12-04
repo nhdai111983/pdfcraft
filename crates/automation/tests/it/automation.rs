@@ -11868,6 +11868,8 @@ fn xfa_check_box_and_radio_clicks_run_through_form_fill() {
     let dir = workdir("xfa-toggle");
     std::fs::write(dir.join("toggle.pdf"), pdfcraft_xfa::fixtures::shell(&pdfcraft_xfa::fixtures::toggle_template())).unwrap();
     let mut a = auto(&dir);
+    // NexusOffice: the Nexus build starts with Acrobat JavaScript off.
+    a.call("js_enabled", &serde_json::json!({ "enabled": true })).unwrap();
     let doc = ok(&mut a, "doc_open", json!({ "path": "toggle.pdf" }))["doc"].as_u64().unwrap();
     // What the scripts have written to the form's log field so far.
     let log = |a: &mut Automation| {
