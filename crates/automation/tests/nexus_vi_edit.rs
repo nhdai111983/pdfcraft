@@ -79,16 +79,16 @@ fn vietnamese_typed_over_a_helvetica_line_is_kept() {
     let doc = ok(&mut a, "doc_open", json!({ "path": "hd.pdf" }))["doc"].as_u64().unwrap();
     shot(&mut a, doc, "truoc");
     let lines = ok(&mut a, "text_lines", json!({ "doc": doc, "page": 1 }));
-    eprintln!("lines: {lines}");
-    let n = lines["lines"].as_array().unwrap().iter().find(|l| l["text"].as_str().unwrap_or("").contains("Hop dong")).unwrap()["line"].as_u64().unwrap();
+    let n =
+        lines["lines"].as_array().unwrap().iter().find(|l| l["text"].as_str().unwrap_or("").contains("Hop dong")).unwrap()["line"].as_u64().unwrap();
     let edited = ok(&mut a, "text_edit", json!({ "doc": doc, "page": 1, "line": n, "text": VI }));
-    eprintln!("edit: {edited}");
+    // Helvetica (WinAnsi) has no ợ, ồ, ố, Ư…: the line falls back to the bundled Inter face.
+    assert!(edited["line"]["font"].as_str().is_some_and(|f| f.contains("Inter")), "{edited}");
     ok(&mut a, "doc_save", json!({ "doc": doc, "path": "hd-vi.pdf" }));
 
     let mut b = Automation::new().with_root(dir.path()).unwrap();
     let re = ok(&mut b, "doc_open", json!({ "path": "hd-vi.pdf" }))["doc"].as_u64().unwrap();
     let text = ok(&mut b, "text_extract", json!({ "doc": re }))["pages"][0]["text"].as_str().unwrap().to_string();
-    eprintln!("text: {text:?}");
     shot(&mut b, re, "sau");
     assert!(text.contains(VI), "{text:?}");
     assert!(text.contains("Second line stays"), "{text:?}");
