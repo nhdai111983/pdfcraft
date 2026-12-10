@@ -574,6 +574,7 @@ mod review13_ui_tests {
             let saved = PathBuf::from("/scripted/source.pdf");
             let files = Arc::new(ScriptedFiles::answering([Picked::Paths(vec![saved.clone()])]));
             let (mut app, old) = app_over(ctx, files.clone());
+            app.session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
             app.views.iter_mut().find(|v| v.id == old).unwrap().view.current = 1;
             let bytes = app.session.create_blank(200.0, 300.0, 1).unwrap();
             app.open_bytes(ctx, "new.pdf", None, bytes.to_vec()).unwrap();
