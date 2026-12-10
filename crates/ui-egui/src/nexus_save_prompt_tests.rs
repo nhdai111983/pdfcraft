@@ -47,7 +47,7 @@ fn asking(tag: &str, embedded: bool) -> (H, std::path::PathBuf) {
     std::fs::write(&path, fixture()).unwrap();
     let mut a = PdfCraftApp::new();
     a.wps = true;
-    a.embedded = embedded;
+    a.in_host_tab = embedded;
     a.system_clipboard = false;
     a.run_inline = true;
     a.set_option("language", "vi").unwrap();

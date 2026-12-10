@@ -15,7 +15,7 @@ impl PdfCraftApp {
     /// (scroll positions, comment composers, form fields) never passes from one tab to another.
     pub fn embed(&mut self) {
         static APPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        self.embedded = true;
+        self.in_host_tab = true;
         let n = APPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed).saturating_add(1);
         if let Err(e) = self.session.reserve_ids_from(n.saturating_mul(1 << 32)) {
             log::warn!("{e}");
@@ -24,7 +24,7 @@ impl PdfCraftApp {
 
     /// Whether the app is in a host window's tab ([`Self::embed`]).
     pub fn is_embedded(&self) -> bool {
-        self.embedded
+        self.in_host_tab
     }
 
     /// Before each frame the tab is in front (the host's `raw_input_hook`): runs the commands the
@@ -39,7 +39,7 @@ impl PdfCraftApp {
     pub fn frame_logic(&mut self, ctx: &egui::Context) {
         self.begin_logic();
         self.guarded_frame(ctx, |app| app.logic_unguarded(ctx));
-        if !self.embedded {
+        if !self.in_host_tab {
             self.run_close_path(ctx);
         }
     }
@@ -47,7 +47,7 @@ impl PdfCraftApp {
     /// Draws the app in `ui` (the host's tab body), under the same guard as [`Self::frame_logic`].
     pub fn frame_ui(&mut self, ui: &mut egui::Ui) {
         self.begin_ui();
-        if self.embedded && !own_fonts_installed(ui.ctx()) {
+        if self.in_host_tab && !own_fonts_installed(ui.ctx()) {
             // Another tab's app installed a font set without this app's families: install ours
             // again and draw from the next pass, never with families egui no longer has.
             self.reactivate(ui.ctx());

@@ -10,7 +10,8 @@ pub(crate) fn comment_list(doc: &pdfcraft_cos::Document) -> Vec<pdfcraft_render:
             author: s.author,
             contents: s.contents,
             // NexusOffice (QC-PDF-04): in the reader's local time, as `inspect` lists them.
-            modified: s.modified.map(|m| pdfcraft_render::local_date(&m)),
+            modified: s.modified.as_deref().map(pdfcraft_render::local_date),
+            modified_pdf: s.modified,
             name: s.name,
             in_reply_to: s.in_reply_to,
             parent: s.parent,

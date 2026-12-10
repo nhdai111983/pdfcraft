@@ -692,7 +692,7 @@ impl PdfCraftApp {
     pub(crate) fn hand_to_host(&mut self, path: &str) -> bool {
         let busy = !self.views.is_empty() || !self.pending_opens.is_empty() || self.password_prompt.is_some();
         match &self.host.open_document {
-            Some(open) if self.embedded && busy => {
+            Some(open) if self.in_host_tab && busy => {
                 open(path);
                 self.backstage = None;
                 true
@@ -705,7 +705,7 @@ impl PdfCraftApp {
     /// from images, Combine or Extract, a file opened another way): a clean one with a file by its
     /// path, anything else by its bytes. Called every frame while embedded.
     pub(crate) fn hand_strays_to_host(&mut self) {
-        if !self.embedded || (self.host.adopt_document.is_none() && self.host.open_document.is_none()) {
+        if !self.in_host_tab || (self.host.adopt_document.is_none() && self.host.open_document.is_none()) {
             return;
         }
         // Handed over and never answered for: after a while it counts as refused (it stays here),
@@ -945,7 +945,7 @@ impl PdfCraftApp {
     pub fn embed(&mut self) {
         static APPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         self.wps = true;
-        self.embedded = true;
+        self.in_host_tab = true;
         let n = APPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed).saturating_add(1);
         if let Err(e) = self.session.reserve_ids_from(n.saturating_mul(1 << 32)) {
             log::warn!("{e}");
@@ -1133,7 +1133,7 @@ pub fn show(app: &mut PdfCraftApp, ui: &mut Ui) {
     if !app.wps_collapsed && !reading {
         strip(app, ui, &t);
     }
-    if app.embedded && app.kept_documents() > 0 {
+    if app.in_host_tab && app.kept_documents() > 0 {
         kept_bar(app, ui, &t);
     }
     if app.active.is_some() {
@@ -1962,7 +1962,7 @@ pub(crate) mod tests {
     fn harness(size: (f32, f32), lang: &str, setup: impl FnOnce(&mut PdfCraftApp)) -> H {
         let mut a = PdfCraftApp::new();
         a.wps = true;
-        a.embedded = true;
+        a.in_host_tab = true;
         a.system_clipboard = false;
         a.run_inline = true;
         a.set_option("language", lang).unwrap();
@@ -2168,7 +2168,7 @@ pub(crate) mod tests {
     fn embedded_leaves_the_window_title_alone() {
         let hosted = harness((1024.0, 700.0), "en", |_| {});
         assert!(hosted.state().window_title.is_empty(), "a hosted app never names the window");
-        let alone = harness((1024.0, 700.0), "en", |a| a.embedded = false);
+        let alone = harness((1024.0, 700.0), "en", |a| a.in_host_tab = false);
         assert!(alone.state().window_title.contains("Hợp đồng.pdf"), "{}", alone.state().window_title);
     }
 

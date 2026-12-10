@@ -409,3 +409,18 @@ reason = "Docstring test của launcher nightly upstream (fork không phát hàn
 path = "vendor/winit/src/platform_impl/linux/startup_token.rs"
 pattern = 'gnome-shell/PdfCraft/1234'
 reason = "Chuỗi mẫu trong test của crate vendor winit, không vào binary"
+
+[[allow]]
+path = "{apps/pdfcraft-cli/src/agents.rs,apps/pdfcraft-cli/src/run.rs,crates/ui-egui/src/agent_settings.rs,crates/ui-egui/src/agents.rs,crates/ui-egui/src/control.rs}"
+pattern = '^\s*//.*'
+reason = "Chú thích Rust trong các tệp 'cho AI agent dùng cửa sổ' mới từ đợt đồng bộ 10/12: không biên dịch vào binary. Chuỗi người dùng thấy trong các tệp này đã đổi sang Nexus PDF (APP_NAME, thông điệp MCP) và bỏ nhắc ArtCraft Launcher"
+
+[[allow]]
+path = "crates/ocr/fuzz/Cargo.toml"
+pattern = '^\s*#.*'
+reason = "Chú thích # trong Cargo.toml của crate fuzz (không phát hành)"
+
+[[allow]]
+path = "Cargo.lock"
+pattern = 'github\.com/storytold/craft-ai-integrations'
+reason = "Nguồn build: thư viện agent của upstream (storytold, ghim rev, đồng bộ 10/12); không vào gói, người dùng không thấy"
