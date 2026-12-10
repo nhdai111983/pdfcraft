@@ -134,7 +134,7 @@ fn about_copy_button_puts_the_version_info_on_the_clipboard() {
     let text = keep.copied().expect("Copy wrote to the clipboard");
     let machine = format!("OS: {} {}", std::env::consts::OS, std::env::consts::ARCH);
     let mut from = 0;
-    for part in ["PdfCraft ", NIGHTLY, "c8cf30aa", "built 2026-12-02", machine.as_str(), "GPU, Test Adapter (Metal, IntegratedGpu)"] {
+    for part in ["Nexus PDF ", NIGHTLY, "c8cf30aa", "built 2026-12-02", machine.as_str(), "GPU, Test Adapter (Metal, IntegratedGpu)"] {
         let at = text[from..].find(part).unwrap_or_else(|| panic!("{part:?} missing or out of order in {text}"));
         from += at + part.len();
     }

@@ -2102,6 +2102,7 @@ fn a_push_button_takes_the_focus_on_a_click_and_as_a_tab_stop() {
         "<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 65536 /T (go) /Rect [20 280 120 306] /P 3 0 R /F 4 /A << /S /JavaScript /JS (this.getField\\(\"a\"\\).value = \"pressed\";) >> >>",
     ]);
     let mut h = harness_with_bytes("button-focus.pdf", bytes);
+    h.state_mut().session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
     click_field(&mut h, "a", 0);
     assert_eq!(focused(&h), Some(("a".into(), 0)));
     h.key_press(egui::Key::Tab);

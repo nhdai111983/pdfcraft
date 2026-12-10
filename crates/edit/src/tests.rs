@@ -2233,7 +2233,7 @@ fn added_greek_text_is_drawn_with_the_embedded_face() {
     // added item's stream by its /PCMark /Added tag: the page's own "Hi" stream also has a Tj,
     // so the first Tj stream is not the added one.
     let item = added_stream(&doc, 0).expect("the added item's stream");
-    assert!(item.contains("PCFull"), "the Greek is drawn with the embedded face: {item}");
+    assert!(item.contains("PCFull") || item.contains("PCUni"), "the Greek is drawn with the embedded face: {item}");
     assert!(item.contains("Tf"), "the embedded face is set: {item}");
     // The embedded face is a real embedded font (a FontFile in its descriptor) that maps its
     // codes to Greek — not the WinAnsi standard font (Type 1).
@@ -2242,7 +2242,7 @@ fn added_greek_text_is_drawn_with_the_embedded_face() {
     let fonts = doc.resolve(res.as_dict().unwrap().get(b"Font").unwrap()).as_dict().unwrap().clone();
     let font = fonts
         .iter()
-        .find(|(k, _)| k.starts_with(b"PCFull"))
+        .find(|(k, _)| embedded_face_resource(k))
         .map(|(_, v)| doc.resolve(v).as_dict().unwrap().clone())
         .expect("the embedded face is a resource");
     assert_eq!(font.name(b"Subtype"), Some(&b"Type0"[..]), "the embedded face is a composite font, not WinAnsi");
@@ -2273,7 +2273,7 @@ fn added_mixed_hebrew_greek_text_draws_greek_with_the_embedded_face() {
     // The Greek run is drawn with the embedded Inter face (PCFull), the Hebrew run with the
     // shaped face (PCAr): both appear in the added item's stream.
     let item = added_stream(&doc, 0).expect("the added item's stream");
-    assert!(item.contains("PCFull"), "the Greek is drawn with the embedded face: {item}");
+    assert!(item.contains("PCFull") || item.contains("PCUni"), "the Greek is drawn with the embedded face: {item}");
     assert!(item.contains("PCAr"), "the Hebrew is drawn with the shaped face: {item}");
     assert!(!item.contains("(??????"), "the Greek is not WinAnsi placeholders: {item}");
     // The embedded face maps its codes to Greek.
@@ -2282,7 +2282,7 @@ fn added_mixed_hebrew_greek_text_draws_greek_with_the_embedded_face() {
     let fonts = doc.resolve(res.as_dict().unwrap().get(b"Font").unwrap()).as_dict().unwrap().clone();
     let font = fonts
         .iter()
-        .find(|(k, _)| k.starts_with(b"PCFull"))
+        .find(|(k, _)| embedded_face_resource(k))
         .map(|(_, v)| doc.resolve(v).as_dict().unwrap().clone())
         .expect("the embedded face is a resource");
     assert_eq!(font.name(b"Subtype"), Some(&b"Type0"[..]), "the embedded face is a composite font");
@@ -2291,14 +2291,21 @@ fn added_mixed_hebrew_greek_text_draws_greek_with_the_embedded_face() {
     assert!(tounicode.contains("039A") || tounicode.contains("03B1"), "the face maps its codes to Greek: {tounicode}");
 }
 
-/// The base font of each `PCFull*` resource on page 0, by resource name.
+/// Whether a page font resource is an embedded full face: upstream's `PCFull*`, or Nexus PDF's
+/// `PCUni*` (NexusOffice: text the standard fonts can't draw, Vietnamese included, goes through
+/// the embedded Unicode face first).
+fn embedded_face_resource(key: &[u8]) -> bool {
+    key.starts_with(b"PCFull") || key.starts_with(b"PCUni")
+}
+
+/// The base font of each embedded-face resource on page 0, by resource name.
 fn embedded_faces_by_resource(doc: &Document) -> std::collections::BTreeMap<String, String> {
     let p = &pdfcraft_model::pages(doc)[0];
     let res = doc.resolve(p.dict.get(b"Resources").unwrap());
     let fonts = doc.resolve(res.as_dict().unwrap().get(b"Font").unwrap()).as_dict().unwrap().clone();
     fonts
         .iter()
-        .filter(|(k, _)| k.starts_with(b"PCFull"))
+        .filter(|(k, _)| embedded_face_resource(k))
         .map(|(k, v)| {
             let font = doc.resolve(v).as_dict().unwrap().clone();
             (String::from_utf8_lossy(k).into_owned(), String::from_utf8_lossy(font.name(b"BaseFont").unwrap_or(b"")).into_owned())

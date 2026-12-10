@@ -17144,6 +17144,7 @@ fn calculate_now_applies_format_script_to_updated_appearance() {
 #[test]
 fn a_value_a_script_assigns_is_shown_through_the_fields_format_script() {
     let mut session = Session::new().with_clock(|| 1_700_000_000);
+    session.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = session.open("assign-format.pdf", None, Arc::new(scripted_form()), None).unwrap();
     let format = Some("event.value = 'USD ' + util.printf('%.2f', event.value);".into());
     session.apply(id, Edit::SetFieldScript { name: "price".into(), event: "format".into(), script: format }).unwrap();
