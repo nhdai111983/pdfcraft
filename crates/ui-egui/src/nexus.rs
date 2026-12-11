@@ -168,7 +168,7 @@ pub fn accent_picker(ui: &mut egui::Ui, app: &mut crate::PdfCraftApp) {
     if let Some(accent) = chosen {
         let value = accent.map_or_else(|| "none".to_owned(), theme::to_hex);
         if let Err(e) = app.set_option("accent", &value) {
-            app.notify(e);
+            app.notify_error(e);
         }
     }
 }

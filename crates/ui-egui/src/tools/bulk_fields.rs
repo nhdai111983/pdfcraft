@@ -367,7 +367,7 @@ pub(crate) fn body(ui: &mut egui::Ui, d: &mut Draft, t: &theme::Tokens) -> (bool
     });
     if let Some(error) = &d.error {
         ui.add_space(8.0);
-        ui.label(egui::RichText::new(tl!(error)).color(t.text));
+        ui.label(egui::RichText::new(crate::nexus_errors::say_shown(error)).color(t.text));
     }
     ui.separator();
     let (mut apply, mut cancel) = (false, false);

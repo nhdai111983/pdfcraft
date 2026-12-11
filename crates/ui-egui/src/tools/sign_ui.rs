@@ -601,7 +601,7 @@ impl PdfCraftApp {
                     if let Err(e) = sign_and_save(app, path)
                         && !e.is_empty()
                     {
-                        app.notify(e);
+                        app.notify_error(e);
                     }
                 });
                 if asked { Ok(()) } else { Err(String::new()) }

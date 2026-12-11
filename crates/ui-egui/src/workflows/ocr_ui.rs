@@ -390,7 +390,8 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
         match crate::ocr_web::state() {
             crate::ocr_web::State::Failed(e) => {
                 ui.horizontal_wrapped(|ui| {
-                    let msg = crate::i18n::fmt(tl!("Couldn't download the text recognition models: {e}"), &[("e", &e)]);
+                    let msg =
+                        crate::i18n::fmt(tl!("Couldn't download the text recognition models: {e}"), &[("e", &crate::nexus_errors::say_error(&e))]);
                     ui.label(egui::RichText::new(msg).small().color(t.text_muted));
                     if widgets::pill_button(ui, tl!("Download"), false).clicked() {
                         crate::ocr_web::start(ui.ctx().clone());
@@ -445,7 +446,7 @@ impl PdfCraftApp {
             return;
         }
         if let Some(why) = self.session.get(id).and_then(|d| d.read_only_reason.clone()) {
-            self.notify(why);
+            self.notify_error(why);
             return;
         }
         #[cfg(target_arch = "wasm32")]
@@ -1082,7 +1083,7 @@ fn batch_summary(ok: usize, words: usize, skipped: usize, failed: &[String], not
 
 /// "Recognize text failed: {e}", in the current language.
 fn failed(e: &str) -> String {
-    crate::i18n::fmt(tl!("{label} failed: {e}"), &[("label", tl!("Recognize text")), ("e", e)])
+    crate::i18n::fmt(tl!("{label} failed: {e}"), &[("label", tl!("Recognize text")), ("e", &crate::nexus_errors::say_error(e))])
 }
 
 /// `recognize`, with a panic in it (a damaged model, a page the recognizer can't take) turned into

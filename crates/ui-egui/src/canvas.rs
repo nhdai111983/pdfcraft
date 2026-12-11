@@ -1592,7 +1592,7 @@ fn paint_page_surface(ui: &mut egui::Ui, view: &mut DocView, frame: &mut PageFra
             26.0,
             Color32::from_rgb(0xC8, 0x3A, 0x3A),
         );
-        let message = crate::i18n::fmt(tl!("This page couldn't be displayed.\n{e}"), &[("e", err)]);
+        let message = crate::i18n::fmt(tl!("This page couldn't be displayed.\n{e}"), &[("e", &crate::nexus_errors::say_error(err))]);
         let msg = ui.fonts_mut(|f| f.layout(message, theme::regular(12.5), Color32::from_rgb(0x6A, 0x2A, 0x2A), (r.width() - 40.0).max(80.0)));
         painter.galley(pos2(r.center().x - msg.size().x / 2.0, r.center().y), msg, Color32::BLACK);
     } else {

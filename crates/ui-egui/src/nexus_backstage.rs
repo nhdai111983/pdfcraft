@@ -179,7 +179,7 @@ fn info_page(app: &mut PdfCraftApp, ui: &mut Ui, t: &Tokens, run: &mut Option<&'
     let size =
         if size >= 1024 * 1024 { format!("{:.1} MB", size as f64 / (1024.0 * 1024.0)) } else { format!("{:.0} KB", (size as f64 / 1024.0).ceil()) };
     let security = match &doc.read_only_reason {
-        Some(why) => why.clone(),
+        Some(why) => crate::nexus_errors::say_error_sentence(why),
         None if doc.password.is_some() => tx("Password-protected").to_owned(),
         None => tx("No restrictions").to_owned(),
     };

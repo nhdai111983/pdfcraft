@@ -1023,7 +1023,7 @@ impl OcrVerify {
         let Some(what) = self.awaiting_models.take() else { return };
         self.message.clear();
         if let Err(e) = outcome {
-            self.message = crate::i18n::fmt(tl!("Couldn't download the text recognition models: {e}"), &[("e", &e)]);
+            self.message = crate::i18n::fmt(tl!("Couldn't download the text recognition models: {e}"), &[("e", &crate::nexus_errors::say_error(&e))]);
             return;
         }
         if !self.open {
@@ -1403,11 +1403,11 @@ pub(crate) fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
         source_pane(app, ui, &t, &mut n);
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(&app.ocr_verify.message).small().color(if app.ocr_verify.phase == Phase::RecoverableError {
-                t.accent
-            } else {
-                t.text_muted
-            }));
+            ui.label(
+                egui::RichText::new(crate::nexus_errors::say_shown(&app.ocr_verify.message))
+                    .small()
+                    .color(if app.ocr_verify.phase == Phase::RecoverableError { t.accent } else { t.text_muted }),
+            );
         });
     });
 
@@ -1922,7 +1922,7 @@ fn text_pane(app: &mut PdfCraftApp, ui: &mut egui::Ui, t: &Tokens, n: &mut Inten
     let v = &app.ocr_verify;
     let Some(pg) = v.page(v.current) else { return };
     if let Some(why) = &pg.skipped {
-        ui.label(egui::RichText::new(why.as_str()).small().color(t.text_muted));
+        ui.label(egui::RichText::new(crate::nexus_errors::say_shown(why)).small().color(t.text_muted));
         return;
     }
     if pg.words.is_empty() {

@@ -341,7 +341,7 @@ pub(crate) fn body(
                 ui.label(egui::RichText::new(tl!("Copies, two-sided printing and colour are chosen in the browser's print dialog.")).small().color(t.text_muted));
             }
             if let Some(e) = &d.driver_error {
-                ui.label(egui::RichText::new(crate::i18n::fmt(tl!("Couldn't open the printer's preferences: {e}"), &[("e", e)])).small().color(t.text_muted));
+                ui.label(egui::RichText::new(crate::i18n::fmt(tl!("Couldn't open the printer's preferences: {e}"), &[("e", &crate::nexus_errors::say_error(e))])).small().color(t.text_muted));
             }
             if d.show_driver_options {
                 if d.driver_options.is_none() && d.driver_options_loading.is_some() {
@@ -594,7 +594,7 @@ pub(crate) fn body(
             ui.painter().rect_filled(area, 6.0, t.hover);
             match (&settings, sheets.get(d.sheet)) {
                 (Err(e), _) => {
-                    ui.put(area.shrink(16.0), egui::Label::new(egui::RichText::new(tl!(e)).color(t.text_muted)).wrap());
+                    ui.put(area.shrink(16.0), egui::Label::new(egui::RichText::new(crate::nexus_errors::say_shown(e)).color(t.text_muted)).wrap());
                 }
                 (Ok(_), None) if too_much_creep => {
                     let msg = tl!("The creep moves the innermost sheet's pages too far for this many pages. Reduce Creep.");

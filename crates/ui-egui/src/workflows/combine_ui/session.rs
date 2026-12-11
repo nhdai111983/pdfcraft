@@ -274,7 +274,7 @@ impl PdfCraftApp {
             let unreadable = |e: &str| Assessed {
                 pages: 0,
                 sizes: Arc::from(Vec::new()),
-                problem: Some(crate::i18n::fmt(tl!("Can't be read: {e}"), &[("e", e)])),
+                problem: Some(crate::i18n::fmt(tl!("Can't be read: {e}"), &[("e", &crate::nexus_errors::say_error(e))])),
                 lock: None,
                 notes: Vec::new(),
             };

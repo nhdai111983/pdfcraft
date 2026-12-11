@@ -271,7 +271,7 @@ impl PdfCraftApp {
         match id {
             "ui.dock.reset" => {
                 if let Err(error) = crate::side_panels::command(self, true, &serde_json::Value::Null) {
-                    self.notify(error);
+                    self.notify_error(error);
                 }
             }
             "view.select_tool" => self.quick_tool = crate::QuickTool::Select,

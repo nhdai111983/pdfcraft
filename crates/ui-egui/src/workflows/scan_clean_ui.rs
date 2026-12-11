@@ -126,7 +126,7 @@ fn summary(r: &ScanCleanReport) -> String {
                 "{n} image was left as it was (page {p}: {why}).",
                 "{n} images were left as they were (page {p}: {why}, …).",
             ),
-            &[("p", &page), ("why", &first.reason)],
+            &[("p", &page), ("why", &crate::nexus_errors::say_error(&first.reason))],
         ));
     }
     out
@@ -157,7 +157,7 @@ impl PdfCraftApp {
         };
         let job = match self.session.scan_clean_job(id, &pages, d.settings) {
             Ok(job) => job,
-            Err(e) => return self.notify(e.to_string()),
+            Err(e) => return self.notify_error(e),
         };
         let progress = Arc::new(Mutex::new(ScanCleanProgress { total: job.total(), ..Default::default() }));
         let p = progress.clone();
@@ -238,7 +238,7 @@ impl PdfCraftApp {
                 self.notify(msg);
             }
             Err(EditError::Cancelled) => self.notify_tr("Enhancing the scanned pages was cancelled"),
-            Err(e) => self.notify(e.to_string()),
+            Err(e) => self.notify_error(e),
         }
     }
 }

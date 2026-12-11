@@ -458,7 +458,10 @@ fn blocker(files: &[CombineFile], checks: &[Result<usize, String>]) -> Option<St
             return Some(crate::i18n::fmt(tl!("{name} can't be combined: {why}"), &[("name", &f.name), ("why", p)]));
         }
         if let Err(e) = check {
-            return Some(crate::i18n::fmt(tl!("Check the pages of {name}: {why}"), &[("name", &f.name), ("why", e)]));
+            return Some(crate::i18n::fmt(
+                tl!("Check the pages of {name}: {why}"),
+                &[("name", &f.name), ("why", &crate::nexus_errors::say_error(e))],
+            ));
         }
     }
     None

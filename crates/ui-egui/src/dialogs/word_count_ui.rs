@@ -110,7 +110,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp) -> bool {
     let Some(doc) = app.session.get(id) else { return true };
     if let Err(error) = doc.check_copying() {
         app.word_count_draft.cancel();
-        ui.label(error.to_string());
+        ui.label(crate::nexus_errors::say_error_sentence(&error.to_string()));
         return false;
     }
     let draft = &mut app.word_count_draft;

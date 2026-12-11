@@ -1,0 +1,808 @@
+//! NexusOffice: error text in the interface language.
+//!
+//! The engine, the operating system and the libraries below the interface report problems in
+//! English (`EditError`, `OpenError`, `std::io::Error` and the like), and upstream shows that
+//! text as it is (`PdfCraftApp::notify_error`), so a Vietnamese interface showed "Điền Số tiền
+//! thất bại: The value entered does not match the format of the field [ Số tiền ]". [`say_error`]
+//! says such a reason in Vietnamese while the interface is in Vietnamese:
+//!
+//! 1. a whole sentence the catalogs or [`EXACT`] know;
+//! 2. a sentence built around values ([`PATTERNS`]): the engine's wording with holes, where a
+//!    reason inside it (`{e}`, `{why}`, `{reason}`) is said again the same way, a `{what}` is one
+//!    of [`NOUNS`], a `{label}` is an interface label, a `{detail}` stays as written behind
+//!    "chi tiết" and anything else (a file or field name, a number) is kept;
+//! 3. an operating-system error by its code (`… (os error 32)`);
+//! 4. text already in Vietnamese is kept;
+//! 5. anything else: a Vietnamese sentence, with the English kept as a trailing detail for
+//!    support, and logged so the table can grow.
+//!
+//! In any other interface language the text comes back as it is: the command line, scripts and
+//! MCP never see this (they don't go through the interface's notices). The tests check every
+//! pattern against the engine source it was written from, so a reworded engine message fails a
+//! test instead of going back to English silently.
+
+/// The interface language this module translates into.
+const VI: &str = "vi";
+
+/// How deep a reason inside a reason is said again (each level is a hole of a pattern).
+const MAX_DEPTH: usize = 6;
+
+/// Longer text is not matched against the patterns (it is said as an unknown error).
+const MAX_LEN: usize = 4096;
+
+/// A reason in the interface language, to go inside a sentence ("Không thể lưu {name}: {e}").
+/// Starts as the engine's does (lower case); see [`say_error_sentence`] for one shown on its own.
+pub fn say_error(raw: &str) -> String {
+    if crate::i18n::current().code() != VI {
+        return raw.to_owned();
+    }
+    say(raw.trim(), 0)
+}
+
+/// [`say_error`] for a reason shown on its own (a notice): in Vietnamese its first letter
+/// capitalised; in any other language the text as it is.
+pub fn say_error_sentence(raw: &str) -> String {
+    if crate::i18n::current().code() != VI {
+        return raw.to_owned();
+    }
+    let said = say_error(raw);
+    let mut chars = said.chars();
+    match chars.next() {
+        Some(first) if first.is_lowercase() => first.to_uppercase().chain(chars).collect(),
+        _ => said,
+    }
+}
+
+/// A reason shown on its own in a dialog or bar, where upstream looked the text up as an
+/// interface string (`tl!(e)`): [`say_error_sentence`] in Vietnamese, that lookup otherwise.
+pub fn say_shown(raw: &str) -> String {
+    if crate::i18n::current().code() == VI { say_error_sentence(raw) } else { crate::i18n::t(raw).to_owned() }
+}
+
+fn say(raw: &str, depth: usize) -> String {
+    if raw.is_empty() {
+        return String::new();
+    }
+    if let Some(vi) = exact(raw) {
+        return vi;
+    }
+    if depth < MAX_DEPTH
+        && raw.len() <= MAX_LEN
+        && let Some(vi) = PATTERNS.iter().find_map(|p| p.say(raw, depth))
+    {
+        return vi;
+    }
+    if let Some(vi) = os_error(raw, depth) {
+        return vi;
+    }
+    if looks_vietnamese(raw) {
+        return raw.to_owned();
+    }
+    log_miss(raw);
+    format!("đã xảy ra lỗi (chi tiết: {raw})")
+}
+
+/// Log an error text without Vietnamese once (labels say it again every frame), for the first
+/// few distinct ones.
+fn log_miss(raw: &str) {
+    static SEEN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    let Ok(mut seen) = SEEN.lock() else { return };
+    if seen.len() >= 64 || seen.iter().any(|s| s == raw) {
+        return;
+    }
+    seen.push(raw.to_owned());
+    log::info!("NexusOffice: no Vietnamese for the error {raw:?}");
+}
+
+/// A whole sentence: [`EXACT`], then the interface catalogs (the Nexus rows and craft-i18n's,
+/// which already hold some engine sentences such as "the password is incorrect").
+fn exact(raw: &str) -> Option<String> {
+    if let Some((_, vi)) = EXACT.iter().find(|(en, _)| *en == raw) {
+        return Some((*vi).to_owned());
+    }
+    let lang = crate::i18n::current();
+    crate::i18n::has(lang, raw).then(|| crate::i18n::tr(lang, raw).to_owned())
+}
+
+/// A text in Vietnamese already (a translated notice passed on as an error): at least two words
+/// in five carry a Vietnamese letter. An English sentence that only quotes a Vietnamese file name
+/// stays below that.
+fn looks_vietnamese(s: &str) -> bool {
+    const LETTERS: &str = "àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ";
+    let words: Vec<&str> = s.split_whitespace().filter(|w| w.chars().any(char::is_alphabetic)).collect();
+    let marked = words.iter().filter(|w| w.chars().flat_map(char::to_lowercase).any(|c| LETTERS.contains(c))).count();
+    !words.is_empty() && marked * 5 >= words.len() * 2
+}
+
+/// One sentence of the engine with holes, and how Vietnamese says it.
+pub struct Pattern {
+    /// The English as the engine writes it, `{name}` where a value goes.
+    pub en: &'static str,
+    /// The Vietnamese, with the same holes.
+    pub vi: &'static str,
+    /// The engine source the wording comes from (`SOURCES` in the tests), when it is in this
+    /// repository.
+    pub src: Option<&'static str>,
+    /// The part of the wording that is one literal in that source, when the engine builds the
+    /// sentence from pieces; `None`: the whole wording.
+    pub anchor: Option<&'static str>,
+}
+
+const fn p(en: &'static str, vi: &'static str, src: &'static str) -> Pattern {
+    Pattern { en, vi, src: Some(src), anchor: None }
+}
+
+const fn pa(en: &'static str, vi: &'static str, src: &'static str, anchor: &'static str) -> Pattern {
+    Pattern { en, vi, src: Some(src), anchor: Some(anchor) }
+}
+
+/// A pattern whose wording comes from outside this repository (craft-libs).
+const fn px(en: &'static str, vi: &'static str) -> Pattern {
+    Pattern { en, vi, src: None, anchor: None }
+}
+
+/// One piece of a pattern's wording.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Piece<'a> {
+    Text(&'a str),
+    Hole(&'a str),
+}
+
+fn pieces(template: &str) -> Vec<Piece<'_>> {
+    let mut out = Vec::new();
+    let mut rest = template;
+    while let Some((before, after)) = rest.split_once('{') {
+        let Some((name, tail)) = after.split_once('}') else { break };
+        if !before.is_empty() {
+            out.push(Piece::Text(before));
+        }
+        out.push(Piece::Hole(name));
+        rest = tail;
+    }
+    if !rest.is_empty() {
+        out.push(Piece::Text(rest));
+    }
+    out
+}
+
+/// The values of `pattern`'s holes in `text`, if the text has that wording. A hole takes at least
+/// one character; where a hole's end is ambiguous every place is tried, the first that lets the
+/// rest match wins.
+fn holes<'t>(pattern: &[Piece<'_>], text: &'t str) -> Option<Vec<(String, &'t str)>> {
+    match pattern.split_first() {
+        None => text.is_empty().then(Vec::new),
+        Some((Piece::Text(t), rest)) => holes(rest, text.strip_prefix(t)?),
+        Some((Piece::Hole(name), rest)) => match rest.first() {
+            None => (!text.is_empty()).then(|| vec![((*name).to_owned(), text)]),
+            Some(Piece::Text(next)) => {
+                let mut from = text.chars().next().map_or(1, char::len_utf8);
+                while let Some(at) = text.get(from..).and_then(|t| t.find(next)).map(|i| i + from) {
+                    if let (Some(value), Some(tail)) = (text.get(..at), text.get(at..))
+                        && let Some(mut found) = holes(rest, tail)
+                    {
+                        found.insert(0, ((*name).to_owned(), value));
+                        return Some(found);
+                    }
+                    from = at + next.len().max(1);
+                }
+                None
+            }
+            // Two holes side by side can't be told apart: no pattern has them.
+            Some(Piece::Hole(_)) => None,
+        },
+    }
+}
+
+impl Pattern {
+    fn say(&self, text: &str, depth: usize) -> Option<String> {
+        let found = holes(&pieces(self.en), text)?;
+        let values: Vec<(String, String)> = found.into_iter().map(|(name, value)| (name.clone(), hole_value(&name, value, depth))).collect();
+        let args: Vec<(&str, &str)> = values.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+        Some(crate::i18n::fmt(self.vi, &args))
+    }
+}
+
+/// What goes into a hole: a reason said again, a noun of [`NOUNS`], an interface label, or the
+/// value as it is (names, numbers, and `{detail}`, which the Vietnamese shows as a detail).
+fn hole_value(name: &str, value: &str, depth: usize) -> String {
+    match name {
+        "e" | "why" | "reason" => say(value.trim(), depth + 1),
+        // A noun the table doesn't have yet: the refusal still reads, the noun as a detail.
+        "what" => NOUNS.iter().find(|(en, _)| *en == value).map_or_else(|| format!("thao tác này (chi tiết: {value})"), |(_, vi)| (*vi).to_owned()),
+        "label" => {
+            let lang = crate::i18n::current();
+            if crate::i18n::has(lang, value) { crate::i18n::tr(lang, value).to_owned() } else { value.to_owned() }
+        }
+        _ => value.to_owned(),
+    }
+}
+
+/// An operating-system error (`std::io::Error` prints "… (os error N)"): what it means, by its
+/// code, with any file name in front of it kept. The text of the system message is the system's
+/// own (on Windows in its display language), so only the code is read.
+fn os_error(raw: &str, depth: usize) -> Option<String> {
+    let start = raw.rfind("(os error ")?;
+    let code: i32 = raw.get(start + "(os error ".len()..)?.strip_suffix(')')?.trim().parse().ok()?;
+    // "C:\a.pfx: Access is denied. (os error 5)", "couldn't start the worker: … (os error 11)".
+    let before = raw.get(..start).unwrap_or_default();
+    let cut = before.rfind(": ");
+    let system = cut.and_then(|c| before.get(c + 2..)).unwrap_or(before).trim();
+    let meaning = match os_meaning(code, cfg!(windows)) {
+        Some(m) => format!("{m} (mã lỗi {code})"),
+        // A code without a meaning here: the system's own words, as a detail.
+        None if system.is_empty() => format!("lỗi hệ thống mã {code}"),
+        None => format!("lỗi hệ thống mã {code} (chi tiết: {system})"),
+    };
+    let head = cut.and_then(|c| before.get(..c)).unwrap_or_default().trim();
+    if head.is_empty() {
+        return Some(meaning);
+    }
+    let path_like = head.contains(['/', '\\']) || std::path::Path::new(head).extension().is_some();
+    let head = if path_like { head.to_owned() } else { say(head, depth + 1) };
+    Some(format!("{head}: {meaning}"))
+}
+
+/// What an operating-system error code means, for the codes a person can do something about.
+fn os_meaning(code: i32, windows: bool) -> Option<&'static str> {
+    let not_found = "không tìm thấy tệp hoặc thư mục";
+    let denied = "không có quyền truy cập tệp hoặc thư mục này";
+    let full = "ổ đĩa đã đầy";
+    let exists = "tệp đã tồn tại";
+    let too_long = "tên hoặc đường dẫn tệp quá dài";
+    if windows {
+        Some(match code {
+            2 | 3 => not_found,
+            5 => denied,
+            32 => "tệp đang được một chương trình khác mở; hãy đóng chương trình đó rồi thử lại",
+            33 => "một phần tệp đang bị chương trình khác khóa; hãy đóng chương trình đó rồi thử lại",
+            19 => "ổ đĩa đang chống ghi",
+            39 | 112 => full,
+            80 | 183 => exists,
+            206 => too_long,
+            1224 => "tệp đang được mở ở nơi khác nên không ghi đè được",
+            _ => return None,
+        })
+    } else {
+        Some(match code {
+            2 => not_found,
+            1 | 13 => denied,
+            5 => "lỗi đọc ghi ổ đĩa",
+            16 => "tệp hoặc thiết bị đang bận",
+            17 => exists,
+            20 => "một phần của đường dẫn không phải thư mục",
+            21 => "đây là thư mục, không phải tệp",
+            28 => full,
+            30 => "ổ đĩa chỉ đọc",
+            36 => too_long,
+            _ => return None,
+        })
+    }
+}
+
+/// What the security settings refuse (`EditError::NotPermitted`), as said after "không cho phép".
+const NOUNS: &[(&str, &str)] = &[
+    ("page changes", "thay đổi trang"),
+    ("copying text and images", "sao chép chữ và hình ảnh"),
+    ("comments", "thêm hoặc sửa bình luận"),
+    ("filling in form fields", "điền biểu mẫu"),
+    ("changing security", "thay đổi thiết lập bảo mật"),
+    ("removing the encryption, which PDF/A forbids", "gỡ mã hóa (PDF/A không cho phép)"),
+    ("changes to the document", "thay đổi tài liệu"),
+    ("printing", "in"),
+    ("extracting pages", "trích xuất trang"),
+    ("splitting the document", "tách tài liệu"),
+];
+
+/// Whole engine sentences without values. Interface text lives in the catalogs instead
+/// (`nexus_catalog.rs`, craft-i18n); these are the layers' own words.
+pub const EXACT: &[(&str, &str)] = &[
+    // engine (`EditError`, `SourceProblem`)
+    ("cancelled", "đã hủy"),
+    ("it is password-protected", "tệp có mật khẩu"),
+    ("the password is wrong", "mật khẩu không đúng"),
+    ("its security settings don't allow copying pages", "thiết lập bảo mật của tệp không cho phép chép trang"),
+    // opening (`OpenError`, the engine's open)
+    ("the document has no pages", "tài liệu không có trang nào"),
+    ("no readable page tree or cross-reference data was found", "không tìm thấy cây trang hoặc bảng tham chiếu chéo đọc được"),
+    ("the document structure could not be read for editing", "không đọc được cấu trúc tài liệu để chỉnh sửa"),
+    // the PDF object layer (craft-pdf `CosError`)
+    ("not a PDF file (no %PDF- header)", "không phải tệp PDF (thiếu phần đầu %PDF-)"),
+    (
+        "this document was opened read-only with a decode limit and cannot be saved",
+        "tài liệu được mở chỉ đọc vì vượt giới hạn giải mã nên không lưu được",
+    ),
+    // the renderer's notices about a repaired file
+    (
+        "This file's last update has no link (/Prev) to its earlier revisions; its pages were found by rebuilding the cross-reference data.",
+        "Lần cập nhật cuối của tệp không nối (/Prev) với các bản trước; các trang được tìm lại bằng cách dựng lại bảng tham chiếu chéo.",
+    ),
+    // saving (`pdfcraft_platform::staging`)
+    ("the file is read-only; save a copy with Save As", "tệp chỉ đọc; hãy lưu bản sao bằng Lưu thành…"),
+    ("every temporary file name tried is taken", "không tạo được tệp tạm để lưu"),
+    ("the file name is not a single name", "tên tệp không hợp lệ"),
+    // Edit text (`pdfcraft_edit`)
+    (
+        "text used as a clipping path cannot be edited: its glyphs mask the artwork behind them",
+        "không sửa được chữ dùng làm đường cắt: nét chữ đang che phần hình phía sau",
+    ),
+    (
+        "formatting part of turned text, or choosing a document font for it, isn't supported yet",
+        "chưa hỗ trợ định dạng một phần chữ xoay, hay chọn phông của tài liệu cho phần đó",
+    ),
+    ("justification of mixed-style existing paragraphs is not supported", "chưa hỗ trợ căn đều hai bên cho đoạn văn có nhiều kiểu chữ"),
+    ("the page's content changed", "nội dung trang đã thay đổi"),
+    ("the paragraph is drawn in a space it cannot be edited in", "đoạn văn được vẽ trong hệ tọa độ không cho phép sửa"),
+    ("the paragraph is drawn in a space it can't be moved in", "đoạn văn được vẽ trong hệ tọa độ không cho phép di chuyển"),
+    ("the paragraph can't be moved that far", "không di chuyển đoạn văn xa đến vậy được"),
+    ("replacement text is empty", "văn bản thay thế đang trống"),
+    ("too many unique characters for one font", "quá nhiều ký tự khác nhau cho một phông chữ"),
+    ("replacement text has too many unique characters", "văn bản thay thế có quá nhiều ký tự khác nhau"),
+    ("vertical text cannot be moved in a group", "không di chuyển được chữ dọc cùng nhóm"),
+    ("text used as a clipping path cannot be moved in a group", "không di chuyển được chữ dùng làm đường cắt cùng nhóm"),
+    // printing (`pdfcraft_print`)
+    ("the selected area is empty or not on one page", "vùng đã chọn trống hoặc không nằm trọn trên một trang"),
+    ("the scale must be more than 0%", "tỷ lệ phải lớn hơn 0%"),
+    ("invalid paper size", "khổ giấy không hợp lệ"),
+    ("invalid number of pages per sheet", "số trang trên mỗi tờ không hợp lệ"),
+    ("the page grid does not fit on the paper", "lưới trang không vừa khổ giấy"),
+    ("the overlap is larger than the tile", "phần chồng mép lớn hơn mảnh in"),
+    ("the poster would need more than 1024 sheets", "áp phích sẽ cần hơn 1024 tờ"),
+    // signing with the Windows certificate store (`pdfcraft_sign::windows`)
+    ("it has no private key in the store", "chứng thư không có khóa riêng trong kho"),
+    (
+        "the key is missing from its key store (deleted, or imported under another Windows account)",
+        "khóa không còn trong kho khóa (đã bị xóa, hoặc được nhập dưới tài khoản Windows khác)",
+    ),
+    ("access to the key was denied", "bị từ chối truy cập khóa"),
+    (
+        "its key provider isn't available to CNG (a legacy CryptoAPI-only provider, or its driver isn't installed)",
+        "trình cung cấp khóa không dùng được với CNG (trình cung cấp kiểu CryptoAPI cũ, hoặc chưa cài trình điều khiển)",
+    ),
+    (
+        "its key provider's software failed to load (a smart card or token driver that is missing or broken, or a 32-bit-only provider)",
+        "không tải được phần mềm của trình cung cấp khóa (trình điều khiển USB token hoặc thẻ thông minh bị thiếu hay hỏng, hoặc trình cung cấp chỉ có bản 32-bit)",
+    ),
+    (
+        "its key provider can't find the key (the smart card or token holding it isn't connected, or its driver doesn't see the key)",
+        "trình cung cấp khóa không tìm thấy khóa (USB token hoặc thẻ chứa khóa chưa được cắm, hoặc trình điều khiển không thấy khóa)",
+    ),
+    ("its key provider doesn't support the operation", "trình cung cấp khóa không hỗ trợ thao tác này"),
+    ("the smart card or token isn't available", "không thấy USB token hoặc thẻ thông minh"),
+    ("the request was cancelled", "yêu cầu đã bị hủy"),
+    ("the key needs a prompt to open", "khóa cần hỏi mã PIN hoặc xác nhận để mở"),
+    ("the certificate has no private key", "chứng thư không có khóa riêng"),
+    ("the smart card isn't available", "không thấy thẻ thông minh"),
+];
+
+/// Engine sentences built around values. Order matters where one wording starts another's:
+/// the longer comes first.
+pub const PATTERNS: &[Pattern] = &[
+    // Form fields: Keystroke and Validate refusals, AFNumber/AFDate/AFRange (`pdfcraft_forms`).
+    pa(
+        "The value entered does not match the format of the field [ {field} ]",
+        "Giá trị vừa nhập không đúng định dạng của trường [ {field} ]",
+        "forms/src/af/format.rs",
+        "The value entered does not match the format of the field",
+    ),
+    pa(
+        "The value entered is not valid for the field [ {field} ]",
+        "Giá trị vừa nhập không hợp lệ cho trường [ {field} ]",
+        "forms/src/scripting.rs",
+        "The value entered is not valid for the field",
+    ),
+    p(
+        "Invalid date/time: please ensure that the date/time exists. Field [ {field} ] should match format {format}",
+        "Ngày/giờ không hợp lệ: hãy kiểm tra ngày/giờ có thật. Trường [ {field} ] cần theo định dạng {format}",
+        "forms/src/af/format.rs",
+    ),
+    p(
+        "Invalid value: must be greater than or equal to {min} and less than or equal to {max}.",
+        "Giá trị không hợp lệ: phải lớn hơn hoặc bằng {min} và nhỏ hơn hoặc bằng {max}.",
+        "forms/src/af/format.rs",
+    ),
+    p("Invalid value: must be greater than or equal to {min}.", "Giá trị không hợp lệ: phải lớn hơn hoặc bằng {min}.", "forms/src/af/format.rs"),
+    p("Invalid value: must be less than or equal to {max}.", "Giá trị không hợp lệ: phải nhỏ hơn hoặc bằng {max}.", "forms/src/af/format.rs"),
+    p("there is no field named \"{field}\"", "không có trường nào tên \"{field}\"", "forms/src/lib.rs"),
+    p("\"{field}\" is read-only", "trường \"{field}\" chỉ đọc", "forms/src/lib.rs"),
+    // Editing (`pdfcraft_engine::EditError`).
+    p("this document can't be edited: {e}", "tài liệu này không sửa được: {e}", "engine/src/error.rs"),
+    p(
+        "the document's security settings don't allow {what}; open it with the owner password to make this change",
+        "thiết lập bảo mật của tài liệu không cho phép {what}; hãy mở tài liệu bằng mật khẩu chủ sở hữu để thực hiện thay đổi này",
+        "engine/src/error.rs",
+    ),
+    p("the edited document could not be written: {e}", "không ghi được tài liệu đã sửa: {e}", "engine/src/error.rs"),
+    p("the edited document could not be reopened: {e}", "không mở lại được tài liệu đã sửa: {e}", "engine/src/error.rs"),
+    pa("couldn't use {name}: {e}", "không dùng được {name}: {e}", "engine/src/error.rs", "couldn't use {0}"),
+    p("couldn't use {name}", "không dùng được {name}", "engine/src/error.rs"),
+    p(
+        "{label} isn't possible in a signed document: it would rewrite the file and invalidate the signatures",
+        "{label}: không thực hiện được trong tài liệu đã ký vì thao tác này ghi lại tệp và làm mất hiệu lực các chữ ký",
+        "engine/src/error.rs",
+    ),
+    p("page {page} does not exist", "không có trang {page}", "organize/src/lib.rs"),
+    // Opening (`pdfcraft_render::OpenError` and how it is built).
+    p("the file is not a readable PDF: {e}", "tệp không phải PDF đọc được: {e}", "render/src/lib.rs"),
+    p("the parser crashed: {detail}", "trình đọc PDF gặp lỗi bất ngờ (chi tiết: {detail})", "render/src/inspect/core.rs"),
+    p("the page tree could not be read: {detail}", "không đọc được cây trang (chi tiết: {detail})", "render/src/inspect/core.rs"),
+    p("encryption not supported: {detail}", "tệp dùng kiểu mã hóa mà Nexus PDF chưa hỗ trợ (chi tiết: {detail})", "render/src/inspect/core.rs"),
+    p("reading it failed unexpectedly ({detail})", "việc đọc tệp gặp lỗi bất ngờ (chi tiết: {detail})", "engine/src/open.rs"),
+    p(
+        "Some document structure (bookmarks, comments, fields) could not be read: {e}",
+        "Không đọc được một phần cấu trúc tài liệu (dấu trang, bình luận, trường biểu mẫu): {e}",
+        "render/src/inspect/core.rs",
+    ),
+    p(
+        "Document structure inspection crashed and was skipped: {detail}",
+        "Việc đọc cấu trúc tài liệu gặp lỗi nên đã được bỏ qua (chi tiết: {detail})",
+        "render/src/inspect/core.rs",
+    ),
+    p(
+        "Page labels were skipped: {reason}; using physical page numbers.",
+        "Đã bỏ qua nhãn trang: {reason}; dùng số trang thực.",
+        "render/src/inspect/core.rs",
+    ),
+    p("couldn't start the document-open worker: {e}", "không khởi động được tiến trình mở tài liệu: {e}", "ui-egui/src/app/files.rs"),
+    // The PDF object layer (craft-pdf `CosError`, outside this repository).
+    px("syntax error at byte {offset}: {detail}", "lỗi cú pháp ở byte {offset} (chi tiết: {detail})"),
+    px("object {object} is missing", "thiếu đối tượng {object}"),
+    px("object {object} is not a dictionary", "đối tượng {object} không phải từ điển"),
+    px("stream data could not be decoded: {detail}", "không giải mã được dữ liệu luồng (chi tiết: {detail})"),
+    px("unsupported security: {detail}", "kiểu bảo mật chưa được hỗ trợ (chi tiết: {detail})"),
+    // Saving (`pdfcraft_platform::staging`).
+    p(
+        "could not preserve the file's extended attributes; save a copy with Save As: {e}",
+        "không giữ được thuộc tính mở rộng của tệp; hãy lưu bản sao bằng Lưu thành…: {e}",
+        "platform/src/staging.rs",
+    ),
+    // Signing with the Windows certificate store (`pdfcraft_sign::windows`) and its errors.
+    p(
+        "the Windows certificate store key couldn't be opened for signing (is the smart card or token connected?): {e}",
+        "không mở được khóa trong kho chứng thư Windows để ký (USB token hoặc thẻ thông minh đã cắm chưa?): {e}",
+        "sign/src/windows.rs",
+    ),
+    p(
+        "the Windows certificate store didn't sign (key use may have been cancelled): {e}",
+        "kho chứng thư Windows không ký (có thể việc dùng khóa đã bị hủy, ví dụ hủy nhập mã PIN): {e}",
+        "sign/src/windows.rs",
+    ),
+    p("no Windows certificate store identity {name}", "không có chứng thư số {name} trong kho chứng thư Windows", "sign/src/windows.rs"),
+    p(
+        "the Windows Current User Personal store couldn't be opened: {e}",
+        "không mở được kho chứng thư cá nhân (Personal) của người dùng Windows: {e}",
+        "sign/src/windows.rs",
+    ),
+    p("the Windows certificate store couldn't be searched: {e}", "không tìm được trong kho chứng thư Windows: {e}", "sign/src/windows.rs"),
+    p("the certificate can't be read: {e}", "không đọc được chứng thư: {e}", "sign/src/windows.rs"),
+    p(
+        "its {kind} key can't sign through Nexus PDF yet (RSA, P-256 and P-384 only)",
+        "khóa {kind} của chứng thư này chưa ký được bằng Nexus PDF (chỉ hỗ trợ RSA, P-256 và P-384)",
+        "sign/src/windows.rs",
+    ),
+    p("its private key can't be opened: {e}", "không mở được khóa riêng: {e}", "sign/src/windows.rs"),
+    p("{e} (Windows error 0x{code})", "{e} (mã lỗi Windows 0x{code})", "sign/src/windows.rs"),
+    p("Windows error 0x{code}", "lỗi Windows 0x{code}", "sign/src/windows.rs"),
+    p("malformed data: {e}", "dữ liệu bị lỗi: {e}", "sign/src/lib.rs"),
+    p("not supported: {e}", "chưa được hỗ trợ: {e}", "sign/src/lib.rs"),
+    // Printing (`pdfcraft_print`).
+    p(
+        "printing needs {dll}, which this Windows installation lacks; use Save as PDF instead",
+        "máy in cần {dll} nhưng bản Windows này không có; hãy dùng Lưu dưới dạng PDF",
+        "print/src/spool.rs",
+    ),
+    // Text recognition (`pdfcraft_ocr`).
+    p("text recognition failed: {e}", "nhận dạng chữ thất bại: {e}", "ocr/src/lib.rs"),
+    p("the tesseract program is not available: {e}", "không dùng được chương trình tesseract: {e}", "ocr/src/lib.rs"),
+    p("tesseract did not finish within {n} seconds", "tesseract chưa xong sau {n} giây", "ocr/src/lib.rs"),
+    p("tesseract produced more than {n} bytes of output", "tesseract trả về hơn {n} byte dữ liệu", "ocr/src/lib.rs"),
+    p("tesseract failed: {e}", "tesseract gặp lỗi: {e}", "ocr/src/lib.rs"),
+    // Opening Office files with LibreOffice (`pdfcraft_create::office`; each is "{name}: …").
+    pa(
+        "{name}: opening Word, Excel and PowerPoint files needs LibreOffice, which isn't installed (get it free from libreoffice.org)",
+        "{name}: cần LibreOffice để mở tệp DOCX, XLSX và PPTX nhưng máy chưa cài (tải miễn phí tại libreoffice.org)",
+        "create/src/office.rs",
+        "{name}: opening Word, Excel and PowerPoint files needs LibreOffice, which isn't installed (get it free from libreoffice.org)",
+    ),
+    p(
+        "{name}: Office documents open only in the desktop app, which converts them with LibreOffice",
+        "{name}: tệp văn phòng chỉ mở được trong ứng dụng máy tính, nơi LibreOffice chuyển đổi chúng",
+        "create/src/office.rs",
+    ),
+    pa(
+        "{name}: LibreOffice took longer than {n} seconds and was stopped",
+        "{name}: LibreOffice chạy quá {n} giây nên đã bị dừng",
+        "create/src/office.rs",
+        "LibreOffice took longer than {} seconds and was stopped",
+    ),
+    pa(
+        "{name}: couldn't start LibreOffice ({program}): {e}",
+        "{name}: không khởi động được LibreOffice ({program}): {e}",
+        "create/src/office.rs",
+        "couldn't start LibreOffice ({}): {e}",
+    ),
+    pa(
+        "{name}: LibreOffice couldn't convert it ({status})",
+        "{name}: LibreOffice không chuyển đổi được tệp ({status})",
+        "create/src/office.rs",
+        "LibreOffice couldn't convert it ({status})",
+    ),
+    pa(
+        "{name}: LibreOffice didn't produce a PDF; the file may be damaged or password-protected",
+        "{name}: LibreOffice không tạo ra PDF; tệp có thể bị hỏng hoặc có mật khẩu",
+        "create/src/office.rs",
+        "LibreOffice didn't produce a PDF; the file may be damaged or password-protected",
+    ),
+    pa(
+        "{name}: LibreOffice's output isn't a PDF",
+        "{name}: kết quả của LibreOffice không phải PDF",
+        "create/src/office.rs",
+        "LibreOffice's output isn't a PDF",
+    ),
+    pa(
+        "{name}: this isn't a Word, Excel or PowerPoint file",
+        "{name}: đây không phải tệp DOCX, XLSX hay PPTX",
+        "create/src/office.rs",
+        "this isn't a Word, Excel or PowerPoint file",
+    ),
+    // Edit text with a font that can't lay the text out (`pdfcraft_edit`).
+    p(
+        "{family} cannot shape this text with its own layout; choose a font that covers it",
+        "phông {family} không dàn được đoạn chữ này; hãy chọn phông có đủ các ký tự",
+        "edit/src/text_regions/styled.rs",
+    ),
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::i18n::{Lang, current, set_current};
+
+    /// Runs `f` with the interface in Vietnamese (skipped without the embedded catalogs).
+    fn in_vietnamese(f: impl FnOnce()) {
+        if !crate::i18n::needs_catalogs() {
+            return;
+        }
+        let Some(vi) = Lang::from_code("vi") else { panic!("the Vietnamese catalog is embedded") };
+        let before = current();
+        set_current(vi);
+        f();
+        set_current(before);
+    }
+
+    /// English words a Vietnamese sentence never has: one of them outside a "(chi tiết: …)"
+    /// detail means English was left in.
+    fn english_left(s: &str) -> Vec<String> {
+        const ENGLISH: [&str; 24] = [
+            "the", "is", "was", "not", "and", "of", "to", "be", "can't", "couldn't", "value", "entered", "field", "format", "match", "document",
+            "file", "process", "because", "another", "allow", "password", "wrong", "error",
+        ];
+        let outside = match s.find("(chi tiết:") {
+            Some(at) => s.get(..at).unwrap_or_default(),
+            None => s,
+        };
+        outside.split(|c: char| !(c.is_alphanumeric() || c == '\'')).map(str::to_lowercase).filter(|w| ENGLISH.contains(&w.as_str())).collect()
+    }
+
+    fn vietnamese(s: &str) -> bool {
+        looks_vietnamese(s.split("(chi tiết:").next().unwrap_or(s))
+    }
+
+    #[test]
+    fn a_form_format_refusal_is_said_in_vietnamese_with_the_field_name_kept() {
+        in_vietnamese(|| {
+            let raw = "The value entered does not match the format of the field [ Số tiền ]";
+            let said = say_error(raw);
+            assert!(vietnamese(&said) && english_left(&said).is_empty(), "{said}");
+            assert!(said.contains("[ Số tiền ]"), "the field's name stays: {said}");
+            let range = say_error("Invalid value: must be greater than or equal to 1 and less than or equal to 12.");
+            assert!(vietnamese(&range) && english_left(&range).is_empty() && range.contains('1') && range.contains("12"), "{range}");
+        });
+    }
+
+    #[test]
+    fn a_security_refusal_names_what_was_refused_in_vietnamese() {
+        in_vietnamese(|| {
+            for (noun, _) in NOUNS {
+                let raw = pdfcraft_engine::EditError::NotPermitted(noun).to_string();
+                let said = say_error(&raw);
+                assert!(vietnamese(&said) && english_left(&said).is_empty() && !said.contains(noun), "{raw} → {said}");
+            }
+        });
+    }
+
+    #[test]
+    fn a_save_refused_because_the_file_is_in_use_is_said_by_its_code() {
+        in_vietnamese(|| {
+            let raw = "The process cannot access the file because it is being used by another process. (os error 32)";
+            let said = say_error(raw);
+            assert!(vietnamese(&said) && english_left(&said).is_empty() && said.contains("32"), "{said}");
+            // On Windows, 32 is a sharing violation: the advice names the other program.
+            assert!(os_meaning(32, true).is_some_and(|m| m.contains("chương trình khác")));
+            // A file name in front of the system's text stays, and the meaning follows it.
+            let named = say_error("C:\\Chữ ký\\a.pfx: Access is denied. (os error 5)");
+            assert!(named.starts_with("C:\\Chữ ký\\a.pfx: ") && english_left(&named).is_empty(), "{named}");
+            let unknown_code = say_error("Something odd happened (os error 9999)");
+            assert!(vietnamese(&unknown_code) && english_left(&unknown_code).is_empty() && unknown_code.contains("9999"), "{unknown_code}");
+            assert!(unknown_code.contains("(chi tiết: Something odd happened)"), "the system's words stay as a detail: {unknown_code}");
+        });
+    }
+
+    #[test]
+    fn a_wrong_source_password_is_said_in_vietnamese() {
+        in_vietnamese(|| {
+            for raw in [pdfcraft_engine::SourceProblem::WrongPassword.to_string(), "the password is wrong".to_owned()] {
+                let said = say_error(&raw);
+                assert!(vietnamese(&said) && english_left(&said).is_empty(), "{said}");
+            }
+            // Inside a reason the engine wraps around it, too.
+            let wrapped = say_error(&pdfcraft_engine::EditError::Source(format!("a.pdf: {}", pdfcraft_engine::SourceProblem::Password)).to_string());
+            assert!(vietnamese(&wrapped) && english_left(&wrapped).is_empty() && wrapped.contains("a.pdf"), "{wrapped}");
+        });
+    }
+
+    #[test]
+    fn an_unknown_error_is_a_vietnamese_sentence_with_the_english_as_a_detail() {
+        in_vietnamese(|| {
+            let raw = "the frobnicator refused the widget";
+            let said = say_error(raw);
+            assert!(vietnamese(&said), "{said}");
+            assert!(english_left(&said).is_empty(), "the English only inside the detail: {said}");
+            assert!(said.contains(&format!("(chi tiết: {raw})")), "the English is kept for support: {said}");
+            // Nested: the known part is Vietnamese, the unknown one a detail inside it.
+            let nested = say_error(&format!("this document can't be edited: {raw}"));
+            assert!(english_left(&nested).is_empty() && nested.contains(raw), "{nested}");
+        });
+    }
+
+    #[test]
+    fn vietnamese_text_and_other_languages_are_left_as_they_are() {
+        in_vietnamese(|| {
+            let already = "Thiết lập bảo mật của tài liệu không cho phép thay đổi này";
+            assert_eq!(say_error(already), already);
+        });
+        let before = current();
+        set_current(Lang::EN);
+        let raw = "the password is wrong";
+        assert_eq!(say_error(raw), raw, "English keeps the engine's words");
+        set_current(before);
+    }
+
+    #[test]
+    fn a_notice_on_its_own_starts_with_a_capital() {
+        in_vietnamese(|| {
+            let said = say_error_sentence("the password is wrong");
+            assert!(said.chars().next().is_some_and(char::is_uppercase), "{said}");
+        });
+    }
+
+    #[test]
+    fn every_typed_engine_error_the_tables_name_is_translated() {
+        in_vietnamese(|| {
+            use pdfcraft_engine::{EditError, SourceProblem};
+            let raws = [
+                EditError::ReadOnly("the document structure could not be read for editing".into()).to_string(),
+                EditError::Write("the file is read-only; save a copy with Save As".into()).to_string(),
+                EditError::Reopen("the document has no pages".into()).to_string(),
+                EditError::SignedRewrite("Rotate pages".into()).to_string(),
+                EditError::Cancelled.to_string(),
+                SourceProblem::NotPermitted.to_string(),
+                pdfcraft_render::OpenError::Invalid("no readable page tree or cross-reference data was found".into()).to_string(),
+                pdfcraft_ocr::OcrError::Timeout(30).to_string(),
+                pdfcraft_ocr::OcrError::Recognize("the image is empty".into()).to_string(),
+            ];
+            for raw in raws {
+                let said = say_error(&raw);
+                assert!(!said.contains("chi tiết") && english_left(&said).is_empty(), "{raw} → {said}");
+            }
+        });
+    }
+
+    /// The engine sources the patterns were written from, by the `src` they name.
+    const SOURCES: &[(&str, &str)] = &[
+        ("forms/src/af/format.rs", include_str!("../../forms/src/af/format.rs")),
+        ("forms/src/scripting.rs", include_str!("../../forms/src/scripting.rs")),
+        ("forms/src/lib.rs", include_str!("../../forms/src/lib.rs")),
+        ("engine/src/error.rs", include_str!("../../engine/src/error.rs")),
+        ("engine/src/open.rs", include_str!("../../engine/src/open.rs")),
+        ("organize/src/lib.rs", include_str!("../../organize/src/lib.rs")),
+        ("render/src/lib.rs", include_str!("../../render/src/lib.rs")),
+        ("render/src/inspect/core.rs", include_str!("../../render/src/inspect/core.rs")),
+        ("ui-egui/src/app/files.rs", include_str!("app/files.rs")),
+        ("platform/src/staging.rs", include_str!("../../platform/src/staging.rs")),
+        ("sign/src/windows.rs", include_str!("../../sign/src/windows.rs")),
+        ("sign/src/lib.rs", include_str!("../../sign/src/lib.rs")),
+        ("print/src/spool.rs", include_str!("../../print/src/spool.rs")),
+        ("print/src/sheets.rs", include_str!("../../print/src/sheets.rs")),
+        ("ocr/src/lib.rs", include_str!("../../ocr/src/lib.rs")),
+        ("create/src/office.rs", include_str!("../../create/src/office.rs")),
+        ("edit/src/text/rewrite.rs", include_str!("../../edit/src/text/rewrite.rs")),
+        ("edit/src/text/fallback.rs", include_str!("../../edit/src/text/fallback.rs")),
+        ("edit/src/text_regions/styled.rs", include_str!("../../edit/src/text_regions/styled.rs")),
+        ("engine/src/edit/run.rs", include_str!("../../engine/src/edit/run.rs")),
+        ("engine/src/session/files.rs", include_str!("../../engine/src/session/files.rs")),
+    ];
+
+    /// `s` with every `{…}` written as `{}`, a quoted hole (`"{}"`, what `{:?}` prints) as a
+    /// hole, and Rust's `\"` as `"`, so a wording and its `format!` source compare.
+    fn normalized(s: &str) -> String {
+        let mut out = String::with_capacity(s.len());
+        let mut rest = s;
+        while let Some((before, after)) = rest.split_once('{') {
+            out.push_str(before);
+            match after.split_once('}') {
+                Some((_, tail)) => {
+                    out.push_str("{}");
+                    rest = tail;
+                }
+                None => {
+                    out.push('{');
+                    rest = after;
+                }
+            }
+        }
+        out.push_str(rest);
+        out.replace("\\\"", "\"").replace("\"{}\"", "{}")
+    }
+
+    fn source(key: &str) -> &'static str {
+        SOURCES.iter().find(|(k, _)| *k == key).map(|(_, s)| *s).unwrap_or_else(|| panic!("no source {key} in SOURCES"))
+    }
+
+    /// Every pattern's wording (or its anchor, a literal of the wording) is still written in the
+    /// engine source it names: a reworded engine message fails here instead of reaching the
+    /// interface in English.
+    #[test]
+    fn every_pattern_is_still_the_engines_wording() {
+        for pattern in PATTERNS {
+            let Some(src) = pattern.src else { continue };
+            let anchor = normalized(pattern.anchor.unwrap_or(pattern.en));
+            assert!(normalized(pattern.en).contains(&anchor), "{:?}: its anchor is part of the wording", pattern.en);
+            // The source is searched as written, not normalized: a whole file's code blocks
+            // (`fn f() {` … `{field}`) would swallow text. An anchor is a literal; a wording is
+            // found when each of its literal pieces between holes is.
+            let written = source(src).replace("\\\"", "\"");
+            let found = match pattern.anchor {
+                Some(a) => written.contains(a),
+                None => anchor.split("{}").map(str::trim).filter(|p| !p.is_empty()).all(|p| written.contains(p)),
+            };
+            assert!(found, "{:?} is no longer in {src}: update nexus_errors.rs", pattern.en);
+        }
+    }
+
+    /// The whole sentences of [`EXACT`] and [`NOUNS`] the repository writes are still written so.
+    #[test]
+    fn every_exact_sentence_and_noun_is_still_the_engines_wording() {
+        let all: String = SOURCES.iter().map(|(_, s)| *s).collect::<Vec<_>>().join("\n");
+        // craft-pdf's `CosError` (outside this repository).
+        let elsewhere = ["not a PDF file (no %PDF- header)", "this document was opened read-only with a decode limit and cannot be saved"];
+        for (en, _) in EXACT.iter().filter(|(en, _)| !elsewhere.contains(en)) {
+            assert!(all.contains(&format!("\"{en}\"")), "{en:?} is no longer written by the engine: update nexus_errors.rs");
+        }
+        for (en, _) in NOUNS {
+            assert!(all.contains(&format!("NotPermitted(\"{en}\")")), "{en:?} is no longer a NotPermitted noun: update NOUNS");
+        }
+    }
+
+    /// The Vietnamese keeps each pattern's holes, so no value is lost or left as `{name}`.
+    #[test]
+    fn every_pattern_keeps_its_holes() {
+        let holes = |s: &str| {
+            let mut v: Vec<String> = pieces(s).into_iter().filter_map(|p| if let Piece::Hole(h) = p { Some(h.to_owned()) } else { None }).collect();
+            v.sort();
+            v
+        };
+        for pattern in PATTERNS {
+            assert_eq!(holes(pattern.en), holes(pattern.vi), "{:?}", pattern.en);
+        }
+    }
+
+    /// A hole takes the shortest value that lets the rest of the wording match, and a value with
+    /// the wording's own separator in it still matches.
+    #[test]
+    fn holes_match_values_with_separators_in_them() {
+        let found = holes(&pieces("couldn't use {name}: {e}"), "couldn't use a.pdf: the file is not a readable PDF: x");
+        assert_eq!(found, Some(vec![("name".to_owned(), "a.pdf"), ("e".to_owned(), "the file is not a readable PDF: x")]));
+        assert_eq!(holes(&pieces("page {page} does not exist"), "page  does not exist"), None, "a hole is never empty");
+        assert_eq!(holes(&pieces("tesseract failed: {e}"), "tesseract failed: "), None);
+    }
+}
