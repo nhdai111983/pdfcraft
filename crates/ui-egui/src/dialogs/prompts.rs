@@ -396,8 +396,8 @@ fn password_modal(
         }
         if let Some(e) = error {
             ui.add_space(4.0);
-            // Known error text is translated; anything else passes through.
-            ui.label(egui::RichText::new(tl!(e)).color(egui::Color32::from_rgb(0xD1, 0x3B, 0x3B)));
+            // Known error text is translated; NexusOffice says the rest in Vietnamese too.
+            ui.label(egui::RichText::new(crate::nexus_errors::say_shown(e)).color(egui::Color32::from_rgb(0xD1, 0x3B, 0x3B)));
         }
         ui.add_space(12.0);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

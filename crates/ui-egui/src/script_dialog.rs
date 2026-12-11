@@ -82,7 +82,7 @@ impl PdfCraftApp {
         start: impl FnOnce(&mut pdfcraft_engine::Session) -> Result<PendingScript, pdfcraft_engine::EditError>,
     ) {
         if self.script_pending.is_some() {
-            self.notify("Another form script is active; this click was not run");
+            self.notify_tr("Another form script is active; this click was not run");
             return;
         }
         let Some(view) = self.views.iter().find(|v| v.id == id) else { return };
@@ -93,7 +93,7 @@ impl PdfCraftApp {
                 self.script_pending =
                     Some(Pending { run, prompt: None, text: String::new(), focus: false, started: Instant::now(), zoom, page, serial: 0 })
             }
-            Err(e) => self.notify(e.to_string()),
+            Err(e) => self.notify_error(e),
         }
     }
     /// Receive worker prompts/results and invalidate stale or timed-out interactions before applying their edits.
@@ -115,7 +115,7 @@ impl PdfCraftApp {
             || (pending.prompt.is_some() && pending.started.elapsed() > Duration::from_secs(300))
         {
             self.session.timeout_javascript(pending.run);
-            self.notify("The form script timed out; its result was discarded");
+            self.notify_tr("The form script timed out; its result was discarded");
             return;
         }
         if pending.prompt.is_none() {
@@ -150,13 +150,13 @@ impl PdfCraftApp {
                                 },
                             );
                         }
-                        Err(e) => self.notify(e.to_string()),
+                        Err(e) => self.notify_error(e),
                     }
                     return;
                 }
                 Err(TryRecvError::Disconnected) => {
                     self.session.discard_javascript(&pending.run);
-                    self.notify("The form script stopped unexpectedly");
+                    self.notify_tr("The form script stopped unexpectedly");
                     return;
                 }
                 Err(TryRecvError::Empty) => {}

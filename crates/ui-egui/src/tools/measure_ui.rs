@@ -699,7 +699,7 @@ fn export_csv(app: &mut PdfCraftApp) {
     let Some((_, id)) = app.active_ids() else { return };
     let result = app.session.get(id).ok_or_else(|| "no such document".to_string()).and_then(|d| d.measurements());
     match result {
-        Err(e) => app.notify(&e),
+        Err(e) => app.notify_error(&e),
         Ok(listing) => {
             let csv = measure::csv(&listing.measurements);
             if !listing.unsupported.is_empty() {
@@ -715,7 +715,7 @@ fn export_csv(app: &mut PdfCraftApp) {
                     csv.as_bytes(),
                 ) {
                     Ok(()) => app.notify(tl!("Saved measurements.")),
-                    Err(e) => app.notify(e.to_string()),
+                    Err(e) => app.notify_error(e),
                 };
                 match app.export_dir_override.as_ref().map(|d| std::path::PathBuf::from(d).join("measurements.csv")) {
                     Some(path) => write(app, path),
@@ -727,7 +727,7 @@ fn export_csv(app: &mut PdfCraftApp) {
             }
             #[cfg(target_arch = "wasm32")]
             if let Err(e) = crate::editing::download("measurements.csv", csv.as_bytes()) {
-                app.notify(&e);
+                app.notify_error(&e);
             }
         }
     }

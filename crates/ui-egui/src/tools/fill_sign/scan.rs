@@ -184,11 +184,11 @@ impl ScanDraft {
             }
             Ok(Err(e)) => {
                 *image = None;
-                self.problem = Some(e.to_string());
+                self.problem = Some(crate::nexus_errors::say_error_sentence(&e.to_string()));
             }
             Err(e) => {
                 *image = None;
-                self.problem = Some(e);
+                self.problem = Some(crate::nexus_errors::say_error_sentence(&e));
             }
         }
     }

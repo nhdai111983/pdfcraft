@@ -735,6 +735,10 @@ pub fn menu_label(id: &str, label: &str) -> String {
 /// The form is the language's CLDR category; `{n}` is written in `0`–`9` without grouping or
 /// isolate marks, as PdfCraft always has.
 pub fn trn(lang: Lang, n: u64, one: &str, other: &str) -> String {
+    // NexusOffice: the Nexus Vietnamese plural rows ([`nexus_catalog`]) come before craft-i18n's.
+    if let Some(vi) = nexus_catalog::plural(lang.code(), one, other) {
+        return vi.replace("{n}", &n.to_string());
+    }
     let text = lang.i18n().trn_plain(lang.lang, n, one, other);
     // NexusOffice: a plural message names Nexus PDF where upstream's says PdfCraft (brand.rs).
     if brand::names_upstream(&text) { brand::brand(&text).into_owned() } else { text }

@@ -295,7 +295,13 @@ impl Card {
                         Look::Ready(tex) => {
                             painter.image(tex, paper.rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
                         }
-                        Look::Failed(e) => why = Some(("triangle-alert", WARNING, crate::i18n::fmt(tl!("Preview unavailable: {e}"), &[("e", &e)]))),
+                        Look::Failed(e) => {
+                            why = Some((
+                                "triangle-alert",
+                                WARNING,
+                                crate::i18n::fmt(tl!("Preview unavailable: {e}"), &[("e", &crate::nexus_errors::say_error(&e))]),
+                            ))
+                        }
                         Look::Pending(stand_in) => {
                             if let Some(tex) = stand_in {
                                 painter.image(tex, paper.rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
@@ -411,7 +417,7 @@ pub(crate) fn preview(app: &mut PdfCraftApp, ctx: &egui::Context, t: &Tokens) {
                     painter.image(tex, paper, uv, Color32::WHITE);
                 }
                 Look::Failed(e) => {
-                    let text = crate::i18n::fmt(tl!("Preview unavailable: {e}"), &[("e", &e)]);
+                    let text = crate::i18n::fmt(tl!("Preview unavailable: {e}"), &[("e", &crate::nexus_errors::say_error(&e))]);
                     painter.text(paper.center(), Align2::CENTER_CENTER, text, theme::regular(13.0), ON_PAPER);
                 }
                 Look::Pending(stand_in) => {

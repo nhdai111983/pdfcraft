@@ -151,11 +151,11 @@ fn run(task: ExportTask<'_>, mut sink: impl FnMut(&str, Vec<u8>) -> Result<(), S
         set(0, None);
         let out = match pdfcraft_engine::export::extract_images(&src, &pages, min_side) {
             Ok(o) => o,
-            Err(e) => return crate::i18n::fmt(tl!("Export stopped: {e}"), &[("e", &e.to_string())]),
+            Err(e) => return crate::i18n::fmt(tl!("Export stopped: {e}"), &[("e", &crate::nexus_errors::say_error(&e.to_string()))]),
         };
         for (k, img) in out.images.iter().enumerate() {
             if let Err(e) = sink(&pdfcraft_engine::export::image_file_name(&stem, img, k + 1, src.pages), img.data.clone()) {
-                return crate::i18n::fmt(tl!("Export stopped: {e}"), &[("e", &e.to_string())]);
+                return crate::i18n::fmt(tl!("Export stopped: {e}"), &[("e", &crate::nexus_errors::say_error(&e.to_string()))]);
             }
         }
         let n = out.images.len();
@@ -188,7 +188,7 @@ fn run(task: ExportTask<'_>, mut sink: impl FnMut(&str, Vec<u8>) -> Result<(), S
                 Ok(())
             });
             if let Err(e) = result {
-                return crate::i18n::fmt(tl!("Export stopped: {e}"), &[("e", &e.to_string())]);
+                return crate::i18n::fmt(tl!("Export stopped: {e}"), &[("e", &crate::nexus_errors::say_error(&e.to_string()))]);
             }
             let mut msg = if total == 1 {
                 crate::i18n::fmt(tl!("Exported 1 image"), &[])
@@ -216,7 +216,7 @@ fn run(task: ExportTask<'_>, mut sink: impl FnMut(&str, Vec<u8>) -> Result<(), S
                         crate::i18n::fmt(tl!("Exported the text of {n} pages"), &[("n", &total.to_string())])
                     }
                 }
-                Err(e) => crate::i18n::fmt(tl!("Export stopped: {e}"), &[("e", &e.to_string())]),
+                Err(e) => crate::i18n::fmt(tl!("Export stopped: {e}"), &[("e", &crate::nexus_errors::say_error(&e.to_string()))]),
             }
         }
     }

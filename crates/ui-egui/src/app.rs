@@ -30,6 +30,10 @@ impl Default for PdfCraftApp {
     }
 }
 
+/// NexusOffice: the holes of a notice template that carry an error's reason, said in the
+/// interface language by [`PdfCraftApp::notify_fmt`] (never a name, a path or a count).
+const REASON_HOLES: [&str; 5] = ["e", "reason", "why", "error", "msg"];
+
 impl PdfCraftApp {
     /// The window's title and, on the web, the page's, from the active document (#3640). Done in
     /// `logic` too, which also runs while the window or browser tab is hidden: a document opened
@@ -488,15 +492,21 @@ impl PdfCraftApp {
         self.notify(tl!(text).to_string());
     }
 
-    /// Notify with an error's own text. Engine and OS messages are not translated: matching their
-    /// English wording would break silently whenever it changes.
+    /// Notify with an error's own text. Upstream shows engine and OS messages as they are;
+    /// NexusOffice says them in the interface language ([`crate::nexus_errors`], whose tests
+    /// check its wordings against the engine's, so a reworded message is caught).
     pub fn notify_error(&mut self, error: impl std::fmt::Display) {
-        self.notify(error.to_string());
+        self.notify(crate::nexus_errors::say_error_sentence(&error.to_string()));
     }
 
     /// Notify with a `{name}`-style template in the UI language (placeholders filled once).
+    /// NexusOffice: a reason filled in (`{e}`, `{reason}`, `{why}`, `{error}`, `{msg}`) is said in
+    /// the interface language too ([`crate::nexus_errors`]); names, paths and counts are not.
     pub fn notify_fmt(&mut self, template: &str, args: &[(&str, &str)]) {
-        self.notify(i18n::fmt(tl!(template), args));
+        let said: Vec<(&str, String)> =
+            args.iter().map(|(k, v)| (*k, if REASON_HOLES.contains(k) { crate::nexus_errors::say_error(v) } else { (*v).to_owned() })).collect();
+        let args: Vec<(&str, &str)> = said.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        self.notify(i18n::fmt(tl!(template), &args));
     }
 
     /// `true` while any open document still waits for page renders (used by headless capture).
@@ -874,7 +884,7 @@ impl PdfCraftApp {
         // NexusOffice: a host file dialog that could not be shown says why.
         let why = self.host_dialog_error.lock().map(|mut e| e.take()).unwrap_or_default();
         if let Some(why) = why {
-            self.notify(crate::i18n::fmt(nexus_wps::tx("No file dialog could be shown: {e}"), &[("e", &why)]));
+            self.notify(crate::i18n::fmt(nexus_wps::tx("No file dialog could be shown: {e}"), &[("e", &crate::nexus_errors::say_error(&why))]));
         }
         // NexusOffice: Ctrl+N asks the host for a new tab; documents other than the tab's own go
         // to the host's tabs.

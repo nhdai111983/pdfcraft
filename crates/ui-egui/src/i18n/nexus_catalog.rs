@@ -283,7 +283,122 @@ const ROWS: &[(&str, &str)] = &[
         "Với số trang này, mức bù gáy đẩy trang của tờ trong cùng đi quá xa. Hãy giảm Bù gáy.",
     ),
     ("Columns and rows must each be 1 to 99.", "Số cột và số hàng mỗi loại phải từ 1 đến 99."),
+    // Audit 2026-12-11 (craft-i18n 866aff71): interface text the Vietnamese catalog lacks. Drop a
+    // row once craft-i18n has it.
+    (
+        "Part of the selected text is on a page whose text could not be read, so nothing was marked for redaction. Mark that page with a box instead.",
+        "Một phần chữ đã chọn nằm trên trang không đọc được chữ, nên chưa đánh dấu xóa gì. Hãy đánh dấu trang đó bằng khung.",
+    ),
+    ("Bookmarks nested too deep to list could not be copied, so nothing was cut.", "Dấu trang lồng quá sâu nên không sao chép được; chưa cắt gì."),
+    ("Bookmarks nested too deep to list were left out of the copy.", "Đã bỏ qua các dấu trang lồng quá sâu khi sao chép."),
+    ("Edit attachment description", "Sửa mô tả tệp đính kèm"),
+    (
+        "The document changed while the dialog was open, so nothing was changed. Open the description editor again.",
+        "Tài liệu đã thay đổi khi hộp thoại đang mở nên chưa thay đổi gì. Hãy mở lại phần sửa mô tả.",
+    ),
+    (
+        "The document changed while the dialog was open, so nothing was changed. Open Page properties again to set the tab order.",
+        "Tài liệu đã thay đổi khi hộp thoại đang mở nên chưa thay đổi gì. Hãy mở lại Thuộc tính trang để đặt thứ tự tab.",
+    ),
+    ("{list} and {last}", "{list} và {last}"),
+    ("PDF/A and PDF/UA", "PDF/A và PDF/UA"),
+    ("Its {standard} identification was written back on its own.", "Thông tin nhận dạng {standard} đã được ghi lại riêng."),
+    (
+        "Its {standard} identification couldn't be kept, so the file no longer says it conforms to {standard}.",
+        "Không giữ được thông tin nhận dạng {standard}, nên tệp không còn ghi là tuân thủ {standard}.",
+    ),
+    ("The document's XMP metadata held the redacted text and was removed.", "Siêu dữ liệu XMP của tài liệu chứa nội dung đã xóa nên đã được gỡ bỏ."),
+    ("Accept or reject the OCR review before closing this document", "Hãy chấp nhận hoặc từ chối phần soát OCR trước khi đóng tài liệu này"),
+    ("Another file dialog is still open. This one will open when it closes.", "Một hộp chọn tệp khác vẫn đang mở. Hộp này sẽ mở khi hộp kia đóng."),
+    ("Couldn't open {name}: the background worker stopped", "Không mở được {name}: tiến trình nền đã dừng"),
+    ("Couldn't open {name}: {reason}", "Không mở được {name}: {reason}"),
+    (
+        "The form asks for the attached file {name}, which this document doesn't have.",
+        "Biểu mẫu cần tệp đính kèm {name} nhưng tài liệu này không có.",
+    ),
+    ("The page's words were cleared (undo in the panel)", "Đã xóa các từ của trang (hoàn tác trong bảng)"),
+    ("OCR results rejected.", "Đã từ chối kết quả OCR."),
+    ("That is the source file; choose another destination", "Đó là tệp gốc; hãy chọn nơi lưu khác"),
+    ("Review the recognition, then Accept to write the editable document", "Soát kết quả nhận dạng, rồi bấm Chấp nhận để ghi tài liệu sửa được"),
+    ("Scanned pages are already being enhanced", "Đang nâng cao chất lượng trang quét"),
+    ("Couldn't enhance the scanned pages", "Không nâng cao được chất lượng trang quét"),
+    ("Enhancing the scanned pages was cancelled", "Đã hủy nâng cao chất lượng trang quét"),
+    ("Not added: {names}. Combine takes PDFs, images and text files.", "Chưa thêm: {names}. Kết hợp chỉ nhận PDF, ảnh và tệp văn bản."),
+    ("Fixed 1 hairline on 1 page", "Đã sửa 1 đường siêu mảnh trên 1 trang"),
+    ("Fixed {n} hairlines on 1 page", "Đã sửa {n} đường siêu mảnh trên 1 trang"),
+    ("{font}, {size} pt", "{font}, {size} pt"),
+    ("The image is marked for redaction. Apply it with Redact a PDF", "Ảnh đã được đánh dấu xóa. Hãy áp dụng bằng Xóa nội dung nhạy cảm trong PDF"),
+    (
+        "Signed and saved, but the form's postSign script couldn't finish: {e}",
+        "Đã ký và lưu, nhưng mã lệnh sau khi ký của biểu mẫu chưa chạy xong: {e}",
+    ),
+    // Tesseract's reasons, which the OCR dialog looks up (engine `ocr.rs`).
+    (
+        "the tesseract program was not found (install it, or add it to the PATH)",
+        "không tìm thấy chương trình tesseract (hãy cài đặt, hoặc thêm vào PATH)",
+    ),
+    ("still checking whether the tesseract program can run; try again in a moment", "đang kiểm tra chương trình tesseract; hãy thử lại sau giây lát"),
+    // Notices the interface wrote in English without a lookup, and the interface's own reasons
+    // that reach a notice or a dialog (said through `nexus_errors`).
+    ("Another form script is active; this click was not run", "Một mã lệnh biểu mẫu khác đang chạy; lần bấm này chưa được thực hiện"),
+    ("The form script timed out; its result was discarded", "Mã lệnh biểu mẫu chạy quá lâu; kết quả đã bị bỏ"),
+    ("The form script stopped unexpectedly", "Mã lệnh biểu mẫu dừng bất ngờ"),
+    ("The selected image field identity is invalid", "Ô ảnh đã chọn không còn hợp lệ"),
+    ("The document changed while choosing the image; the picture was not applied", "Tài liệu đã thay đổi khi đang chọn ảnh; ảnh chưa được áp dụng"),
+    ("the clipboard image is empty, malformed or exceeds size limits", "ảnh trong khay nhớ tạm trống, hỏng hoặc quá lớn"),
+    ("the page is gone", "trang không còn nữa"),
+    ("the selected region is empty or outside the page", "vùng đã chọn trống hoặc nằm ngoài trang"),
+    ("the document is no longer open", "tài liệu không còn mở"),
+    ("no words are left to apply on this page", "trang này không còn từ nào để áp dụng"),
+    ("no words are left to apply: every word was removed or empty", "không còn từ nào để áp dụng: mọi từ đã bị xóa hoặc trống"),
+    ("no words are left to write: every word was removed or empty", "không còn từ nào để ghi: mọi từ đã bị xóa hoặc trống"),
+    ("the review is not ready", "phần soát chưa sẵn sàng"),
+    ("the print job stopped unexpectedly", "lệnh in dừng bất ngờ"),
+    ("no document is shown", "không có tài liệu nào đang hiển thị"),
+    ("no document", "không có tài liệu"),
+    ("nothing to sign", "không có gì để ký"),
+    ("The saved signature has nothing to draw.", "Chữ ký đã lưu không có gì để vẽ."),
+    ("the new document could not be opened", "không mở được tài liệu mới"),
+    ("the document could not be opened", "không mở được tài liệu"),
+    ("the document-open worker is unavailable", "tiến trình mở tài liệu không sẵn sàng"),
+    ("the document-open worker has stopped", "tiến trình mở tài liệu đã dừng"),
+    ("too many documents are waiting to open", "có quá nhiều tài liệu đang chờ mở"),
+    ("opening failed unexpectedly in the background worker", "việc mở tệp gặp lỗi bất ngờ ở tiến trình nền"),
 ];
+
+/// Plural messages (`trn`) the Vietnamese catalog lacks: (English one, English other,
+/// Vietnamese). Vietnamese has one form (CLDR "other"), so one row says every count. Same
+/// audit; drop a row once craft-i18n has it.
+const PLURALS: &[(&str, &str, &str)] = &[
+    (
+        "{n} pasted bookmark points past the last page of this document and has no destination.",
+        "{n} pasted bookmarks point past the last page of this document and have no destination.",
+        "{n} dấu trang vừa dán trỏ quá trang cuối của tài liệu nên không có đích.",
+    ),
+    (
+        "{n} more message from the form's scripts was left out.",
+        "{n} more messages from the form's scripts were left out.",
+        "Đã bỏ qua {n} thông báo khác từ mã lệnh của biểu mẫu.",
+    ),
+    ("Cleaned up the scan on {n} page.", "Cleaned up the scans on {n} pages.", "Đã làm sạch ảnh quét trên {n} trang."),
+    ("{n} page is not a scan.", "{n} pages are not scans.", "{n} trang không phải trang quét."),
+    (
+        "{n} image was left as it was (page {p}: {why}).",
+        "{n} images were left as they were (page {p}: {why}, …).",
+        "{n} ảnh được giữ nguyên (ví dụ trang {p}: {why}).",
+    ),
+    ("{n} match", "{n} matches", "{n} kết quả"),
+    ("then {n} more action", "then {n} more actions", "rồi thêm {n} thao tác"),
+];
+
+/// The Nexus Vietnamese for the plural message `one`/`other` when `lang` is Vietnamese, with
+/// `{n}` still to fill.
+pub(super) fn plural(lang: &str, one: &str, other: &str) -> Option<&'static str> {
+    if lang != "vi" {
+        return None;
+    }
+    PLURALS.iter().find(|(o, t, _)| *o == one && *t == other).map(|(_, _, vi)| *vi)
+}
 
 static MAP: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| ROWS.iter().copied().collect());
 
@@ -342,6 +457,30 @@ mod tests {
         assert!(welcome.contains("Nexus PDF") && !welcome.contains("PdfCraft"), "{welcome}");
         assert_eq!(tr(vi, "Export to Word…"), "Xuất ra DOCX…");
         assert_eq!(tr(Lang::EN, "About PdfCraft"), "About Nexus PDF");
+    }
+
+    /// Each plural row keeps the `{placeholders}` of its English forms, and `trn` says it.
+    #[test]
+    fn plural_rows_keep_their_placeholders_and_are_said() {
+        let holes = |s: &str| {
+            let mut v: Vec<String> = s.split('{').skip(1).filter_map(|p| p.split_once('}').map(|(h, _)| h.to_string())).collect();
+            v.sort();
+            v.dedup();
+            v
+        };
+        for (one, other, vi) in super::PLURALS {
+            assert_eq!(holes(one), holes(vi), "{one:?}");
+            assert_eq!(holes(other), holes(vi), "{other:?}");
+        }
+        if !crate::i18n::needs_catalogs() {
+            return;
+        }
+        let Some(vi) = Lang::from_code("vi") else { panic!("the Vietnamese catalog is embedded") };
+        for n in [1, 3] {
+            let said = crate::i18n::trn(vi, n, "{n} match", "{n} matches");
+            assert!(said.contains(&n.to_string()) && !said.contains("match"), "{said}");
+        }
+        assert!(crate::i18n::trn(Lang::EN, 3, "{n} match", "{n} matches").contains("matches"), "English keeps its forms");
     }
 
     /// Each key once, each translation non-empty, with the key's `{placeholders}` and trailing `…`.

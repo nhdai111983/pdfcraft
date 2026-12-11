@@ -24,7 +24,7 @@ pub(super) fn title(ui: &mut egui::Ui, text: &str) {
 
 fn error(ui: &mut egui::Ui, err: &Option<String>) {
     if let Some(e) = err.as_ref().filter(|e| !e.is_empty()) {
-        ui.colored_label(crate::theme::ERROR, tl!(e));
+        ui.colored_label(crate::theme::ERROR, crate::nexus_errors::say_shown(e));
         ui.add_space(4.0);
     }
 }
@@ -70,7 +70,7 @@ fn choose(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
                 String::new()
             };
             let sub = match &e.unusable {
-                Some(reason) => format!("{store}{reason}"),
+                Some(reason) => format!("{store}{}", crate::nexus_errors::say_error(reason)),
                 None => format!(
                     "{store}{email}{issued}{issuer}{expires}{date}",
                     email = if e.email.is_empty() { String::new() } else { format!("{}  ·  ", e.email) },

@@ -776,7 +776,7 @@ impl PdfCraftApp {
                     Err(e) => {
                         if !self.nexus_kept.contains(&id) {
                             self.nexus_kept.push(id);
-                            let text = crate::i18n::fmt(tx(KEPT_NOTICE), &[("name", &name), ("e", &e)]);
+                            let text = crate::i18n::fmt(tx(KEPT_NOTICE), &[("name", &name), ("e", &crate::nexus_errors::say_error(&e))]);
                             self.notify(text);
                         }
                         false
@@ -834,7 +834,7 @@ impl PdfCraftApp {
                 }
                 self.nexus_kept.push(id);
                 let name = self.session.get(id).map(|d| d.name.clone()).unwrap_or_default();
-                let text = crate::i18n::fmt(tx(KEPT_NOTICE), &[("name", &name), ("e", &e)]);
+                let text = crate::i18n::fmt(tx(KEPT_NOTICE), &[("name", &name), ("e", &crate::nexus_errors::say_error(&e))]);
                 self.notify(text);
             }
         }
@@ -875,7 +875,7 @@ impl PdfCraftApp {
             let own = if went_with { self.recovery_key_of_its_own(id) } else { Ok(()) };
             let text = match own {
                 Ok(()) => crate::i18n::fmt(tx(LATE_BOTH), &[("name", &name)]),
-                Err(e) => crate::i18n::fmt(tx(LATE_BOTH_NO_COPY), &[("name", &name), ("e", &e)]),
+                Err(e) => crate::i18n::fmt(tx(LATE_BOTH_NO_COPY), &[("name", &name), ("e", &crate::nexus_errors::say_error(&e))]),
             };
             self.notify(text);
         }

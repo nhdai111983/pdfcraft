@@ -40,6 +40,7 @@ pub mod control;
 mod menus;
 pub mod nexus;
 pub mod nexus_backstage;
+pub mod nexus_errors;
 mod nexus_installed_font;
 pub mod nexus_save_prompt;
 #[cfg(test)]

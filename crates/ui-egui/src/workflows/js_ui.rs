@@ -366,7 +366,7 @@ impl PdfCraftApp {
                 };
                 self.handle_js(id, out);
             }
-            Err(e) => self.notify(e.to_string()),
+            Err(e) => self.notify_error(e),
         }
     }
 

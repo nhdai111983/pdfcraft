@@ -247,7 +247,7 @@ pub(super) fn assess(bytes: &Arc<Vec<u8>>, password: Option<&str>) -> Result<Ass
             Some(Lock::Permissions),
         ),
         Err(SourceProblem::NotPermitted) => (Some(tl!("Its security settings don't allow copying pages").to_string()), Some(Lock::Permissions)),
-        Err(SourceProblem::Unreadable(e)) => (Some(crate::i18n::fmt(tl!("Can't be read: {e}"), &[("e", &e)])), None),
+        Err(SourceProblem::Unreadable(e)) => (Some(crate::i18n::fmt(tl!("Can't be read: {e}"), &[("e", &crate::nexus_errors::say_error(&e))])), None),
     };
     let mut notes = Vec::new();
     // The combined file is a new, unprotected document: protection doesn't carry over.
