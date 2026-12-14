@@ -364,6 +364,10 @@ const ROWS: &[(&str, &str)] = &[
     ("the document-open worker has stopped", "tiến trình mở tài liệu đã dừng"),
     ("too many documents are waiting to open", "có quá nhiều tài liệu đang chờ mở"),
     ("opening failed unexpectedly in the background worker", "việc mở tệp gặp lỗi bất ngờ ở tiến trình nền"),
+    // QC bấm khắp nơi 14/12 (NexusOffices #203): Preferences › Recent files, still English in
+    // craft-i18n's Vietnamese catalog.
+    ("Recent files to keep", "Số tệp gần đây được giữ"),
+    ("Lowering this forgets the oldest files. At 0 there is no list.", "Giảm số này thì các tệp cũ nhất bị quên. Đặt 0 thì không giữ danh sách."),
 ];
 
 /// Plural messages (`trn`) the Vietnamese catalog lacks: (English one, English other,
