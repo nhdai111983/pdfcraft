@@ -15617,6 +15617,7 @@ fn fill_only_documents_refuse_property_changes_from_the_console_and_optimizing()
     };
     let refused = Err(EditError::NotPermitted("changes to the document"));
     let mut s = Session::new().with_clock(|| 1_700_000_000);
+    s.set_javascript(true); // NexusOffice: JavaScript is off by default
     let id = s.open("order.pdf", None, encrypt(scripted_form(), -1 ^ 0b1000), None).unwrap();
     assert!(s.get(id).unwrap().allows_form_filling() && !s.get(id).unwrap().allows_modification());
     assert_eq!(s.run_javascript(id, "getField('total').readonly = true;", None).map(|_| ()), refused);
