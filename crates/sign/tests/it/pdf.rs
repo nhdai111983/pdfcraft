@@ -1670,7 +1670,7 @@ fn resigned_as(signed: &[u8], id: &pkcs12::DigitalId, sub_filter: Option<&str>, 
 fn the_sub_filter_decides_how_the_document_is_bound() {
     use pdfcraft_sign::DigestAlg;
     let id = pkcs12::open(&data("rsa-aes.p12"), "test").unwrap();
-    let trust = TrustStore { certs: vec![id.certificate.clone()], ..TrustStore::default() };
+    let trust = TrustStore { certs: vec![id.certificate.clone()] };
     let signed = pdfcraft_sign::sign(&open(&fixture()), &id, &opts()).unwrap();
     let check = |pdf: &[u8]| signatures(&open(pdf), pdf, &trust).into_iter().find(|s| s.signed).unwrap();
     let said = |s: &pdfcraft_sign::SignatureInfo, sentence: &str| s.details.iter().any(|d| d.message == sentence);
