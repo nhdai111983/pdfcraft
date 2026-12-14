@@ -424,3 +424,23 @@ reason = "Chú thích # trong Cargo.toml của crate fuzz (không phát hành)"
 path = "Cargo.lock"
 pattern = 'github\.com/storytold/craft-ai-integrations'
 reason = "Nguồn build: thư viện agent của upstream (storytold, ghim rev, đồng bộ 10/12); không vào gói, người dùng không thấy"
+
+# ---------------------------------------------------------------------------------------------
+# Đồng bộ upstream 14/12/2026
+# ---------------------------------------------------------------------------------------------
+
+[[allow]]
+path = "crates/edit/src/tests.rs"
+pattern = '"[qQ] %PdfCraft"'
+reason = "File test (#[cfg(test)]): dấu bao nội dung `%PdfCraft` (khoá định dạng, giữ như upstream) so sau khi cắt khoảng trắng"
+
+[[allow]]
+path = "crates/ui-egui/src/panels/fields.rs"
+pattern = '"PdfCraft renders[^"]*"|"PdfCraft…"'
+reason = "Văn bản mẫu trong module #[cfg(test)] của bảng trường biểu mẫu, không phát hành"
+
+[[allow]]
+path = "packaging/macos/package.sh"
+pattern = 'skipped pdfcraft-cli --version'
+reason = "Dòng log lúc đóng gói: pdfcraft-cli là tên tệp cargo build ra, trước khi đổi tên khi đóng gói"
+
