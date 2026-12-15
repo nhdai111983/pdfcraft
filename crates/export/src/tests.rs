@@ -1515,3 +1515,33 @@ fn the_pdf_font_family_carries_into_word() {
     assert!(paragraph_with(&xml, "Label").contains("w:ascii=\"Arial\""), "{xml}");
     assert!(!paragraph_with(&xml, "The body").contains("<w:rFonts"), "{xml}");
 }
+
+/// PDF ▸ Excel keeps a table's grid: each cell in its own column, a spanning cell merged across
+/// the columns it covers, an unambiguous number as a number, the text after it below the table,
+/// and each page on its own worksheet.
+#[test]
+fn excel_export_keeps_the_table_grid_with_numbers_and_a_sheet_per_page() {
+    let second = Page { width: 612.0, height: 792.0, blocks: vec![block("Second page", 72.0, 700.0, 160.0, 711.0)], ..Page::default() };
+    let x = xlsx(&[table_page(), second], "Bill");
+    let book = part(&x, "xl/workbook.xml");
+    assert_eq!(book.matches("<sheet ").count(), 2, "a worksheet per page: {book}");
+    let sheet = part(&x, "xl/worksheets/sheet1.xml");
+    // The reference (`B3`) of the cell holding `text`.
+    let cell = |text: &str| {
+        let at = sheet.find(&format!(">{text}<"))?;
+        let start = sheet[..at].rfind("<c r=\"")? + 6;
+        sheet[start..].split('"').next()
+    };
+    let (meter, unit, reading) = (cell("Meter").unwrap(), cell("Unit").unwrap(), cell("Reading").unwrap());
+    assert!(meter[..1] < unit[..1] && unit[..1] < reading[..1], "the header's cells are side by side: {sheet}");
+    assert_eq!(meter[1..], reading[1..], "on one row: {sheet}");
+    let number = sheet.find("37414").and_then(|at| sheet[..at].rfind("<c ").map(|c| &sheet[c..at])).unwrap();
+    assert!(!number.contains("inlineStr"), "the reading is a number: {number}");
+    assert!(sheet.contains("t=\"inlineStr\"><is><t xml:space=\"preserve\">A1<"), "a code stays text: {sheet}");
+    let totals = cell("Totals").unwrap();
+    assert!(sheet.contains(&format!("<mergeCell ref=\"{totals}:")), "the spanning cell is merged: {sheet}");
+    let notes = cell("Notes follow the table and are long enough to be the body text size of the page here.").unwrap();
+    assert!(notes[1..].parse::<u32>().unwrap() > totals[1..].parse::<u32>().unwrap(), "the paragraph comes after the table: {sheet}");
+    assert!(sheet.contains("<col "), "the columns take the table's widths: {sheet}");
+    assert!(part(&x, "xl/worksheets/sheet2.xml").contains(">Second page<"));
+}
