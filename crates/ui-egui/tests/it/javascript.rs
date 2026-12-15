@@ -723,5 +723,5 @@ fn a_notice_is_a_live_region() {
     let mut h = harness();
     h.state_mut().notify("Saved");
     h.run_steps(2);
-    assert_eq!(h.get_by_label("Saved").accesskit_node().live(), Some(egui::accesskit::Live::Polite));
+    assert_eq!(h.get_by_label("Saved").accesskit_node().live(), egui::accesskit::Live::Polite);
 }
