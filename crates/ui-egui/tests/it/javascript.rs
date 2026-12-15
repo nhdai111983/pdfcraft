@@ -714,3 +714,14 @@ fn clicking_duplicate_image_buttons_imports_only_into_the_clicked_field() {
     std::fs::remove_file(path).unwrap();
     std::fs::remove_dir(dir).unwrap();
 }
+
+/// NexusOffices#223: a notice says what a button did away from the focus (Saved, Exported to …):
+/// a screen reader hears it, as a polite live region.
+#[test]
+fn a_notice_is_a_live_region() {
+    use egui_kittest::kittest::NodeT;
+    let mut h = harness();
+    h.state_mut().notify("Saved");
+    h.run_steps(2);
+    assert_eq!(h.get_by_label("Saved").accesskit_node().live(), Some(egui::accesskit::Live::Polite));
+}
