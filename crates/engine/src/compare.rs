@@ -220,6 +220,66 @@ pub(crate) fn weight_and_slant(base_font: &str) -> (bool, bool) {
     (f.contains("bold") || f.contains("black") || f.contains("heavy"), f.contains("italic") || f.contains("oblique"))
 }
 
+/// Style words a PostScript font name ends in after its family (`Times-Roman`, `Arial,Bold`,
+/// `Calibri-BoldItalic`).
+const STYLE_WORDS: [&str; 12] = ["Regular", "Roman", "Book", "Normal", "Medium", "Light", "Semibold", "Bold", "Black", "Heavy", "Italic", "Oblique"];
+
+/// The font family a word processor knows a PDF font by: `/BaseFont` without its subset tag,
+/// its style suffix and the `MT`/`PS` marks of a PostScript name, with spaces between its
+/// words (`ABCDEF+TimesNewRomanPS-BoldMT` is `Times New Roman`). The standard 14 fonts are named
+/// by the faces every system has in their place. Empty when the name gives no family.
+pub(crate) fn font_family(base_font: &str) -> String {
+    let name = match base_font.split_once('+') {
+        Some((tag, rest)) if tag.len() == 6 && tag.bytes().all(|b| b.is_ascii_uppercase()) => rest,
+        _ => base_font,
+    };
+    // `Family-Style` or `Family,Style`: cut only a suffix made of style words, so a name with a
+    // hyphen of its own (`VNI-Times`) keeps it.
+    let is_style = |s: &str| {
+        let mut rest = s.trim_end_matches("MT").trim_end_matches("PS");
+        while let Some(shorter) = STYLE_WORDS.iter().find_map(|w| rest.strip_prefix(*w)) {
+            rest = shorter;
+        }
+        rest.is_empty() && !s.is_empty()
+    };
+    let mut name = match name.rsplit_once([',', '-']) {
+        Some((family, style)) if is_style(style) => family,
+        _ => name,
+    };
+    loop {
+        // Checked before each cut: `Roman` ends `TimesNewRoman` as a family, not as a style.
+        match name {
+            "Times" | "TimesRoman" | "TimesNewRoman" => return "Times New Roman".into(),
+            "Helvetica" => return "Arial".into(),
+            "Courier" | "CourierNew" => return "Courier New".into(),
+            _ => {}
+        }
+        // One cut at a time, so the names above are seen at every step.
+        let trimmed = name
+            .strip_suffix("MT")
+            .or_else(|| name.strip_suffix("PS"))
+            .or_else(|| STYLE_WORDS.iter().find_map(|w| name.strip_suffix(*w).filter(|f| !f.is_empty())))
+            .unwrap_or(name);
+        if trimmed == name {
+            break;
+        }
+        name = trimmed;
+    }
+    // A capital after a small letter starts a word, unless that word is one or two letters long
+    // (`DejaVuSans` is `DejaVu Sans`, not `Deja Vu Sans`).
+    let chars: Vec<char> = name.chars().collect();
+    let mut out = String::with_capacity(name.len() + 4);
+    for (i, c) in chars.iter().enumerate() {
+        let after_small = i.checked_sub(1).and_then(|p| chars.get(p)).is_some_and(|p| p.is_lowercase());
+        let word = chars.get(i + 1..).unwrap_or_default().iter().take_while(|c| c.is_lowercase()).count() + 1;
+        if c.is_uppercase() && after_small && word >= 3 {
+            out.push(' ');
+        }
+        out.push(*c);
+    }
+    out
+}
+
 impl crate::Document {
     /// The pages as paragraphs and images (for Word, HTML and RTF export), including what
     /// form XObjects draw.
@@ -281,6 +341,7 @@ impl crate::Document {
                             italic,
                             color: b.color,
                             rotation: b.rotation - f64::from(info.rotation),
+                            font: font_family(&b.base_font),
                         }
                     })
                     .collect();

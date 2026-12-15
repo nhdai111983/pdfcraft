@@ -1,5 +1,5 @@
 use super::as_html::language_tag;
-use super::layout::{Image, Item, Page, Table, body_size, items, reading_order};
+use super::layout::{Align, Image, Item, Page, Table, body_font, body_size, items, paragraph_align, reading_order, text_column};
 use craft_opc::{PackageOut, RT_BASE, RelOut, RelsOut};
 use craft_xml::{Writer, esc};
 
@@ -38,8 +38,9 @@ pub(crate) fn hex(c: [f64; 3]) -> Option<String> {
 }
 
 /// A formatted text run (shared by paragraphs and table cells).
-fn run_xml(text: &str, size: f64, bold: bool, italic: bool, color: [f64; 3]) -> String {
-    let mut rpr = String::new();
+/// `font` names the run's family when it is not the document's default (empty otherwise).
+fn run_xml(text: &str, font: &str, size: f64, bold: bool, italic: bool, color: [f64; 3]) -> String {
+    let mut rpr = fonts_xml(font);
     if bold {
         rpr.push_str("<w:b/>");
     }
@@ -52,6 +53,20 @@ fn run_xml(text: &str, size: f64, bold: bool, italic: bool, color: [f64; 3]) -> 
     let half_points = if size.is_finite() { (size * 2.0).round().clamp(2.0, 3276.0) as i64 } else { 24 };
     rpr.push_str(&format!("<w:sz w:val=\"{half_points}\"/>"));
     format!("<w:r><w:rPr>{rpr}</w:rPr><w:t xml:space=\"preserve\">{}</w:t></w:r>", esc(text))
+}
+
+/// The family a run names: its own when it differs from the document's default, else none.
+fn own_font<'a>(font: &'a str, default_font: &str) -> &'a str {
+    if font == default_font { "" } else { font }
+}
+
+/// `<w:rFonts>` naming `font` for every script, or nothing for an empty name.
+fn fonts_xml(font: &str) -> String {
+    if font.is_empty() {
+        return String::new();
+    }
+    let f = esc(font);
+    format!("<w:rFonts w:ascii=\"{f}\" w:hAnsi=\"{f}\" w:cs=\"{f}\" w:eastAsia=\"{f}\"/>")
 }
 
 /// One Word table: when the page's rules draw its grid, single inside borders and single outer
@@ -85,7 +100,7 @@ pub(crate) fn docx_table(t: &Table) -> String {
             let w: i64 = widths.iter().skip(column).take(c.span).sum();
             s.push_str(&format!(
                 "<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/>{span}</w:tcPr><w:p>{}</w:p></w:tc>",
-                run_xml(&c.text, c.size, c.bold, c.italic, c.color)
+                run_xml(&c.text, "", c.size, c.bold, c.italic, c.color)
             ));
             column = column.saturating_add(c.span);
         }
@@ -174,7 +189,7 @@ fn picture_xml(n: usize, name: &str, (cx, cy): (i64, i64), rotation: Option<f64>
     )
 }
 
-fn positioned_page<'a>(page: &'a Page, media: &mut Vec<(String, &'a Image)>, shape_id: &mut usize) -> String {
+fn positioned_page<'a>(page: &'a Page, default_font: &str, media: &mut Vec<(String, &'a Image)>, shape_id: &mut usize) -> String {
     // One 1 pt paragraph anchors the whole page. Shapes never reserve body space, so even a
     // page-sized watermark cannot push the invoice footer onto another page.
     let mut s = String::from("<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"20\" w:lineRule=\"exact\"/></w:pPr>");
@@ -205,7 +220,7 @@ fn positioned_page<'a>(page: &'a Page, media: &mut Vec<(String, &'a Image)>, sha
         );
         s.push_str(&format!(
             "<w:r><w:pict><v:rect id=\"Text{}\" style=\"{style}\" filled=\"f\" stroked=\"f\"><v:textbox inset=\"0,0,0,0\" style=\"mso-fit-shape-to-text:t\"><w:txbxContent><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\"/></w:pPr>{}</w:p></w:txbxContent></v:textbox><w10:wrap type=\"none\"/></v:rect></w:pict></w:r>",
-            shape_id, run_xml(&b.text, b.size, b.bold, b.italic, b.color)
+            shape_id, run_xml(&b.text, own_font(&b.font, default_font), b.size, b.bold, b.italic, b.color)
         ));
     }
     for im in &page.images {
@@ -301,25 +316,42 @@ pub fn docx_with_language(pages: &[Page], title: &str, language: Option<&str>) -
     // Word needs a paragraph between adjacent tables and after the last one in the body.
     let mut after_table = false;
     let mut shape_id = 0usize;
+    // The family most text is set in is the document's default; runs in another name their own.
+    let default_font = body_font(pages).unwrap_or_default();
     for (page_index, page) in pages.iter().enumerate() {
+        let column = text_column(page);
         let (pw, _) = word_page_size(page);
         let text_w = (pw - 2 * (pw / 8).min(1440)) as f64 / 20.0;
         if positioned(page) {
-            body.push_str(&positioned_page(page, &mut media, &mut shape_id));
+            body.push_str(&positioned_page(page, default_font, &mut media, &mut shape_id));
             after_table = false;
         } else {
             for it in items(std::slice::from_ref(page)) {
                 match &it {
                     Item::Para(runs, lvl) => {
                         let style = match lvl {
-                            1 => "<w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr>",
-                            2 => "<w:pPr><w:pStyle w:val=\"Heading2\"/></w:pPr>",
+                            1 => "<w:pStyle w:val=\"Heading1\"/>",
+                            2 => "<w:pStyle w:val=\"Heading2\"/>",
                             _ => "",
                         };
+                        let jc = match column.map_or(Align::Left, |c| paragraph_align(runs, c)) {
+                            Align::Center => "<w:jc w:val=\"center\"/>",
+                            Align::Right => "<w:jc w:val=\"right\"/>",
+                            Align::Left => "",
+                        };
                         body.push_str("<w:p>");
-                        body.push_str(style);
+                        if !style.is_empty() || !jc.is_empty() {
+                            body.push_str(&format!("<w:pPr>{style}{jc}</w:pPr>"));
+                        }
                         for r in runs {
-                            body.push_str(&run_xml(&r.text, r.block.size, r.block.bold, r.block.italic, r.block.color));
+                            body.push_str(&run_xml(
+                                &r.text,
+                                own_font(&r.block.font, default_font),
+                                r.block.size,
+                                r.block.bold,
+                                r.block.italic,
+                                r.block.color,
+                            ));
                         }
                         body.push_str("</w:p>");
                     }
@@ -393,9 +425,13 @@ xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawin
         doc_rels.items.push(RelOut { id: "rIdSettings".into(), ty: format!("{RT_BASE}settings"), target: "settings.xml".into(), external: false });
     }
     pkg.rels("word/document.xml", &doc_rels);
-    let defaults = language_tag(language)
-        .map(|tag| format!("<w:docDefaults><w:rPrDefault><w:rPr>{}</w:rPr></w:rPrDefault></w:docDefaults>", word_lang(tag)))
-        .unwrap_or_default();
+    // Without a default family of its own the document takes Word's, which is not what the PDF used.
+    let default_rpr = format!("{}{}", fonts_xml(default_font), language_tag(language).map(word_lang).unwrap_or_default());
+    let defaults = if default_rpr.is_empty() {
+        String::new()
+    } else {
+        format!("<w:docDefaults><w:rPrDefault><w:rPr>{default_rpr}</w:rPr></w:rPrDefault></w:docDefaults>")
+    };
     let styles = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">{defaults}\
 <w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:pPr><w:spacing w:after=\"120\"/></w:pPr></w:style>\

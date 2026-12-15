@@ -112,13 +112,105 @@ pub(crate) fn is_centred(block: &TextBlock, lines: &[TextLine], page_centre: f64
 }
 
 pub(crate) fn group_blocks(lines: &[TextLine]) -> Vec<TextBlock> {
-    group_layout(lines, true)
+    group_layout(lines, true, &[])
+}
+
+/// Is there a vertical ruled line between `prev` and `line`, which sit side by side on a row?
+/// That is a table's column line: the two runs are in different cells, even when they are close
+/// enough to read as one line (#209).
+fn ruled_apart_across(prev: &TextLine, line: &TextLine, rules: &[[f64; 4]]) -> bool {
+    if rules.is_empty() || !prev.upright() || !line.upright() {
+        return false;
+    }
+    let (left, right) = (prev.rect[2].min(line.rect[2]), prev.rect[0].max(line.rect[0]));
+    let (bottom, top) = (prev.rect[1].max(line.rect[1]), prev.rect[3].min(line.rect[3]));
+    rules.iter().any(|r| {
+        let x = (r[0] + r[2]) / 2.0;
+        r[2] - r[0] < r[3] - r[1] && x > left - 0.5 && x < right + 0.5 && r[1] < top && r[3] > bottom
+    })
+}
+
+/// A line cut where a vertical ruled line passes between two of its runs: a table row a
+/// producer drew in one text object reads as one line, though its cells are apart (#209).
+/// Lines that are not upright, or whose runs were reordered, are kept whole.
+fn split_at_column_rules(line: &TextLine, rules: &[[f64; 4]]) -> Vec<TextLine> {
+    if line.runs.len() < 2 || !line.upright() {
+        return vec![line.clone()];
+    }
+    let runs: Vec<(&str, &[[f64; 4]], bool)> = line.runs().collect();
+    let ruled = |left: f64, right: f64| {
+        rules.iter().any(|r| {
+            let x = (r[0] + r[2]) / 2.0;
+            r[2] - r[0] < r[3] - r[1] && x > left && x < right && r[1] < line.rect[3] && r[3] > line.rect[1]
+        })
+    };
+    // Where each piece starts, as an index into `runs`.
+    let mut starts = vec![0];
+    for (i, pair) in runs.windows(2).enumerate() {
+        let (Some(before), Some(after)) = (pair.first(), pair.get(1)) else { continue };
+        let end = before.1.iter().map(|b| b[2]).fold(f64::NEG_INFINITY, f64::max);
+        let begin = after.1.iter().map(|b| b[0]).fold(f64::INFINITY, f64::min);
+        if end.is_finite() && begin.is_finite() && ruled(end, begin) {
+            starts.push(i + 1);
+        }
+    }
+    if starts.len() < 2 {
+        return vec![line.clone()];
+    }
+    let mut out = Vec::with_capacity(starts.len());
+    for (n, &from) in starts.iter().enumerate() {
+        let to = starts.get(n + 1).copied().unwrap_or(runs.len());
+        let Some(piece) = runs.get(from..to) else { continue };
+        let mut part = line.clone();
+        part.text.clear();
+        part.ink.clear();
+        part.runs.clear();
+        for (k, (text, ink, spaced)) in piece.iter().enumerate() {
+            let spaced = *spaced && k > 0;
+            if spaced {
+                part.text.push(' ');
+            }
+            part.text.push_str(text);
+            part.ink.extend_from_slice(ink);
+            part.runs.push(((*text).to_owned(), part.ink.len(), spaced));
+        }
+        let Some(ink) = part.ink.iter().copied().reduce(union) else { continue };
+        part.rect = [ink[0], line.rect[1], ink[2], line.rect[3]];
+        part.frame = part.rect;
+        part.origin.x = ink[0];
+        out.push(part);
+    }
+    if out.is_empty() { vec![line.clone()] } else { out }
+}
+
+/// Is there a horizontal ruled line between a row (`upper`, its first run `above`) and the row
+/// under it (`lower`, its first run `below`)? That is a table's row line: the rows are in
+/// different cells. The line must cross both rows and lie clear of the upper row's baseline, so
+/// an underline is not taken for one.
+fn ruled_apart_down(upper: [f64; 4], above: &TextLine, lower: [f64; 4], below: &TextLine, rules: &[[f64; 4]]) -> bool {
+    if rules.is_empty() || !above.upright() || !below.upright() {
+        return false;
+    }
+    let (left, right) = (upper[0].max(lower[0]), upper[2].min(lower[2]));
+    let high = above.origin.baseline - above.size.max(1.0) * 0.3;
+    let low = below.origin.baseline;
+    rules.iter().any(|r| {
+        let y = (r[1] + r[3]) / 2.0;
+        r[2] - r[0] >= r[3] - r[1] && y < high && y > low && r[0] <= left + 0.5 && r[2] >= right - 0.5
+    })
 }
 
 /// Exporters currently represent a block with one style. Keep their style boundaries until
 /// they support rich runs, while edit selection may encompass the complete visual region.
 /// Dotted-leader entries stay on one row and use the title run's style.
-pub(crate) fn group_reading_blocks(lines: &[TextLine]) -> Vec<TextBlock> {
+pub(crate) fn group_reading_blocks(lines: &[TextLine], rules: &[[f64; 4]]) -> Vec<TextBlock> {
+    let split;
+    let lines = if rules.is_empty() {
+        lines
+    } else {
+        split = lines.iter().flat_map(|line| split_at_column_rules(line, rules)).collect::<Vec<_>>();
+        split.as_slice()
+    };
     let mut blocks = Vec::new();
     let mut start = 0;
     let mut offset = 0;
@@ -138,16 +230,16 @@ pub(crate) fn group_reading_blocks(lines: &[TextLine]) -> Vec<TextBlock> {
         {
             // Tab leaders are a single reading row, even when the title, dots and page
             // number are separate text objects far apart. Do not merge neighbouring entries.
-            blocks.extend(group_layout(lines.get(start..offset).unwrap_or_default(), false));
+            blocks.extend(group_layout(lines.get(start..offset).unwrap_or_default(), false, rules));
             let mut line = first.clone();
             line.text = text;
             line.rect = row.iter().map(|line| line.rect).reduce(union).unwrap_or(first.rect);
-            blocks.extend(group_layout(std::slice::from_ref(&line), false));
+            blocks.extend(group_layout(std::slice::from_ref(&line), false, rules));
             start = offset + row.len();
         }
         offset += row.len();
     }
-    blocks.extend(group_layout(lines.get(start..).unwrap_or_default(), false));
+    blocks.extend(group_layout(lines.get(start..).unwrap_or_default(), false, rules));
     blocks
 }
 
@@ -234,7 +326,7 @@ fn starts_list_item(row: &[usize], lines: &[TextLine]) -> bool {
     row.iter().filter_map(|i| lines.get(*i)).map(|l| l.text.trim_start()).find(|t| !t.is_empty()).is_some_and(opens_with_marker)
 }
 
-fn group_layout(lines: &[TextLine], mixed: bool) -> Vec<TextBlock> {
+fn group_layout(lines: &[TextLine], mixed: bool, rules: &[[f64; 4]]) -> Vec<TextBlock> {
     let mut rows: Vec<Vec<usize>> = Vec::new();
     for (i, line) in lines.iter().enumerate() {
         let joins = rows.last().and_then(|r| r.last()).and_then(|i| lines.get(*i)).is_some_and(|prev| {
@@ -267,6 +359,7 @@ fn group_layout(lines: &[TextLine], mixed: bool) -> Vec<TextBlock> {
                     || !same_style(prev, line)
                     || prev.text.ends_with(char::is_whitespace)
                     || line.text.starts_with(char::is_whitespace))
+                && !ruled_apart_across(prev, line, rules)
         });
         if joins && let Some(row) = rows.last_mut() {
             row.push(i);
@@ -289,6 +382,9 @@ fn group_layout(lines: &[TextLine], mixed: bool) -> Vec<TextBlock> {
             let Some(prev_row) = block.rows.last() else { return false };
             let Some(prev) = prev_row.first().and_then(|i| lines.get(*i)) else { return false };
             let Some(pr) = frame_row_rect(prev_row, lines) else { return false };
+            if row_rect(prev_row, lines).is_some_and(|upper| ruled_apart_down(upper, prev, rect, first, rules)) {
+                return false;
+            }
             let gap = prev.frame_origin().1 - first.frame_origin().1;
             let tol = prev.size.max(first.size).max(1.0);
             // The block opens with a list marker and this row sits further right: the item's text
@@ -339,6 +435,12 @@ fn group_layout(lines: &[TextLine], mixed: bool) -> Vec<TextBlock> {
                 let ngap = first.frame_origin().1 - nfirst.frame_origin().1;
                 (same_plane(first, nfirst) && ngap > tol * 0.8 && ngap < tol * 2.05).then_some(ngap)
             });
+            // Reading order (an export) keeps paragraphs apart: a step clearly wider than the
+            // paragraph's own leading is the space a paragraph leaves after itself, so the row
+            // opens the next one (#209). Editing keeps its wider tolerance, which a rewrap needs.
+            if !mixed && own_leading.is_some_and(|lead| lead > tol * 0.4 && gap > lead + tol * 0.25) {
+                return false;
+            }
             let max_gap = own_leading
                 .filter(|lead| *lead > tol * 0.4)
                 .or(stated)

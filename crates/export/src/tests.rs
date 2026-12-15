@@ -12,6 +12,7 @@ fn varied_page(n: usize) -> Page {
             color: [(i % 256) as f64 / 255.0, (i / 256 % 256) as f64 / 255.0, 0.5],
             rotation: 0.0,
             space_around: [false; 2],
+            font: String::new(),
         })
         .collect();
     Page { width: 612.0, height: 792.0, blocks, images: Vec::new(), background: None, rules: Vec::new() }
@@ -53,6 +54,7 @@ fn page() -> Page {
         color: [0.0; 3],
         rotation: 0.0,
         space_around: [false; 2],
+        font: String::new(),
     };
     Page {
         width: 612.0,
@@ -177,6 +179,7 @@ fn word_overlap_does_not_consume_invoice_body_space() {
         color: [0.8; 3],
         rotation: 0.0,
         space_around: [false; 2],
+        font: String::new(),
     });
     p.images = page().images;
     let xml = part(&docx(&[p], "Invoice"), "word/document.xml");
@@ -319,6 +322,7 @@ fn word_opens_text_with_control_characters_and_long_pages() {
         color: [0.0; 3],
         rotation: 0.0,
         space_around: [false; 2],
+        font: String::new(),
     });
     let xml = part(&docx(&[p.clone()], "Receipt\u{1}"), "word/document.xml");
     assert!(xml.contains(">Total 4.50\tGBP</w:t>"), "{xml}");
@@ -386,6 +390,7 @@ fn rtf_escapes_and_sizes() {
         color: [0.0; 3],
         rotation: 0.0,
         space_around: [false; 2],
+        font: String::new(),
     });
     let r = rtf(&[p]);
     assert!(r.starts_with("{\\rtf1") && r.ends_with('}'));
@@ -446,6 +451,7 @@ fn table_page() -> Page {
         color: [0.0; 3],
         rotation: 0.0,
         space_around: [false; 2],
+        font: String::new(),
     };
     Page {
         width: 612.0,
@@ -470,6 +476,7 @@ fn table_page() -> Page {
                 color: [0.0; 3],
                 rotation: 0.0,
                 space_around: [false; 2],
+                font: String::new(),
             },
         ],
         images: Vec::new(),
@@ -541,6 +548,7 @@ fn a_staircase_of_blocks_is_not_a_huge_table() {
                 color: [0.0; 3],
                 rotation: 0.0,
                 space_around: [false; 2],
+                font: String::new(),
             }
         })
         .collect();
@@ -569,6 +577,7 @@ fn word_opens_tables_up_to_its_column_limit() {
                         color: [0.0; 3],
                         rotation: 0.0,
                         space_around: [false; 2],
+                        font: String::new(),
                     }
                 })
             })
@@ -584,7 +593,17 @@ fn word_opens_tables_up_to_its_column_limit() {
 }
 
 fn block(t: &str, x0: f64, y0: f64, x1: f64, y1: f64) -> Block {
-    Block { text: t.into(), rect: [x0, y0, x1, y1], size: 12.0, bold: false, italic: false, color: [0.0; 3], rotation: 0.0, space_around: [false; 2] }
+    Block {
+        text: t.into(),
+        rect: [x0, y0, x1, y1],
+        size: 12.0,
+        bold: false,
+        italic: false,
+        color: [0.0; 3],
+        rotation: 0.0,
+        space_around: [false; 2],
+        font: String::new(),
+    }
 }
 
 /// #2806: a sentence whose link is set in another colour or font runs on as separate blocks
@@ -705,6 +724,7 @@ fn two_column_body_text_is_not_mistaken_for_a_table() {
         color: [0.0; 3],
         rotation: 0.0,
         space_around: [false; 2],
+        font: String::new(),
     };
     let p = Page {
         width: 612.0,
@@ -949,6 +969,7 @@ fn markdown_escapes_markup_and_keeps_emphasis_and_tables() {
         color: [0.0; 3],
         rotation: 0.0,
         space_around: [false; 2],
+        font: String::new(),
     };
     let p = Page {
         width: 612.0,
@@ -1007,6 +1028,7 @@ fn two_column_and_turned_text_export_in_reading_order() {
         color: [0.0; 3],
         rotation: 0.0,
         space_around: [false; 2],
+        font: String::new(),
     };
     let columns = Page {
         width: 595.0,
@@ -1045,6 +1067,7 @@ fn two_column_and_turned_text_export_in_reading_order() {
         color: [0.0; 3],
         rotation: -90.0,
         space_around: [false; 2],
+        font: String::new(),
     };
     let rotated = Page {
         width: 792.0,
@@ -1441,4 +1464,54 @@ fn shared_base64_keeps_padded_unwrapped_export_bytes() {
     assert_eq!(encoded.len(), 344);
     assert!(!encoded.contains(['\r', '\n']));
     assert!(encoded.ends_with("/w=="));
+}
+
+/// The XML of the first paragraph of `xml` whose text holds `text`.
+fn paragraph_with(xml: &str, text: &str) -> String {
+    xml.split("<w:p>").find(|p| p.contains(text)).unwrap_or_default().to_owned()
+}
+
+/// #209: a title centred on the page and a date set against its right margin stay that way in
+/// Word; body text and a short line at the left margin stay left.
+#[test]
+fn centred_and_right_aligned_lines_keep_their_alignment_in_word() {
+    let body = "Body text that runs across the whole column of the page, as a paragraph does.";
+    let p = Page {
+        width: 612.0,
+        height: 792.0,
+        blocks: vec![
+            block("Centred title", 250.0, 700.0, 362.0, 712.0),
+            block("Hanoi, 15 December", 420.0, 680.0, 540.0, 692.0),
+            block(body, 72.0, 640.0, 540.0, 660.0),
+            block("Short left line", 72.0, 620.0, 160.0, 632.0),
+        ],
+        ..Default::default()
+    };
+    let xml = part(&docx(&[p], "Letter"), "word/document.xml");
+    assert!(paragraph_with(&xml, "Centred title").contains("<w:jc w:val=\"center\"/>"), "{xml}");
+    assert!(paragraph_with(&xml, "Hanoi").contains("<w:jc w:val=\"right\"/>"), "{xml}");
+    assert!(!paragraph_with(&xml, "Body text").contains("<w:jc"), "{xml}");
+    assert!(!paragraph_with(&xml, "Short left").contains("<w:jc"), "{xml}");
+}
+
+/// #209: the family most of the PDF is set in is the Word document's default, so the text does
+/// not take Word's own; a run in another family names it.
+#[test]
+fn the_pdf_font_family_carries_into_word() {
+    let serif = |t: &str, y: f64| Block { font: "Times New Roman".into(), ..block(t, 72.0, y, 400.0, y + 12.0) };
+    let p = Page {
+        width: 612.0,
+        height: 792.0,
+        blocks: vec![
+            serif("The body of the letter, set in a serif face.", 700.0),
+            serif("Its second paragraph, in the same face.", 670.0),
+            Block { font: "Arial".into(), ..block("Label", 72.0, 640.0, 110.0, 652.0) },
+        ],
+        ..Default::default()
+    };
+    let zip = docx(&[p], "Letter");
+    assert!(part(&zip, "word/styles.xml").contains("w:ascii=\"Times New Roman\""));
+    let xml = part(&zip, "word/document.xml");
+    assert!(paragraph_with(&xml, "Label").contains("w:ascii=\"Arial\""), "{xml}");
+    assert!(!paragraph_with(&xml, "The body").contains("<w:rFonts"), "{xml}");
 }
