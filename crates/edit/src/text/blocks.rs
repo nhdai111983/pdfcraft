@@ -418,7 +418,9 @@ pub struct ReadingBlocks {
 /// truncated result.
 pub fn reading_blocks_checked(doc: &Document, page: usize) -> Result<ReadingBlocks, EditError> {
     let (lines, truncated) = reading_lines(doc, page)?;
-    Ok(ReadingBlocks { blocks: regions::group_reading_blocks(&lines), truncated })
+    // A ruled table's lines part its cells; a page whose rules cannot be read has none.
+    let rules = crate::page_rules(doc, page).unwrap_or_default();
+    Ok(ReadingBlocks { blocks: regions::group_reading_blocks(&lines, &rules), truncated })
 }
 
 // An ideographic space carries intentional Japanese spacing, including paragraph indentation.

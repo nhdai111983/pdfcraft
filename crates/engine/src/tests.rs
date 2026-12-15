@@ -15555,3 +15555,19 @@ fn inline_conversions_refuse_office_documents_without_running_libreoffice() {
     assert_eq!(s.convert_to_pdf_inline("notes.txt", &Arc::new(b"hello".to_vec())).unwrap().0, SourceKind::Text);
     assert!(s.as_pdf_inline("scan.jpg", &Arc::new(jpeg_bytes())).unwrap().starts_with(b"%PDF-"));
 }
+
+/// #209: Word is told the family a PDF font belongs to, not its PostScript name: without the
+/// subset tag, the style suffix and the `MT`/`PS` marks, in words, and a standard 14 font by the
+/// face that stands in for it. A name with a hyphen of its own keeps it.
+#[test]
+fn a_pdf_font_name_becomes_the_family_word_knows() {
+    use crate::compare::font_family;
+    assert_eq!(font_family("ABCDEF+TimesNewRomanPS-BoldMT"), "Times New Roman");
+    assert_eq!(font_family("Times-Roman"), "Times New Roman");
+    assert_eq!(font_family("ArialMT"), "Arial");
+    assert_eq!(font_family("Arial,Bold"), "Arial");
+    assert_eq!(font_family("LiberationSerif-Italic"), "Liberation Serif");
+    assert_eq!(font_family("DejaVuSans"), "DejaVu Sans");
+    assert_eq!(font_family("VNI-Times"), "VNI-Times");
+    assert_eq!(font_family(""), "");
+}

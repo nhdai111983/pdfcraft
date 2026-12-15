@@ -186,6 +186,7 @@ mod tests {
             color: [0.0; 3],
             rotation: 0.0,
             space_around: [false; 2],
+            font: String::new(),
         }
     }
 

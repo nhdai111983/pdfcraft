@@ -18,6 +18,9 @@ pub struct Block {
     /// which `text` leaves out. A block that continues this one on its line is a run of the same
     /// paragraph, and these say whether a space separates them (#4158).
     pub space_around: [bool; 2],
+    /// The font family the text is set in, as a word processor names it (`Times New Roman`);
+    /// empty when the source names none.
+    pub font: String,
 }
 
 /// An image of a page.
@@ -114,6 +117,61 @@ pub(crate) fn body_size(pages: &[Page]) -> f64 {
         }
     }
     by.into_iter().max_by_key(|e| e.1).map_or(11.0, |e| e.0 as f64 / 2.0)
+}
+
+/// The font family most of the document's characters are set in, the first seen on a tie; `None`
+/// when no block names one.
+pub(crate) fn body_font(pages: &[Page]) -> Option<&str> {
+    let mut by: Vec<(&str, usize)> = Vec::new();
+    let mut slot: HashMap<&str, usize> = HashMap::new();
+    for b in pages.iter().flat_map(|p| &p.blocks).filter(|b| !b.font.is_empty()) {
+        let i = *slot.entry(b.font.as_str()).or_insert_with(|| {
+            by.push((b.font.as_str(), 0));
+            by.len() - 1
+        });
+        if let Some(e) = by.get_mut(i) {
+            e.1 = e.1.saturating_add(b.text.len());
+        }
+    }
+    // `max_by_key` keeps the last of equal counts; reversed, that is the first seen.
+    by.into_iter().rev().max_by_key(|e| e.1).map(|e| e.0)
+}
+
+/// How a paragraph sits on its page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Align {
+    Left,
+    Center,
+    Right,
+}
+
+/// The page's text column as `[left, right]`: the furthest its upright text reaches either way.
+pub(crate) fn text_column(page: &Page) -> Option<[f64; 2]> {
+    let upright = page.blocks.iter().filter(|b| b.rotation.abs() < 0.5 && b.rect.iter().all(|v| v.is_finite()));
+    upright.map(|b| [b.rect[0], b.rect[2]]).reduce(|a, b| [a[0].min(b[0]), a[1].max(b[1])])
+}
+
+/// How `runs` sit in `column`: centred when they stand clear of the left edge with as much
+/// room on either side, right-aligned when they end on the right edge and start well clear of
+/// the left one, left otherwise. A paragraph about as wide as the column says nothing, so it
+/// is left (#209).
+pub(crate) fn paragraph_align(runs: &[Run], column: [f64; 2]) -> Align {
+    let Some(rect) = runs.iter().map(|r| r.block.rect).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]) else {
+        return Align::Left;
+    };
+    let size = runs.first().map_or(12.0, |r| r.block.size).max(4.0);
+    let width = column[1] - column[0];
+    if !width.is_finite() || width <= 0.0 || rect[2] - rect[0] > width * 0.9 {
+        return Align::Left;
+    }
+    let (left, right) = (rect[0] - column[0], column[1] - rect[2]);
+    if left > size * 2.0 && (left - right).abs() < size * 1.5 {
+        Align::Center
+    } else if right < size && left > size * 4.0 {
+        Align::Right
+    } else {
+        Align::Left
+    }
 }
 
 /// Heading level for a block: 1 for ≥ 1.6× the body size, 2 for ≥ 1.25×, 0 for body text.

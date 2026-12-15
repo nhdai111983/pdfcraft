@@ -15599,3 +15599,31 @@ fn thai_paragraphs_break_the_row_on_unicode_row_breaks() {
         assert_eq!(rows(&doc), ["กข", "ค"], "matching U+{:04X}", u32::from(separator));
     }
 }
+
+/// #209: reading order (an export to Word) keeps two paragraphs apart when the step between
+/// them is clearly wider than their own leading, the space a paragraph leaves after itself.
+/// Editing still takes them as one region to rewrap.
+#[test]
+fn reading_keeps_paragraphs_apart_at_their_spacing() {
+    let doc = text_page(
+        "BT /F1 12 Tf 14 TL 72 700 Td (First paragraph, row one) Tj T* (First paragraph, row two) Tj T* (First paragraph, row three) Tj 0 -20 Td (Second paragraph, row one) Tj T* (Second paragraph, row two) Tj ET",
+    );
+    let reading: Vec<String> = text::reading_blocks(&doc, 0).unwrap().into_iter().map(|b| b.text).collect();
+    assert_eq!(reading.len(), 2, "{reading:?}");
+    assert!(reading.iter().all(|t| !(t.contains("First") && t.contains("Second"))), "{reading:?}");
+}
+
+/// #209: a ruled table drawn as one text object reads cell by cell: the column line parts the
+/// runs of a row, and the row line parts the rows, though both are close enough to read as one
+/// line and one paragraph without them.
+#[test]
+fn reading_parts_the_cells_of_a_ruled_table() {
+    let doc = text_page(
+        "1 w 70 712 m 200 712 l S 70 694 m 200 694 l S 70 676 m 200 676 l S 135 676 m 135 712 l S \
+         BT /F1 12 Tf 72 700 Td (Sales team) Tj 66 0 Td (12) Tj -66 -14 Td (Field team) Tj 66 0 Td (7) Tj ET",
+    );
+    let reading: Vec<String> = text::reading_blocks(&doc, 0).unwrap().into_iter().map(|b| b.text).collect();
+    for cell in ["Sales team", "12", "Field team", "7"] {
+        assert!(reading.iter().any(|t| t == cell), "{cell}: {reading:?}");
+    }
+}
