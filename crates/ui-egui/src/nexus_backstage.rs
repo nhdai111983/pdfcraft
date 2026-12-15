@@ -265,6 +265,7 @@ fn export_page(ui: &mut Ui, t: &Tokens, run: &mut Option<&'static str>) {
         run,
         &[
             ("export.docx", "file-text", "Word document…", "Edit the text in Nexus Docs or Word"),
+            ("export.xlsx", "grid-3x3", "Spreadsheet (.xlsx)…", "A worksheet for each page, tables as cells"),
             ("export.pptx", "presentation", "PowerPoint presentation…", "A slide for each page"),
             ("export.image", "image", "Images…", "A PNG or JPEG for each page"),
             ("export.text", "type", "Plain text…", "Only the words"),

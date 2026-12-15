@@ -7262,11 +7262,11 @@ title = "Export to Excel (.xlsx) with table detection"
 area = "J"
 tier = "P1"
 milestone = "M10"
-status = "planned"
-commands = []
-tools = []
-evidence = []
-notes = ""
+status = "partial"
+commands = ["export.xlsx"]
+tools = ["doc_export_office"]
+evidence = ["crates/export/src/tests.rs::excel_export_keeps_the_table_grid_with_numbers_and_a_sheet_per_page", "crates/export/src/as_xlsx.rs::only_numbers_that_read_one_way_become_numbers", "crates/automation/tests/it/automation.rs::exporting_to_word_html_and_rtf"]
+notes = "A SpreadsheetML workbook with a worksheet per page (named by its number; pages past 1000 go on the last sheet). Paragraphs come in reading order, one cell each in column A, bold for headings and bold text, italic kept. Tables come from the same detection as Word export: each cell in its own column, a cell that spans sub-columns merged across them, thin borders on every cell of a ruled table, and columns sized from the table's column widths; a blank row separates a table from what follows. A cell that is a plain number (optional minus, no leading zero, at most one point, not three digits after it, 15 digits at most) is written as a number; grouped or decimal-comma numbers, codes such as 007, amounts with currency signs, percentages and dates stay text. Pictures, text colour and font sizes are left out. Not yet: Acrobat's choice of one worksheet per table or for the whole document, number and date recognition by locale, and formulas. Checked in the XML; not yet opened in Excel."
 
 [[feature]]
 id = "create.export-pptx"

@@ -197,6 +197,7 @@ fn nexus_label(c: &commands::CommandSpec, label: impl Into<String>) -> String {
     match label.as_str() {
         "Export to Word…" => "Export to DOCX…".to_string(),
         "Export to PowerPoint…" => "Export to PPTX…".to_string(),
+        "Export to Excel…" => "Export to XLSX…".to_string(),
         _ => label.replace("PdfCraft", pdfcraft_engine::nexus::APP_NAME),
     }
 }
