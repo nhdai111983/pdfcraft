@@ -579,7 +579,9 @@ pub fn toast(app: &mut PdfCraftApp, ctx: &egui::Context) {
                     let ink = if t.dark() { TOAST_DARK_TEXT } else { Color32::WHITE };
                     let text = |ui: &mut egui::Ui| {
                         ui.horizontal_wrapped(|ui| {
-                            ui.add(egui::Label::new(egui::RichText::new(msg).color(ink)).wrap());
+                            let said = ui.add(egui::Label::new(egui::RichText::new(msg).color(ink)).wrap());
+                            // A notice is news: screen readers say it when it appears (NexusOffices#223).
+                            ui.ctx().accesskit_node_builder(said.id, |node| node.set_live(egui::accesskit::Live::Polite));
                             if batch_running && ui.small_button(crate::i18n::t("Cancel")).clicked() {
                                 app.cancel_ocr_batch();
                             }
