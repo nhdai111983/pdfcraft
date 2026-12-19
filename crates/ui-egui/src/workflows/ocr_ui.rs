@@ -29,6 +29,9 @@ pub struct OcrDraft {
     pub from: usize,
     pub to: usize,
     pub language: String,
+    /// NexusOffice: the language was never picked, so it follows the interface (Vietnamese
+    /// when that is installed for Tesseract and the interface is Vietnamese).
+    pub language_auto: bool,
     /// "Downsample to" resolution.
     pub dpi: u32,
     /// Also recognize pages that already have text (pictures on them; their text isn't added again).
@@ -62,6 +65,7 @@ impl Default for OcrDraft {
             from: 1,
             to: 1,
             language: "en".into(),
+            language_auto: true,
             dpi: 300,
             text_pages: false,
             engine: EngineChoice::default(),
@@ -102,9 +106,12 @@ impl OcrDraft {
     /// Restore from the preferences JSON (`ocr` object); unknown or malformed values keep the
     /// defaults, like every other restored setting.
     pub fn apply_pref(&mut self, v: &serde_json::Value) {
-        if let Some(l) = v["language"].as_str().filter(|l| LANGUAGES.iter().any(|x| x.0 == *l)) {
+        // NexusOffice: a Tesseract language is kept too (checked against the allow-list, not
+        // against what happens to be installed this minute).
+        if let Some(l) = v["language"].as_str().filter(|l| LANGUAGES.iter().chain(pdfcraft_ocr_names()).any(|x| x.0 == *l)) {
             self.language = l.to_string();
         }
+        self.language_auto = !v["languageChosen"].as_bool().unwrap_or(false);
         if let Some(e) = v["engine"].as_str() {
             self.engine = EngineChoice::parse(e);
         }
@@ -146,6 +153,7 @@ impl OcrDraft {
     pub fn to_pref(&self) -> serde_json::Value {
         serde_json::json!({
             "language": self.language,
+            "languageChosen": !self.language_auto,
             "engine": self.engine.name(),
             "strategy": match self.strategy {
                 MergeStrategy::PrimaryOnly => "primary",
@@ -240,12 +248,28 @@ const OCR_DIALOG_RESERVE: f32 = 220.0;
 /// buttons still fit the smallest window at the largest interface size (173 pt), as Preferences.
 const OCR_MIN_SCROLL: f32 = 40.0;
 
+/// NexusOffice: the language a dialog that was never set reads in: Vietnamese under a Vietnamese
+/// interface when it is offered (Tesseract has `vie`), else English.
+fn default_language(interface: &str, offered: &[(&'static str, &'static str)]) -> &'static str {
+    if interface.starts_with("vi") && offered.iter().any(|l| l.0 == "vi") { "vi" } else { "en" }
+}
+
+/// Every language a Tesseract could be asked for (ISO code, English name).
+fn pdfcraft_ocr_names() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+    pdfcraft_engine::ocr::TESSERACT_LANGUAGES.iter()
+}
+
 /// The Recognize Text dialog: the title, the settings groups (scrolling when the window is too
 /// short for them), any engine notice, and the Cancel / Recognize text row. Returns
 /// `(recognize, cancel)`, which of those buttons was clicked this frame.
 pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (bool, bool) {
     let pages = app.active_ids().and_then(|(_, id)| app.session.get(id)).map_or(1, |d| d.info.pages.len().max(1));
+    let offered = pdfcraft_engine::ocr::languages_offered();
+    let interface = crate::i18n::Lang::from_pref(&app.language).code().to_string();
     let d = &mut app.ocr_draft;
+    if d.language_auto {
+        d.language = default_language(&interface, &offered).to_string();
+    }
     d.to = d.to.clamp(1, pages);
     d.from = d.from.clamp(1, d.to);
     ui.label(egui::RichText::new(tl!("Recognize Text")).font(theme::semibold(18.0)));
@@ -283,10 +307,12 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
             group(ui, "Settings", &mut |ui| {
                 egui::Grid::new("ocr-settings").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
                     ui.label(tl!("Document language"));
-                    let name = LANGUAGES.iter().find(|l| l.0 == d.language).map_or("English", |l| l.1);
+                    let name = offered.iter().find(|l| l.0 == d.language).map_or("English", |l| l.1);
                     craft_ui::ComboBox::from_id_salt("ocr-language").selected_text(tl!(name)).width(220.0).show_ui(ui, |ui| {
-                        for (code, name) in LANGUAGES {
-                            ui.selectable_value(&mut d.language, (*code).to_string(), tl!(*name));
+                        for (code, name) in &offered {
+                            if ui.selectable_value(&mut d.language, (*code).to_string(), tl!(*name)).clicked() {
+                                d.language_auto = false;
+                            }
                         }
                     });
                     ui.end_row();
@@ -1099,6 +1125,24 @@ mod tests {
     use crate::{Dialog, LeftPanel, Mode, QuickTool};
     use pdfcraft_engine::ocr::{Recognizer, Recognizers};
     use pdfcraft_engine::{Edit, Session};
+
+    /// NexusOffice: a dialog never set reads Vietnamese under a Vietnamese interface once Tesseract
+    /// offers it, and English otherwise; a picked language is remembered as picked.
+    #[test]
+    fn the_language_follows_the_interface_until_picked() {
+        let with_vi: &[(&str, &str)] = &[("en", "English"), ("vi", "Vietnamese")];
+        let without: &[(&str, &str)] = &[("en", "English")];
+        assert_eq!(default_language("vi", with_vi), "vi");
+        assert_eq!(default_language("vi", without), "en", "not offered: nothing that won't be read");
+        assert_eq!(default_language("en", with_vi), "en");
+        let mut d = OcrDraft::default();
+        d.apply_pref(&serde_json::json!({"language": "vi", "languageChosen": true}));
+        assert!(!d.language_auto && d.language == "vi", "a saved pick stays, even before the probe answers");
+        let mut fresh = OcrDraft::default();
+        fresh.apply_pref(&serde_json::json!({"language": "en"}));
+        assert!(fresh.language_auto, "a default saved before the choice was remembered still follows the interface");
+        assert_eq!(d.to_pref()["languageChosen"], serde_json::json!(true));
+    }
 
     /// A one-page PDF that is one picture covering the page.
     fn scan() -> Vec<u8> {

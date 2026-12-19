@@ -375,6 +375,37 @@ fn tesseract_engine_now(configured: Option<&str>) -> Probe {
     known.map_or(Probe::Pending, Probe::Known)
 }
 
+/// NexusOffice: every language a Tesseract may be asked to read (ISO code, English name); a
+/// saved choice among these is kept even while that language isn't installed.
+#[cfg(not(target_arch = "wasm32"))]
+pub const TESSERACT_LANGUAGES: &[(&str, &str)] = pdfcraft_ocr::tesseract::LANGUAGE_NAMES;
+#[cfg(target_arch = "wasm32")]
+pub const TESSERACT_LANGUAGES: &[(&str, &str)] = &[];
+
+/// NexusOffice: the document languages the OCR dialog offers: the built-in engine's, then those
+/// an installed Tesseract has data for (known without waiting: until the background probe
+/// answers, only the built-in ones). Codes are ISO 639-1, as [`OcrSettings::language`] takes.
+pub fn languages_offered() -> Vec<(&'static str, &'static str)> {
+    LANGUAGES.iter().copied().chain(tesseract_languages().into_iter().filter(|l| !LANGUAGES.iter().any(|x| x.0 == l.0))).collect()
+}
+
+/// The languages an installed Tesseract has data for, once its probe has answered.
+#[cfg(not(target_arch = "wasm32"))]
+fn tesseract_languages() -> Vec<(&'static str, &'static str)> {
+    match tesseract_engine_now(None) {
+        Probe::Known(Some(t)) => {
+            let installed: Vec<String> = t.languages().into_iter().map(|(code, _)| code).collect();
+            pdfcraft_ocr::tesseract::offered(&installed)
+        }
+        _ => Vec::new(),
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn tesseract_languages() -> Vec<(&'static str, &'static str)> {
+    Vec::new()
+}
+
 /// Whether the Tesseract probe is running in the background right now. The interface asks it
 /// while it shows an engine choice that read as "still checking", to look again soon.
 pub fn engine_probe_running() -> bool {
