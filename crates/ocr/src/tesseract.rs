@@ -42,6 +42,8 @@ pub const LANGUAGE_CODES: &[(&str, &str)] = &[
     ("ko", "kor"),
     ("ar", "ara"),
     ("nl", "nld"),
+    // NexusOffice: Vietnamese (tessdata `vie`), the language the suite's users scan in.
+    ("vi", "vie"),
 ];
 
 /// English names for [`LANGUAGE_CODES`] (dropdowns show code + name).
@@ -58,7 +60,19 @@ pub const LANGUAGE_NAMES: &[(&str, &str)] = &[
     ("ko", "Korean"),
     ("ar", "Arabic"),
     ("nl", "Dutch"),
+    ("vi", "Vietnamese"),
 ];
+
+/// NexusOffice: the languages of [`LANGUAGE_CODES`] whose tessdata is among `installed` (what
+/// `--list-langs` reported), as (ISO code, English name), in table order. The OCR dialog offers
+/// these beside the built-in engine's, so a language can only be picked when it will be read.
+pub fn offered(installed: &[String]) -> Vec<(&'static str, &'static str)> {
+    LANGUAGE_CODES
+        .iter()
+        .filter(|(_, tess)| installed.iter().any(|i| i.trim() == *tess))
+        .map(|(iso, _)| (*iso, LANGUAGE_NAMES.iter().find(|(k, _)| k == iso).map_or(*iso, |(_, n)| *n)))
+        .collect()
+}
 
 /// Map a settings language code to a Tesseract one: trimmed, case-insensitive, allow-listed;
 /// anything unknown falls back to `"eng"`.
@@ -92,7 +106,20 @@ fn locate(configured: Option<std::ffi::OsString>, search: impl FnOnce() -> Optio
 /// directory, which is neither stable nor a safe place to find a program. Also named by
 /// `ocr_status` (the engine reports where it would look, without probing).
 pub fn path_search() -> Option<PathBuf> {
-    path_search_in(std::env::split_paths(&std::env::var_os("PATH")?))
+    bundled().or_else(|| path_search_in(std::env::split_paths(&std::env::var_os("PATH")?)))
+}
+
+/// NexusOffice: the Tesseract that ships with the application, in a `tesseract` folder beside
+/// its program (with its `tessdata` there). It comes before the PATH: the installer put it in
+/// the application's own folder, which is no less trusted than the program itself, while the
+/// PATH may hold anything.
+fn bundled() -> Option<PathBuf> {
+    bundled_in(std::env::current_exe().ok()?.parent()?)
+}
+
+/// [`bundled`] for an application folder `dir` (so tests can pass one).
+fn bundled_in(dir: &Path) -> Option<PathBuf> {
+    program_file_names().iter().map(|name| dir.join("tesseract").join(name)).find(|p| program_is_executable(p))
 }
 
 /// [`path_search`] over an explicit directory list (so tests can pass one).
@@ -685,6 +712,7 @@ mod tests {
         assert_eq!(language_code("ja"), "jpn");
         assert_eq!(language_code("ko"), "kor");
         assert_eq!(language_code("nl"), "nld");
+        assert_eq!(language_code("vi"), "vie", "NexusOffice: Vietnamese");
         assert_eq!(language_code("klingon"), "eng", "unknown → eng");
         assert_eq!(language_code(""), "eng");
         // The security property: whatever the settings say, only allow-listed codes reach a
@@ -693,6 +721,36 @@ mod tests {
             let mapped = language_code(code);
             assert!(LANGUAGE_CODES.iter().any(|(_, v)| *v == mapped), "{code:?} → {mapped:?} is not allow-listed");
         }
+    }
+
+    /// NexusOffice: a Tesseract in a `tesseract` folder beside the program is found; a folder
+    /// without the program, or a directory where the program should be, is not.
+    #[test]
+    fn the_bundled_tesseract_is_found_beside_the_program() {
+        let dir = std::env::temp_dir().join(format!("pdfcraft-bundled-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("tesseract")).unwrap();
+        assert_eq!(bundled_in(&dir), None, "an empty folder holds no program");
+        let program = dir.join("tesseract").join(program_file_names()[0]);
+        std::fs::write(&program, b"").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        assert_eq!(bundled_in(&dir), Some(program));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// NexusOffice: only the installed languages are offered, by their ISO codes; the script
+    /// and orientation data (`osd`) and unknown tessdata never are.
+    #[test]
+    fn installed_tessdata_decides_the_offered_languages() {
+        let installed: Vec<String> = ["eng", "osd", "vie", "xyz"].iter().map(|s| s.to_string()).collect();
+        let got = offered(&installed);
+        assert!(got.contains(&("vi", "Vietnamese")) && got.contains(&("en", "English")), "{got:?}");
+        assert_eq!(got.len(), 2, "{got:?}");
+        assert!(offered(&[]).is_empty());
     }
 
     #[test]
