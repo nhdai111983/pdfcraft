@@ -32,7 +32,6 @@ const ROWS: &[(&str, &str)] = &[
         "Chưa có bộ nhận dạng chữ trên máy này. Hãy cài lại Nexus PDF để có đủ bộ nhận dạng.",
     ),
     ("“{command}” {when}", "“{command}” {when}"),
-    ("Skip", "Bỏ qua"),
     // Document languages, in the text recognition window.
     ("English", "Tiếng Anh"),
     ("Vietnamese", "Tiếng Việt"),
