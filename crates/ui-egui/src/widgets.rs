@@ -110,9 +110,15 @@ pub fn form(id: &str) -> egui::Grid {
     egui::Grid::new(id).num_columns(2).min_col_width(0.0).spacing([12.0, 8.0])
 }
 
+/// A single-line field with its text in the middle. egui puts the text of a field at the top,
+/// which shows wherever the field is taller than its text (`interact_size.y` in dialogs).
+pub fn single(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
+    egui::TextEdit::singleline(text).align(Align2::LEFT_CENTER)
+}
+
 /// A single-line field tall enough to read and to click.
 pub fn line(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
-    egui::TextEdit::singleline(text).margin(FIELD_MARGIN).min_size(vec2(0.0, FIELD_MIN_HEIGHT))
+    single(text).margin(FIELD_MARGIN).min_size(vec2(0.0, FIELD_MIN_HEIGHT))
 }
 
 /// Give the field `r` the keyboard with all of `text` selected when `request` is set, so typing
@@ -389,8 +395,10 @@ pub fn typing_into(field: &Response) -> bool {
 
 /// The box of a checkbox or the circle of a radio button. egui draws it with the widgets' visuals
 /// and has no style of its own for it, so it is set in a scope around the widget:
-/// - the field colour inside, as text fields have: a grey box reads as one that can't be changed;
-/// - an outline that stands out on every surface, darker on hover;
+/// - on the dark theme, the field colour inside, as text fields have; on the light theme the plain
+///   fill (`Tokens::hover`), since the field colour is the panels' white and the box would vanish;
+/// - an outline that stands out on every surface, darker on hover, unless the caller set its own
+///   (the faint border of dialogs' fields isn't enough on a box this small);
 /// - for a checkbox, a corner radius small enough to keep the box square.
 fn toggle<'a>(widget: impl egui::Widget + 'a, radius: Option<u8>) -> impl egui::Widget + 'a {
     move |ui: &mut egui::Ui| {
@@ -402,9 +410,13 @@ fn toggle<'a>(widget: impl egui::Widget + 'a, radius: Option<u8>) -> impl egui::
                     v.corner_radius = CornerRadius::same(radius);
                 }
             }
-            w.inactive.bg_fill = t.field;
-            w.inactive.bg_stroke = Stroke::new(1.0, t.text_faint);
-            w.hovered.bg_stroke = Stroke::new(1.0, t.text);
+            w.inactive.bg_fill = if t.dark() { t.field } else { t.hover };
+            if w.inactive.bg_stroke.is_empty() || w.inactive.bg_stroke == Stroke::new(1.0, t.border) {
+                w.inactive.bg_stroke = Stroke::new(1.0, t.text_faint);
+            }
+            if w.hovered.bg_stroke.is_empty() || w.hovered.bg_stroke == Stroke::new(1.0, t.text_muted) {
+                w.hovered.bg_stroke = Stroke::new(1.0, t.text);
+            }
             ui.add(widget)
         })
         .inner

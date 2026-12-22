@@ -1148,7 +1148,7 @@ fn dialog_extract(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending) -
     };
     ui.horizontal(|ui| {
         let l = ui.label(tl!("Pages"));
-        ui.add(egui::TextEdit::singleline(&mut app.extract_draft.pages).hint_text(hint).desired_width(240.0)).labelled_by(l.id);
+        ui.add(crate::widgets::single(&mut app.extract_draft.pages).hint_text(hint).desired_width(240.0)).labelled_by(l.id);
     });
     let chosen = app.extract_draft.pages_to_extract(selected, total);
     match &chosen {
@@ -1166,7 +1166,7 @@ fn dialog_extract(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending) -
     // The name the pages are saved under (#737); separate files add " (page N)".
     ui.horizontal(|ui| {
         let l = ui.label(tl!("File name"));
-        ui.add(egui::TextEdit::singleline(&mut app.extract_draft.name).desired_width(240.0)).labelled_by(l.id);
+        ui.add(crate::widgets::single(&mut app.extract_draft.name).desired_width(240.0)).labelled_by(l.id);
     });
     ui.add(widgets::checkbox(&mut app.extract_draft.delete, tl!("Delete pages after extracting")));
     ui.add(widgets::checkbox(&mut app.extract_draft.separate, tl!("Extract pages as separate files")));
@@ -1737,7 +1737,7 @@ fn dialog_pin_tool(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending) 
         let (icon_rect, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
         crate::icons::paint(ui, icon_rect, "search", 16.0, t.text_muted);
         let search_resp =
-            ui.add(egui::TextEdit::singleline(&mut app.pin_tool_search).hint_text(tl!("Search tools…")).desired_width(ui.available_width() - 32.0));
+            ui.add(crate::widgets::single(&mut app.pin_tool_search).hint_text(tl!("Search tools…")).desired_width(ui.available_width() - 32.0));
         search_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, ui.is_enabled(), tl!("Search tools…")));
         if !app.pin_tool_search.is_empty() && widgets::ghost_button(ui, "x", tl!("Clear search")).clicked() {
             app.pin_tool_search.clear();

@@ -223,7 +223,7 @@ impl PdfCraftApp {
                     if !label.is_empty() {
                         ui.label(label);
                     }
-                    let field = ui.add(egui::TextEdit::singleline(&mut pending.text).password(*password).char_limit(4096));
+                    let field = ui.add(crate::widgets::single(&mut pending.text).password(*password).char_limit(4096));
                     if pending.focus {
                         field.request_focus();
                         pending.focus = false;

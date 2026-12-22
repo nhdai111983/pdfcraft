@@ -945,7 +945,7 @@ fn date_format(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, ctx: &mut P
     ui.horizontal(|ui| {
         let label = ctx.label_primary(ui, tl!("Pattern"), t);
         let mut text = app.date_format_draft.clone().unwrap_or_else(|| app.session.date_format().to_string());
-        let edit = ui.add(egui::TextEdit::singleline(&mut text).desired_width(160.0).char_limit(MAX_DATE_FORMAT_CHARS)).labelled_by(label.id);
+        let edit = ui.add(crate::widgets::single(&mut text).desired_width(160.0).char_limit(MAX_DATE_FORMAT_CHARS)).labelled_by(label.id);
         if edit.changed() {
             let _ = app.session.set_date_format(&text);
             app.date_format_draft = Some(text.clone());

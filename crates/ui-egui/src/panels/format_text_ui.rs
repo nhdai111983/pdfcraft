@@ -195,9 +195,8 @@ pub(crate) fn panel(
                                 ui.horizontal(|ui| {
                                     let (icon_rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
                                     crate::icons::paint(ui, icon_rect, "search", 13.0, ui.visuals().text_color().gamma_multiply(0.6));
-                                    let resp = ui.add(
-                                        egui::TextEdit::singleline(&mut query).hint_text(tl!("Search…")).desired_width(ui.available_width() - 8.0),
-                                    );
+                                    let resp = ui
+                                        .add(crate::widgets::single(&mut query).hint_text(tl!("Search…")).desired_width(ui.available_width() - 8.0));
                                     if resp.changed() {
                                         ui.data_mut(|d| d.insert_temp(search_id, query.clone()));
                                     }

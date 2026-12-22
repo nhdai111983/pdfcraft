@@ -297,7 +297,7 @@ pub(super) fn find_bar(view: &mut DocView, pages: usize, area: Rect, editing: bo
                 .show(ui, |ui| {
                     widgets::row(ui, FIND_ROW_HEIGHT, |ui| {
                         ui.add(icons::image("search", 16.0, t.text_muted));
-                        let edit = egui::TextEdit::singleline(&mut find.query)
+                        let edit = crate::widgets::single(&mut find.query)
                             .id(find_input_id(view.pane.key))
                             .hint_text(tl!("Find text"))
                             .desired_width(220.0)
@@ -363,7 +363,7 @@ pub(super) fn find_bar(view: &mut DocView, pages: usize, area: Rect, editing: bo
                     if editing && find.replacing {
                         widgets::row(ui, FIND_ROW_HEIGHT, |ui| {
                             ui.add(icons::image("replace", 16.0, t.text_muted));
-                            let edit = egui::TextEdit::singleline(&mut find.replacement)
+                            let edit = crate::widgets::single(&mut find.replacement)
                                 .id(egui::Id::unique("replace-input"))
                                 .hint_text(tl!("Replace with"))
                                 .desired_width(220.0)

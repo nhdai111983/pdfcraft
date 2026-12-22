@@ -193,3 +193,16 @@ fn document_properties_tabs_share_one_line() {
         same_line(key, first, control(&h, Role::Button, key));
     }
 }
+
+#[test]
+fn text_is_in_the_middle_of_a_dialog_field() {
+    let mut h = harness("light");
+    h.state_mut().set_option("dialog", "properties").unwrap();
+    h.run_steps(5);
+    let field = control(&h, Role::TextInput, "Title");
+    h.get_by_role_and_label(Role::TextInput, t("Title")).click();
+    h.run_steps(2);
+    h.event(egui::Event::Text("Ấệg".into()));
+    h.run_steps(3);
+    same_line("Title", painted(&h, "Ấệg"), field);
+}
