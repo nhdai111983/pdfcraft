@@ -393,7 +393,8 @@ fn fill_text_border_controls(ui: &mut egui::Ui, app: &mut PdfCraftApp, picked: O
     let border_label = |w: f64| if w > 0.0 { format!("{w} pt") } else { tl!("None").to_string() };
     let label = vertical.then(|| ui.label(tl!("Border:")));
     let combo = craft_ui::ComboBox::from_id_salt("fill-text-border")
-        .selected_text(border_label(was.width))
+        // The upright bar is too narrow for "None" in every language: it broke inside a word.
+        .selected_text(if vertical { format!("{} pt", was.width) } else { border_label(was.width) })
         .width(72.0)
         .show_ui(ui, |ui| {
             for w in crate::fill_sign::TEXT_BORDERS {

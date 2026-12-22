@@ -15,6 +15,55 @@ use std::sync::LazyLock;
 
 /// (English key, Vietnamese).
 const ROWS: &[(&str, &str)] = &[
+    // "Chứng thư số" is what Vietnamese law and the certificate providers call a digital ID.
+    ("Add your digital ID", "Thêm chứng thư số của bạn"),
+    ("Choose a digital ID file", "Chọn tệp chứng thư số"),
+    ("Choose a digital ID.", "Chọn một chứng thư số."),
+    ("Choose the digital ID that you want to use for signing:", "Chọn chứng thư số mà bạn muốn dùng để ký:"),
+    ("Configure a Digital ID for Signing", "Cấu hình chứng thư số để ký"),
+    ("Configure New Digital ID", "Cấu hình chứng thư số mới"),
+    (
+        "Create a new Digital ID (self-signed, saved to a password-protected file)",
+        "Tạo chứng thư số mới (tự ký, lưu vào tệp được bảo vệ bằng mật khẩu)",
+    ),
+    ("Digital ID", "Chứng thư số"),
+    ("Digital ID password", "Mật khẩu chứng thư số"),
+    ("Digital ID required", "Cần chứng thư số"),
+    (
+        "Insert the USB token or smart card, then refresh to list its digital IDs.",
+        "Hãy cắm USB token hoặc thẻ thông minh, sau đó làm mới để liệt kê các chứng thư số của nó.",
+    ),
+    ("No digital IDs yet.", "Chưa có chứng thư số nào."),
+    (
+        "None of the recipients is one of your digital IDs: you won't be able to open the saved document.",
+        "Không người nhận nào là chứng thư số của bạn: bạn sẽ không thể mở tài liệu đã lưu.",
+    ),
+    ("None of your digital IDs can open this document.", "Không chứng thư số nào của bạn mở được tài liệu này."),
+    ("Sign with a Digital ID", "Ký bằng chứng thư số"),
+    (
+        "The device's digital ID isn't available any more; start signing again to list it.",
+        "Chứng thư số của thiết bị không còn khả dụng; hãy bắt đầu ký lại để liệt kê nó.",
+    ),
+    ("The Keychain's digital IDs couldn't be listed: {e}", "Không thể liệt kê các chứng thư số của Keychain: {e}"),
+    (
+        "The module's tokens hold no digital ID PdfCraft can sign with.",
+        "Các token của mô-đun không chứa chứng thư số nào mà PdfCraft có thể dùng để ký.",
+    ),
+    (
+        "The session with {provider} has ended. Sign in again from Configure a Digital ID.",
+        "Phiên với {provider} đã kết thúc. Hãy đăng nhập lại từ Cấu hình chứng thư số.",
+    ),
+    ("The Windows store's digital IDs couldn't be listed: {e}", "Không thể liệt kê các chứng thư số của kho Windows: {e}"),
+    ("There is no folder to save the digital ID in.", "Không có thư mục nào để lưu chứng thư số."),
+    (
+        "Use a Digital ID from a device (smart card, USB token or cloud certificate)",
+        "Dùng chứng thư số từ thiết bị (thẻ thông minh, token USB hoặc chứng thư trên đám mây)",
+    ),
+    ("Use a Digital ID from a file", "Dùng chứng thư số từ một tệp"),
+    (
+        "“{name}” is encrypted for specific people. Choose your digital ID and enter its password to open it.",
+        "“{name}” được mã hóa cho những người cụ thể. Hãy chọn chứng thư số của bạn và nhập mật khẩu của nó để mở.",
+    ),
     // Labels the click sweep of 2026-12-23 found in English.
     ("Has comments", "Có bình luận"),
     ("Has bookmarks", "Có dấu trang"),
