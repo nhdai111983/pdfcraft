@@ -81,8 +81,8 @@ fn all_tools(app: &mut PdfCraftApp, ui: &mut egui::Ui, t: &Tokens) {
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         clear_of_scrollbar(ui);
         ui.add_space(2.0);
-        let shown = if app.all_tools_expanded { TOOL_GROUPS.len() } else { COLLAPSED_TOOLS.min(TOOL_GROUPS.len()) };
-        for g in &TOOL_GROUPS[..shown] {
+        let shown = if app.all_tools_expanded { TOOL_GROUPS.len() } else { COLLAPSED_TOOLS };
+        for g in TOOL_GROUPS.iter().filter(|g| crate::nexus::group_works(g)).take(shown) {
             let (resp, pin_clicked) = tool_row(ui, t, g, app.is_tool_pinned(g.id));
             if pin_clicked {
                 app.toggle_pin_tool(g.id);
@@ -259,9 +259,10 @@ fn tool_detail(app: &mut PdfCraftApp, ui: &mut egui::Ui, t: &Tokens, g: &'static
     egui::ScrollArea::vertical().auto_shrink([false, false]).max_height(list_h).show(ui, |ui| {
         clear_of_scrollbar(ui);
         ui.add_space(2.0);
-        for s in g.sections {
+        // NexusOffice: tools that don't work yet aren't listed (`nexus::works`).
+        for s in g.sections.iter().filter(|s| crate::nexus::works(s).next().is_some()) {
             widgets::section_title(ui, tl!(s.title));
-            for item in s.items {
+            for item in crate::nexus::works(s) {
                 if g.id == "fill_sign" && (item.command.starts_with("sign.fill.signature") || item.command.starts_with("sign.fill.initials")) {
                     continue;
                 }

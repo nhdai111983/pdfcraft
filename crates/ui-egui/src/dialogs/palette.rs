@@ -43,6 +43,12 @@ fn score_for_direction(hay: &str, needle: &str, rtl: bool) -> Option<usize> {
     needle.chars().all(|c| it.any(|x| x == c)).then_some(100)
 }
 
+/// NexusOffice: where the name shown answers what was typed, with or without its marks and with
+/// its words in any order, before the letter-by-letter matching of [`score`].
+fn shown_score(shown: &str, typed: &str) -> Option<usize> {
+    if typed.trim().is_empty() { Some(0) } else { crate::nexus_search::rank(typed, shown, &[]).map(usize::from) }
+}
+
 /// Draw the command palette and dispatch the chosen command or tool group.
 pub fn show(app: &mut PdfCraftApp, ctx: &egui::Context) {
     let palette_rect_id = egui::Id::unique("palette_rect");
@@ -55,12 +61,18 @@ pub fn show(app: &mut PdfCraftApp, ctx: &egui::Context) {
         return;
     }
     let q = pdfcraft_render::text::fold_case(app.palette_query.trim());
+    let typed = app.palette_query.clone();
+    let score = |hay: &str, q: &str| score(hay, q).map(|s| s + 10);
     let mut hits: Vec<(usize, Hit)> = Vec::new();
     let active = app.active_ids().map(|(_, id)| id);
     for spec in pdfcraft_engine::commands::COMMANDS {
         let label = pdfcraft_engine::commands::current_label(spec, &app.session, active);
         let translated = crate::i18n::command_label(&label);
-        if let Some(s) = score(&translated, &q).or_else(|| score(&label, &q)).or_else(|| score(spec.id, &q).map(|s| s + 50)) {
+        if let Some(s) = shown_score(&translated, &typed)
+            .or_else(|| score(&translated, &q))
+            .or_else(|| score(&label, &q))
+            .or_else(|| score(spec.id, &q).map(|s| s + 50))
+        {
             hits.push((
                 s,
                 Hit {
@@ -77,8 +89,9 @@ pub fn show(app: &mut PdfCraftApp, ctx: &egui::Context) {
             ));
         }
     }
-    for g in TOOL_GROUPS {
-        if let Some(s) = score(tl!(g.label), &q).or_else(|| score(g.label, &q)) {
+    // NexusOffice: tools that don't work yet aren't offered.
+    for g in TOOL_GROUPS.iter().filter(|g| crate::nexus::group_works(g)) {
+        if let Some(s) = shown_score(tl!(g.label), &typed).or_else(|| score(tl!(g.label), &q)).or_else(|| score(g.label, &q)) {
             hits.push((
                 s,
                 Hit {
@@ -92,11 +105,15 @@ pub fn show(app: &mut PdfCraftApp, ctx: &egui::Context) {
             ));
         }
         for sec in g.sections {
-            for i in sec.items {
+            for i in crate::nexus::works(sec) {
                 if pdfcraft_engine::commands::command(i.command).is_some() {
                     continue; // listed above as a command
                 }
-                if let Some(s) = score(tl!(i.label), &q).or_else(|| score(i.label, &q)).or_else(|| score(i.command, &q).map(|s| s + 50)) {
+                if let Some(s) = shown_score(tl!(i.label), &typed)
+                    .or_else(|| score(tl!(i.label), &q))
+                    .or_else(|| score(i.label, &q))
+                    .or_else(|| score(i.command, &q).map(|s| s + 50))
+                {
                     hits.push((
                         s + 1,
                         Hit {

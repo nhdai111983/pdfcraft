@@ -22,6 +22,24 @@ const ROWS: &[(&str, &str)] = &[
     // craft-i18n e45ddf7..575cfde: PdfCraft's own rows leave these in English, over common.tsv's
     // Vietnamese (the Nexus `vi.tsv` had it).
     ("Less", "Ít hơn"),
+    // The refusal of every form command, not only Flatten: Import data, Tab order, Properties.
+    ("This document has no form fields to flatten", "Tài liệu này không có trường biểu mẫu nào"),
+    ("This document has no comments to flatten", "Tài liệu này không có bình luận nào"),
+    ("Print pages", "In trang"),
+    // A user can't set an environment variable: say what they can do.
+    (
+        "Text recognition isn't installed: its model files are missing. Reinstall PdfCraft, or set PDFCRAFT_MODELS to the folder that holds them.",
+        "Chưa có bộ nhận dạng chữ trên máy này. Hãy cài lại Nexus PDF để có đủ bộ nhận dạng.",
+    ),
+    ("“{command}” {when}", "“{command}” {when}"),
+    ("Skip", "Bỏ qua"),
+    // Document languages, in the text recognition window.
+    ("English", "Tiếng Anh"),
+    ("Vietnamese", "Tiếng Việt"),
+    ("Arabic", "Tiếng Ả Rập"),
+    ("Chinese (Simplified)", "Tiếng Trung (giản thể)"),
+    ("Filters", "Bộ lọc"),
+    ("Standard Business", "Công việc thông dụng"),
     ("Subscript", "Chỉ số dưới"),
     ("Superscript", "Chỉ số trên"),
     // Upstream sync 2026-11-05: interface text whose Vietnamese craft-i18n (575cfde) doesn't have
