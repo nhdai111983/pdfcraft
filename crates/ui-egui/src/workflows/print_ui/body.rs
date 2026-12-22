@@ -722,10 +722,10 @@ fn custom_paper_row(ui: &mut egui::Ui, d: &mut PrintDraft, t: &Tokens) {
     };
     let (mut add, mut cancel) = (false, false);
     ui.horizontal(|ui| {
-        ui.add(egui::TextEdit::singleline(name).hint_text(tl!("Name")).desired_width(110.0)).accessible_name(tl!("Name"));
-        ui.add(egui::TextEdit::singleline(width).hint_text(tl!("Width")).desired_width(52.0)).accessible_name(tl!("Width"));
+        ui.add(crate::widgets::single(name).hint_text(tl!("Name")).desired_width(110.0)).accessible_name(tl!("Name"));
+        ui.add(crate::widgets::single(width).hint_text(tl!("Width")).desired_width(52.0)).accessible_name(tl!("Width"));
         ui.label("×");
-        ui.add(egui::TextEdit::singleline(height).hint_text(tl!("Height")).desired_width(52.0)).accessible_name(tl!("Height"));
+        ui.add(crate::widgets::single(height).hint_text(tl!("Height")).desired_width(52.0)).accessible_name(tl!("Height"));
         ui.label(egui::RichText::new(unit.label()).color(t.text_muted));
         add = ui.add_enabled(paper.is_some(), egui::Button::new(tl!("Add"))).clicked();
         cancel = ui.button(tl!("Cancel")).clicked();

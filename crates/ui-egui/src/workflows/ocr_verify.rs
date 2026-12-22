@@ -1984,7 +1984,7 @@ fn inspector(app: &mut PdfCraftApp, ui: &mut egui::Ui, t: &Tokens, n: &mut Inten
     ui.add_space(4.0);
     // The correction field: Enter commits, an empty commit removes, the box never moves.
     let (mut correction, verified) = (app.ocr_verify.correction.clone(), app.ocr_verify.is_verified(key));
-    let field = ui.add(egui::TextEdit::singleline(&mut correction).hint_text(tl!("Corrected text (Enter commits)")));
+    let field = ui.add(crate::widgets::single(&mut correction).hint_text(tl!("Corrected text (Enter commits)")));
     let commit = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
     ui.horizontal(|ui| {
         if ui.add(egui::Button::new(tl!("Remove")).small()).clicked() {

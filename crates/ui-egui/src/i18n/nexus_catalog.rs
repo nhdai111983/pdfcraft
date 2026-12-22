@@ -153,6 +153,11 @@ const ROWS: &[(&str, &str)] = &[
     ("Straighten skewed text lines", "Nắn thẳng dòng chữ bị nghiêng"),
     ("Remove scan speckle", "Xóa đốm bẩn khi quét"),
     ("Black and white (binarize)", "Đen trắng (nhị phân hóa)"),
+    ("Skip", "Bỏ qua"),
+    (
+        "Text can't be recognized yet: PdfCraft's recognition data is missing. Reinstall PdfCraft to add it.",
+        "Chưa thể nhận dạng văn bản vì thiếu dữ liệu nhận dạng. Hãy cài đặt lại Nexus PDF để bổ sung.",
+    ),
     ("Skip pages that already have text", "Bỏ qua trang đã có chữ"),
     ("Pages with renderable text are left alone and reported as skipped", "Trang đã có chữ hiển thị được thì để nguyên và báo là đã bỏ qua"),
     ("Skip files that already have text", "Bỏ qua tệp đã có chữ"),

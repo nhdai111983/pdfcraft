@@ -14,6 +14,8 @@ const FIELD_MARGIN: egui::Margin = egui::Margin::symmetric(10, 6);
 pub(crate) const FIELD_TEXT_INSET: f32 = FIELD_MARGIN.left as f32;
 /// Outer height of a single-line field, including its inset.
 const FIELD_MIN_HEIGHT: f32 = 30.0;
+/// Least width of a [`pill_button`], so a short label ("OK") is as easy to hit as a long one.
+const PILL_MIN_WIDTH: f32 = 72.0;
 /// Padding inside every modal.
 const DIALOG_PAD_X: i8 = 20;
 const DIALOG_PAD_Y: i8 = 16;
@@ -70,7 +72,7 @@ pub fn begin_dialog(ui: &mut egui::Ui) {
     let w = &mut ui.visuals_mut().widgets;
     w.inactive.bg_stroke = Stroke::new(1.0, t.border);
     w.inactive.weak_bg_fill = t.field;
-    // Slider rails and check-box interiors use the plain fill.
+    // Slider rails use the plain fill (check boxes and radio buttons set their own, `toggle`).
     w.inactive.bg_fill = t.hover;
     w.hovered.bg_stroke = Stroke::new(1.0, t.text_muted);
     for state in [&mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
@@ -80,9 +82,43 @@ pub fn begin_dialog(ui: &mut egui::Ui) {
     ui.spacing_mut().interact_size.y = FIELD_MIN_HEIGHT;
 }
 
+/// A horizontal row whose controls share one centre line. egui centres each control on the height
+/// the row has when it is added, which starts at `interact_size.y` (18 points outside dialogs):
+/// a label or a text field before a taller control was left above the middle. This row starts
+/// `height` tall, the height of its tallest control.
+pub fn row<R>(ui: &mut egui::Ui, height: f32, content: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
+    let usual = std::mem::replace(&mut ui.spacing_mut().interact_size.y, height);
+    let shown = ui.horizontal(|ui| {
+        ui.spacing_mut().interact_size.y = usual;
+        content(ui)
+    });
+    ui.spacing_mut().interact_size.y = usual;
+    shown
+}
+
+/// A [`row`] of a label and a [`line()`] field in a panel, the field outlined as dialogs have it.
+pub fn field_row<R>(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
+    row(ui, FIELD_MIN_HEIGHT, |ui| {
+        ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::new(1.0, Tokens::get(ui.ctx()).border);
+        content(ui)
+    })
+}
+
+/// The two columns of a form: labels, then controls that all start at one left edge. Each row is
+/// a label, a control (or a `ui.horizontal` of several) and `ui.end_row()`.
+pub fn form(id: &str) -> egui::Grid {
+    egui::Grid::new(id).num_columns(2).min_col_width(0.0).spacing([12.0, 8.0])
+}
+
+/// A single-line field with its text in the middle. egui puts the text of a field at the top,
+/// which shows wherever the field is taller than its text (`interact_size.y` in dialogs).
+pub fn single(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
+    egui::TextEdit::singleline(text).align(Align2::LEFT_CENTER)
+}
+
 /// A single-line field tall enough to read and to click.
 pub fn line(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
-    egui::TextEdit::singleline(text).margin(FIELD_MARGIN).min_size(vec2(0.0, FIELD_MIN_HEIGHT))
+    single(text).margin(FIELD_MARGIN).min_size(vec2(0.0, FIELD_MIN_HEIGHT))
 }
 
 /// Give the field `r` the keyboard with all of `text` selected when `request` is set, so typing
@@ -147,6 +183,11 @@ fn ime_composing(ui: &egui::Ui, r: &egui::Response) -> bool {
 /// A multiline field with the same horizontal inset as [`line()`].
 pub fn block(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
     egui::TextEdit::multiline(text).margin(egui::Margin::symmetric(10, 6))
+}
+
+/// A [`block`] that starts as tall as a [`line()`] and grows with its text.
+pub fn growing(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
+    block(text).desired_rows(1).min_size(vec2(0.0, FIELD_MIN_HEIGHT))
 }
 
 /// One line that stays within `max_width`, cut on a character boundary with an ellipsis.
@@ -228,8 +269,8 @@ pub fn pill_button_marked(ui: &mut egui::Ui, label: &str, primary: bool, marked:
     // Dialog buttons are translated UI text: an explicit RTL base keeps an Arabic label right
     // to left even when its first strong character is Latin or a placeholder.
     let label_galley = crate::bidi::layout_ui(ui, label.to_owned(), font, text_color);
-    let w = label_galley.size().x;
-    let (rect, resp) = ui.allocate_exact_size(vec2(w + 26.0, 28.0), Sense::click());
+    let w = (label_galley.size().x + 26.0).max(PILL_MIN_WIDTH);
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     let press = theme::Press::track(ui, &resp);
     let (fill, stroke) = if primary {
@@ -353,11 +394,11 @@ pub fn typing_into(field: &Response) -> bool {
 }
 
 /// The box of a checkbox or the circle of a radio button. egui draws it with the widgets' visuals
-/// and has no style of its own for it, so it is set in a scope around the widget, keeping what
-/// the caller set (dialogs and the search panel already outline theirs):
-/// - an outline, darker on hover;
-/// - on the light theme, the plain fill (`Tokens::hover`), as dialogs have: the field colour is
-///   the panels' white, so the box would vanish;
+/// and has no style of its own for it, so it is set in a scope around the widget:
+/// - on the dark theme, the field colour inside, as text fields have; on the light theme the plain
+///   fill (`Tokens::hover`), since the field colour is the panels' white and the box would vanish;
+/// - an outline that stands out on every surface, darker on hover, unless the caller set its own
+///   (the faint border of dialogs' fields isn't enough on a box this small);
 /// - for a checkbox, a corner radius small enough to keep the box square.
 fn toggle<'a>(widget: impl egui::Widget + 'a, radius: Option<u8>) -> impl egui::Widget + 'a {
     move |ui: &mut egui::Ui| {
@@ -369,14 +410,12 @@ fn toggle<'a>(widget: impl egui::Widget + 'a, radius: Option<u8>) -> impl egui::
                     v.corner_radius = CornerRadius::same(radius);
                 }
             }
-            if !t.dark() && w.inactive.bg_fill == t.field {
-                w.inactive.bg_fill = t.hover;
+            w.inactive.bg_fill = if t.dark() { t.field } else { t.hover };
+            if w.inactive.bg_stroke.is_empty() || w.inactive.bg_stroke == Stroke::new(1.0, t.border) {
+                w.inactive.bg_stroke = Stroke::new(1.0, t.text_faint);
             }
-            if w.inactive.bg_stroke.is_empty() {
-                w.inactive.bg_stroke = Stroke::new(1.0, t.border);
-            }
-            if w.hovered.bg_stroke.is_empty() {
-                w.hovered.bg_stroke = Stroke::new(1.0, t.text_muted);
+            if w.hovered.bg_stroke.is_empty() || w.hovered.bg_stroke == Stroke::new(1.0, t.text_muted) {
+                w.hovered.bg_stroke = Stroke::new(1.0, t.text);
             }
             ui.add(widget)
         })

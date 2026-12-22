@@ -154,7 +154,9 @@ fn dialogs(app: &mut PdfCraftApp, ctx: &egui::Context) {
     ctx.data_mut(|d| d.insert_temp(shown, kind));
     let modal = widgets::show_modal_sized(ctx, "dialog", remeasure, |ui| {
         ui.set_width(match dialog {
-            Dialog::Properties(_) => 640.0,
+            Dialog::Properties(_) => properties_width(ui),
+            // The widest row (Page Range Options) fits, so every row can end at one right edge.
+            Dialog::Marks(_) => 720.0,
             Dialog::Print => 820.0,
             Dialog::FieldProps | Dialog::BulkFieldProps => 600.0,
             Dialog::Preferences => 610.0,
@@ -537,21 +539,39 @@ fn dialog_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, dialog: Dialog, req: &m
     true
 }
 
+/// Room between the tabs of Document Properties, which have padding of their own.
+const PROPS_TAB_GAP: f32 = 2.0;
+
+/// The tabs of Document Properties, with their labels.
+fn props_tabs() -> [(PropsTab, &'static str); 7] {
+    [
+        (PropsTab::Description, tl!("Description")),
+        (PropsTab::InitialView, tl!("Initial View")),
+        (PropsTab::Security, tl!("Security")),
+        (PropsTab::Fonts, tl!("Fonts")),
+        (PropsTab::Custom, tl!("Custom")),
+        (PropsTab::Advanced, tl!("Advanced")),
+        (PropsTab::SpaceAudit, tl!("Space Audit")),
+    ]
+}
+
+/// Width of Document Properties: its tabs on one line, in any language, where the window has
+/// room (they wrap where it hasn't).
+fn properties_width(ui: &egui::Ui) -> f32 {
+    let tabs: f32 = props_tabs().iter().map(|(_, label)| widgets::mode_tab_width(ui, label) + PROPS_TAB_GAP).sum();
+    // The card's padding and a margin around it.
+    let room = ui.ctx().content_rect().width() - 80.0;
+    tabs.ceil().min(room).max(640.0)
+}
+
 /// `Dialog::Properties(tab)` content. Returns `false` when it has its own buttons and no footer is wanted.
 fn dialog_properties(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending, tab: PropsTab) -> bool {
     let t = Tokens::get(ui.ctx());
     ui.label(egui::RichText::new(tl!("Document Properties")).font(theme::semibold(18.0)));
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
-        for (tb, label) in [
-            (PropsTab::Description, tl!("Description")),
-            (PropsTab::InitialView, tl!("Initial View")),
-            (PropsTab::Security, tl!("Security")),
-            (PropsTab::Fonts, tl!("Fonts")),
-            (PropsTab::Custom, tl!("Custom")),
-            (PropsTab::Advanced, tl!("Advanced")),
-            (PropsTab::SpaceAudit, tl!("Space Audit")),
-        ] {
+        ui.spacing_mut().item_spacing.x = PROPS_TAB_GAP;
+        for (tb, label) in props_tabs() {
             if widgets::mode_tab(ui, label, tab == tb).clicked() {
                 req.next = Some(Dialog::Properties(tb));
             }
@@ -1128,7 +1148,7 @@ fn dialog_extract(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending) -
     };
     ui.horizontal(|ui| {
         let l = ui.label(tl!("Pages"));
-        ui.add(egui::TextEdit::singleline(&mut app.extract_draft.pages).hint_text(hint).desired_width(240.0)).labelled_by(l.id);
+        ui.add(crate::widgets::single(&mut app.extract_draft.pages).hint_text(hint).desired_width(240.0)).labelled_by(l.id);
     });
     let chosen = app.extract_draft.pages_to_extract(selected, total);
     match &chosen {
@@ -1146,7 +1166,7 @@ fn dialog_extract(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending) -
     // The name the pages are saved under (#737); separate files add " (page N)".
     ui.horizontal(|ui| {
         let l = ui.label(tl!("File name"));
-        ui.add(egui::TextEdit::singleline(&mut app.extract_draft.name).desired_width(240.0)).labelled_by(l.id);
+        ui.add(crate::widgets::single(&mut app.extract_draft.name).desired_width(240.0)).labelled_by(l.id);
     });
     ui.add(widgets::checkbox(&mut app.extract_draft.delete, tl!("Delete pages after extracting")));
     ui.add(widgets::checkbox(&mut app.extract_draft.separate, tl!("Extract pages as separate files")));
@@ -1717,7 +1737,7 @@ fn dialog_pin_tool(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending) 
         let (icon_rect, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
         crate::icons::paint(ui, icon_rect, "search", 16.0, t.text_muted);
         let search_resp =
-            ui.add(egui::TextEdit::singleline(&mut app.pin_tool_search).hint_text(tl!("Search tools…")).desired_width(ui.available_width() - 32.0));
+            ui.add(crate::widgets::single(&mut app.pin_tool_search).hint_text(tl!("Search tools…")).desired_width(ui.available_width() - 32.0));
         search_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, ui.is_enabled(), tl!("Search tools…")));
         if !app.pin_tool_search.is_empty() && widgets::ghost_button(ui, "x", tl!("Clear search")).clicked() {
             app.pin_tool_search.clear();

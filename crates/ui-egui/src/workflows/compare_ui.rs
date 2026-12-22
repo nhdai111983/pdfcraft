@@ -76,7 +76,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
         ui.label(egui::RichText::new(new_name).strong());
         ui.end_row();
         ui.label(tl!("Pages:"));
-        let field = ui.add(egui::TextEdit::singleline(&mut app.compare_pages).desired_width(320.0).hint_text(format!("1-{page_count}")));
+        let field = ui.add(crate::widgets::single(&mut app.compare_pages).desired_width(320.0).hint_text(format!("1-{page_count}")));
         field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, ui.is_enabled(), tl!("Pages")));
         ui.end_row();
     });
