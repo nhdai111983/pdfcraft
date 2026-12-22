@@ -154,7 +154,9 @@ fn dialogs(app: &mut PdfCraftApp, ctx: &egui::Context) {
     ctx.data_mut(|d| d.insert_temp(shown, kind));
     let modal = widgets::show_modal_sized(ctx, "dialog", remeasure, |ui| {
         ui.set_width(match dialog {
-            Dialog::Properties(_) => 640.0,
+            Dialog::Properties(_) => properties_width(ui),
+            // The widest row (Page Range Options) fits, so every row can end at one right edge.
+            Dialog::Marks(_) => 720.0,
             Dialog::Print => 820.0,
             Dialog::FieldProps | Dialog::BulkFieldProps => 600.0,
             Dialog::Preferences => 610.0,
@@ -537,21 +539,39 @@ fn dialog_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, dialog: Dialog, req: &m
     true
 }
 
+/// Room between the tabs of Document Properties, which have padding of their own.
+const PROPS_TAB_GAP: f32 = 2.0;
+
+/// The tabs of Document Properties, with their labels.
+fn props_tabs() -> [(PropsTab, &'static str); 7] {
+    [
+        (PropsTab::Description, tl!("Description")),
+        (PropsTab::InitialView, tl!("Initial View")),
+        (PropsTab::Security, tl!("Security")),
+        (PropsTab::Fonts, tl!("Fonts")),
+        (PropsTab::Custom, tl!("Custom")),
+        (PropsTab::Advanced, tl!("Advanced")),
+        (PropsTab::SpaceAudit, tl!("Space Audit")),
+    ]
+}
+
+/// Width of Document Properties: its tabs on one line, in any language, where the window has
+/// room (they wrap where it hasn't).
+fn properties_width(ui: &egui::Ui) -> f32 {
+    let tabs: f32 = props_tabs().iter().map(|(_, label)| widgets::mode_tab_width(ui, label) + PROPS_TAB_GAP).sum();
+    // The card's padding and a margin around it.
+    let room = ui.ctx().content_rect().width() - 80.0;
+    tabs.ceil().min(room).max(640.0)
+}
+
 /// `Dialog::Properties(tab)` content. Returns `false` when it has its own buttons and no footer is wanted.
 fn dialog_properties(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending, tab: PropsTab) -> bool {
     let t = Tokens::get(ui.ctx());
     ui.label(egui::RichText::new(tl!("Document Properties")).font(theme::semibold(18.0)));
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
-        for (tb, label) in [
-            (PropsTab::Description, tl!("Description")),
-            (PropsTab::InitialView, tl!("Initial View")),
-            (PropsTab::Security, tl!("Security")),
-            (PropsTab::Fonts, tl!("Fonts")),
-            (PropsTab::Custom, tl!("Custom")),
-            (PropsTab::Advanced, tl!("Advanced")),
-            (PropsTab::SpaceAudit, tl!("Space Audit")),
-        ] {
+        ui.spacing_mut().item_spacing.x = PROPS_TAB_GAP;
+        for (tb, label) in props_tabs() {
             if widgets::mode_tab(ui, label, tab == tb).clicked() {
                 req.next = Some(Dialog::Properties(tb));
             }

@@ -254,6 +254,9 @@ impl DocView {
     }
 }
 
+/// Height of the find bar's rows: that of its buttons, the tallest things in them.
+const FIND_ROW_HEIGHT: f32 = 28.0;
+
 /// The id of a pane's find field: one per view, so two find bars open at once do not share an id
 /// (and so the focus).
 fn find_input_id(key: u64) -> egui::Id {
@@ -292,12 +295,13 @@ pub(super) fn find_bar(view: &mut DocView, pages: usize, area: Rect, editing: bo
                 .shadow(egui::Shadow { offset: [0, 4], blur: 16, spread: 0, color: Color32::from_black_alpha(if t.dark() { 90 } else { 30 }) })
                 .inner_margin(egui::Margin::symmetric(10, 6))
                 .show(ui, |ui| {
-                    ui.horizontal(|ui| {
+                    widgets::row(ui, FIND_ROW_HEIGHT, |ui| {
                         ui.add(icons::image("search", 16.0, t.text_muted));
                         let edit = egui::TextEdit::singleline(&mut find.query)
                             .id(find_input_id(view.pane.key))
                             .hint_text(tl!("Find text"))
                             .desired_width(220.0)
+                            .min_size(vec2(0.0, FIND_ROW_HEIGHT))
                             .frame(egui::Frame::NONE);
                         let r = ui.add(edit).accessible_name(tl!("Find text"));
                         widgets::focus_selecting_all(ui, &r, &find.query, &mut find.focus);
@@ -357,12 +361,13 @@ pub(super) fn find_bar(view: &mut DocView, pages: usize, area: Rect, editing: bo
                         }
                     });
                     if editing && find.replacing {
-                        ui.horizontal(|ui| {
+                        widgets::row(ui, FIND_ROW_HEIGHT, |ui| {
                             ui.add(icons::image("replace", 16.0, t.text_muted));
                             let edit = egui::TextEdit::singleline(&mut find.replacement)
                                 .id(egui::Id::unique("replace-input"))
                                 .hint_text(tl!("Replace with"))
                                 .desired_width(220.0)
+                                .min_size(vec2(0.0, FIND_ROW_HEIGHT))
                                 .frame(egui::Frame::NONE);
                             let r = ui.add(edit).accessible_name(tl!("Replace with"));
                             if find.focus_replace {

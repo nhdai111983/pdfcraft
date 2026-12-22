@@ -248,6 +248,9 @@ const OCR_DIALOG_RESERVE: f32 = 220.0;
 /// buttons still fit the smallest window at the largest interface size (173 pt), as Preferences.
 const OCR_MIN_SCROLL: f32 = 40.0;
 
+/// Width of the lists under Settings: one for all, wide enough for the longest choice shown.
+const SETTING_WIDTH: f32 = 260.0;
+
 /// NexusOffice: the language a dialog that was never set reads in: Vietnamese under a Vietnamese
 /// interface when it is offered (Tesseract has `vie`), else English.
 fn default_language(interface: &str, offered: &[(&'static str, &'static str)]) -> &'static str {
@@ -305,10 +308,10 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
                 });
             });
             group(ui, "Settings", &mut |ui| {
-                egui::Grid::new("ocr-settings").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+                widgets::form("ocr-settings").show(ui, |ui| {
                     ui.label(tl!("Document language"));
                     let name = offered.iter().find(|l| l.0 == d.language).map_or("English", |l| l.1);
-                    craft_ui::ComboBox::from_id_salt("ocr-language").selected_text(tl!(name)).width(220.0).show_ui(ui, |ui| {
+                    craft_ui::ComboBox::from_id_salt("ocr-language").selected_text(tl!(name)).width(SETTING_WIDTH).show_ui(ui, |ui| {
                         for (code, name) in &offered {
                             if ui.selectable_value(&mut d.language, (*code).to_string(), tl!(*name)).clicked() {
                                 d.language_auto = false;
@@ -322,7 +325,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
                         EngineChoice::Ocrs => tl!("Built-in"),
                         EngineChoice::Tesseract => tl!("Tesseract"),
                     };
-                    craft_ui::ComboBox::from_id_salt("ocr-engine").selected_text(engine_name).width(220.0).show_ui(ui, |ui| {
+                    craft_ui::ComboBox::from_id_salt("ocr-engine").selected_text(engine_name).width(SETTING_WIDTH).show_ui(ui, |ui| {
                         let choices: [(EngineChoice, &str); 3] =
                             [(EngineChoice::Auto, "Automatic"), (EngineChoice::Ocrs, "Built-in"), (EngineChoice::Tesseract, "Tesseract")];
                         for (choice, name) in choices {
@@ -336,7 +339,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
                         MergeStrategy::ConfidenceWeighted => tl!("Confidence weighted"),
                         MergeStrategy::RoverVote => tl!("ROVER vote"),
                     };
-                    craft_ui::ComboBox::from_id_salt("ocr-strategy").selected_text(strategy_name).width(220.0).show_ui(ui, |ui| {
+                    craft_ui::ComboBox::from_id_salt("ocr-strategy").selected_text(strategy_name).width(SETTING_WIDTH).show_ui(ui, |ui| {
                         let choices: [(MergeStrategy, &str); 3] = [
                             (MergeStrategy::PrimaryOnly, "Primary only"),
                             (MergeStrategy::ConfidenceWeighted, "Confidence weighted"),
@@ -352,7 +355,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
                         OutputMode::Searchable => tl!("Searchable Image (Exact)"),
                         OutputMode::EditableText => tl!("Editable text"),
                     };
-                    craft_ui::ComboBox::from_id_salt("ocr-output").selected_text(mode_name).width(220.0).show_ui(ui, |ui| {
+                    craft_ui::ComboBox::from_id_salt("ocr-output").selected_text(mode_name).width(SETTING_WIDTH).show_ui(ui, |ui| {
                         let s = ui
                             .selectable_label(d.output_mode == OutputMode::Searchable, tl!("Searchable Image (Exact)"))
                             .on_hover_text(tl!("Adds invisible text over each word; the page image is not changed"));
@@ -368,7 +371,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
                     });
                     ui.end_row();
                     ui.label(tl!("Downsample to"));
-                    craft_ui::ComboBox::from_id_salt("ocr-dpi").selected_text(format!("{} dpi", d.dpi)).width(220.0).show_ui(ui, |ui| {
+                    craft_ui::ComboBox::from_id_salt("ocr-dpi").selected_text(format!("{} dpi", d.dpi)).width(SETTING_WIDTH).show_ui(ui, |ui| {
                         for v in [600, 300, 150, 72] {
                             ui.selectable_value(&mut d.dpi, v, format!("{v} dpi"));
                         }
@@ -441,8 +444,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
         // notice users know; Tesseract's reasons are catalog keys of their own.
         let text = match d.engine {
             pdfcraft_engine::ocr::EngineChoice::Tesseract => crate::i18n::t(&why).to_string(),
-            _ => tl!("Text recognition isn't installed: its model files are missing. Reinstall PdfCraft, or set PDFCRAFT_MODELS to the folder that holds them.")
-                .to_string(),
+            _ => tl!("Text can't be recognized yet: PdfCraft's recognition data is missing. Reinstall PdfCraft to add it.").to_string(),
         };
         ui.label(egui::RichText::new(text).small().color(t.text_muted));
         ui.add_space(6.0);
