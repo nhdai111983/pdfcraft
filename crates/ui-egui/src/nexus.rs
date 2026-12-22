@@ -30,9 +30,10 @@ pub(crate) fn works(section: &'static ToolSection) -> impl Iterator<Item = &'sta
     section.items.iter().filter(|i| i.availability == Availability::Ready)
 }
 
-/// Whether a catalog group has a tool that works in this build ([`works`]).
+/// Whether a catalog group has a tool that works in this build ([`works`]). The group's own mark
+/// is not asked: “Edit a PDF” is still marked planned while all its tools work.
 pub(crate) fn group_works(group: &ToolGroup) -> bool {
-    group.availability == Availability::Ready && group.sections.iter().any(|s| works(s).next().is_some())
+    group.sections.iter().any(|s| works(s).next().is_some())
 }
 
 /// The Nexus PDF mark, `size` points square: a red tile with a page and a connected "N" (an
