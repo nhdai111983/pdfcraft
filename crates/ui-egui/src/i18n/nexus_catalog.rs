@@ -394,6 +394,8 @@ const ROWS: &[(&str, &str)] = &[
     ("Vietnamese ID Numbers", "Số CCCD/CMND"),
     ("Vietnamese Tax Codes", "Mã số thuế"),
     ("IBAN Numbers", "Số IBAN"),
+    // Replace: characters the paragraph's font lacks were drawn in another font.
+    ("{n} drawn partly in a stand-in font ({fonts})", "{n} chỗ có chữ vẽ bằng phông thay thế ({fonts})"),
 ];
 
 /// Plural messages (`trn`) the Vietnamese catalog lacks: (English one, English other,

@@ -169,6 +169,35 @@ fn a_character_the_font_cannot_draw_is_skipped_and_counted() {
     assert_eq!(texts(&s, id, 0)[0], "ba ab");
 }
 
+/// NexusOffice: with stand-in fonts asked for, the same replacement goes in: the character the
+/// subset lacks is drawn in another font, the match is counted as substituted with that font
+/// named, and Replace all stays one undo step.
+#[test]
+fn a_character_the_font_cannot_draw_is_drawn_in_a_stand_in_font_when_asked() {
+    let content = "BT /F3 12 Tf 72 700 Td (ab ba) Tj ET BT /F1 12 Tf 72 500 Td (ab in Helvetica) Tj ET BT /F3 12 Tf 72 300 Td (ab) Tj ET";
+    let (mut s, id) = open(pdf(content));
+    let before = texts(&s, id, 0);
+    let plan = replace_all(&mut s, id, &Replace { stand_in_fonts: true, ..query("ab", "cb") });
+    assert_eq!((plan.replaced, plan.substituted, plan.skipped_total()), (3, 2, 0), "{plan:?}");
+    assert!(!plan.stand_ins.is_empty() && plan.stand_ins.iter().all(|f| !f.is_empty()), "{plan:?}");
+    assert_eq!(texts(&s, id, 0), ["cb ba", "cb in Helvetica", "cb"]);
+    s.undo(id).unwrap();
+    assert_eq!(texts(&s, id, 0), before, "one undo step");
+    // Nothing a font can't draw: nothing is counted as substituted.
+    let plan = replace_all(&mut s, id, &Replace { stand_in_fonts: true, ..query("ab", "ba") });
+    assert_eq!((plan.replaced, plan.substituted, plan.stand_ins.len()), (3, 0, 0), "{plan:?}");
+}
+
+/// A character no font can draw is still left alone and reported, and the other matches go in.
+#[test]
+fn a_character_no_font_can_draw_is_still_skipped_with_stand_in_fonts() {
+    let (mut s, id) = open(pdf("BT /F1 12 Tf 72 700 Td (one cat) Tj ET"));
+    let plan = replace_all(&mut s, id, &Replace { stand_in_fonts: true, ..query("cat", "\u{1F4A9}") });
+    assert_eq!((plan.replaced, plan.substituted, plan.skipped_total()), (0, 0, 1), "{plan:?}");
+    assert!(plan.edit.is_none());
+    assert_eq!(texts(&s, id, 0), ["one cat"]);
+}
+
 /// The styled rewrite (a paragraph of several runs) reports the missing character as the
 /// one-style rewrite above does.
 #[test]

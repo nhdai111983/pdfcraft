@@ -380,6 +380,8 @@ impl Automation {
             with: a.str("replace")?.to_owned(),
             case_sensitive: a.opt_bool("case_sensitive")?.unwrap_or(false),
             whole_words: a.opt_bool("whole_words")?.unwrap_or(false),
+            // NexusOffice: as Edit text does, unless the caller wants the paragraph's own font only.
+            stand_in_fonts: a.opt_bool("stand_in_fonts")?.unwrap_or(true),
         };
         let all = a.opt_bool("all")?.unwrap_or(true);
         let mut pages = pages;
@@ -447,6 +449,10 @@ impl Automation {
         out["pages"] = json!(plan.pages.iter().map(|p| p + 1).collect::<Vec<_>>());
         out["skipped"] = json!(plan.skipped_total());
         out["skipped_by"] = Value::Object(skipped);
+        out["substituted"] = json!(plan.substituted);
+        if !plan.stand_ins.is_empty() {
+            out["stand_in_fonts"] = json!(plan.stand_ins);
+        }
         if !plan.refusals.is_empty() {
             out["refusals"] = json!(plan.refusals);
         }

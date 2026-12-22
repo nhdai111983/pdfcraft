@@ -17,6 +17,7 @@ mod link_javascript;
 mod list_selection;
 mod model_3d;
 mod model_render;
+mod nexus_replace_stand_in;
 mod nexus_vn_patterns;
 mod office;
 mod optimize_content_boundaries;
