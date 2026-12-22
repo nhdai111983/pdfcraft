@@ -45,6 +45,7 @@ mod nexus_installed_font;
 pub mod nexus_save_prompt;
 #[cfg(test)]
 mod nexus_save_prompt_tests;
+mod nexus_search;
 mod nexus_vi;
 pub mod nexus_wps;
 mod properties_session;

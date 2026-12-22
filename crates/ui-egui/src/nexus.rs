@@ -7,6 +7,7 @@
 //! the home screen's card. The names themselves live in [`pdfcraft_engine::nexus`].
 
 use egui::{Color32, CornerRadius, Pos2, Rect, Response, RichText, Sense, Stroke, vec2};
+use pdfcraft_engine::catalog::{Availability, ToolGroup, ToolItem, ToolSection};
 use pdfcraft_engine::nexus::{ABOUT_SUITE, APP_NAME, ATTRIBUTION, COPYRIGHT, UPSTREAM_COPYRIGHT};
 
 use crate::theme::{self, Tokens};
@@ -21,6 +22,18 @@ const AMBER: Color32 = Color32::from_rgb(0xF5, 0x9E, 0x0B);
 /// deliberately not a catalog key (so it is neither branded nor asked of upstream's catalogs).
 pub fn text<'a>(en: &'a str, vi: &'a str) -> &'a str {
     if crate::i18n::current().code() == "vi" { vi } else { en }
+}
+
+/// The tools of a catalog section that work in this build: Nexus PDF doesn't list those planned
+/// upstream, which answer a click with a milestone.
+pub(crate) fn works(section: &'static ToolSection) -> impl Iterator<Item = &'static ToolItem> {
+    section.items.iter().filter(|i| i.availability == Availability::Ready)
+}
+
+/// Whether a catalog group has a tool that works in this build ([`works`]). The group's own mark
+/// is not asked: “Edit a PDF” is still marked planned while all its tools work.
+pub(crate) fn group_works(group: &ToolGroup) -> bool {
+    group.sections.iter().any(|s| works(s).next().is_some())
 }
 
 /// The Nexus PDF mark, `size` points square: a red tile with a page and a connected "N" (an
