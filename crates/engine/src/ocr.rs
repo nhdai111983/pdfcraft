@@ -406,6 +406,82 @@ fn tesseract_languages() -> Vec<(&'static str, &'static str)> {
     Vec::new()
 }
 
+/// NexusOffice: the languages a Tesseract that can run right now has data for, as (ISO code,
+/// English name). This waits for the (cached) probe, as [`engines_status`] does: the tools call
+/// it, never the UI thread ([`languages_offered`] is its counterpart there). Empty when no
+/// Tesseract runs.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn tesseract_languages_probed() -> Vec<(&'static str, &'static str)> {
+    let configured = std::env::var_os("PDFCRAFT_TESSERACT").map(|v| v.to_string_lossy().into_owned());
+    let Some(tesseract) = tesseract_engine(configured.as_deref()) else { return Vec::new() };
+    let installed: Vec<String> = tesseract.languages().into_iter().map(|(code, _)| code).collect();
+    pdfcraft_ocr::tesseract::offered(&installed)
+}
+
+/// The web build has no Tesseract.
+#[cfg(target_arch = "wasm32")]
+pub fn tesseract_languages_probed() -> Vec<(&'static str, &'static str)> {
+    Vec::new()
+}
+
+/// NexusOffice: the languages the OCR tools take, each with the engines that read it: the
+/// built-in engine's ([`LANGUAGES`], listed whether or not its models are installed, as before),
+/// then those a Tesseract that can run has data for. Waits for the Tesseract probe.
+pub fn tool_languages() -> Vec<ToolLanguage> {
+    languages_by_engine(&tesseract_languages_probed())
+}
+
+/// A language of [`tool_languages`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ToolLanguage {
+    pub code: &'static str,
+    pub name: &'static str,
+    /// The engines that read it, by [`EngineChoice::name`], built-in first.
+    pub engines: Vec<&'static str>,
+}
+
+/// [`tool_languages`] for the languages `tesseract` has.
+fn languages_by_engine(tesseract: &[(&'static str, &'static str)]) -> Vec<ToolLanguage> {
+    let mut out: Vec<ToolLanguage> =
+        LANGUAGES.iter().map(|(code, name)| ToolLanguage { code, name, engines: vec![EngineChoice::Ocrs.name()] }).collect();
+    for (code, name) in tesseract {
+        match out.iter_mut().find(|l| l.code == *code) {
+            Some(l) => l.engines.push(EngineChoice::Tesseract.name()),
+            None => out.push(ToolLanguage { code, name, engines: vec![EngineChoice::Tesseract.name()] }),
+        }
+    }
+    out
+}
+
+/// NexusOffice: the engine a tool's job in `language` runs on, given the engine it asked for
+/// (`asked`: `None` when it named none, so [`EngineChoice::default`] stands) and what the engines
+/// read (`languages`, see [`tool_languages`]). A job that names no engine, or asks for
+/// [`EngineChoice::Auto`], gets an engine that reads the language; a named engine that doesn't
+/// read it is an error that says which engine does, and so is a language no engine reads.
+pub fn engine_for_language(language: &str, asked: Option<EngineChoice>, languages: &[ToolLanguage]) -> Result<EngineChoice, String> {
+    let codes = || languages.iter().map(|l| l.code).collect::<Vec<_>>().join(", ");
+    let Some(found) = languages.iter().find(|l| l.code == language) else {
+        let known = TESSERACT_LANGUAGES.iter().any(|l| l.0 == language);
+        let hint = if known { "; the tesseract engine reads it once the program and that language's data are installed" } else { "" };
+        return Err(format!("unsupported language {language:?} (supported: {}){hint}", codes()));
+    };
+    let reads = |engine: EngineChoice| found.engines.contains(&engine.name());
+    let engine = asked.unwrap_or_default();
+    match (engine, asked) {
+        (EngineChoice::Ocrs | EngineChoice::Tesseract, _) if reads(engine) => Ok(engine),
+        // Automatic reads with the built-in engine first: a language it doesn't know goes to the
+        // engine that does, rather than through a reader that would guess at Latin letters.
+        (EngineChoice::Auto, _) if reads(EngineChoice::Ocrs) => Ok(engine),
+        (EngineChoice::Auto, _) | (_, None) => Ok(if reads(EngineChoice::Tesseract) { EngineChoice::Tesseract } else { EngineChoice::Ocrs }),
+        (_, Some(_)) => Err(format!(
+            "the {} engine does not read {language:?} (it reads: {}); the {} engine does",
+            engine.name(),
+            languages.iter().filter(|l| l.engines.contains(&engine.name())).map(|l| l.code).collect::<Vec<_>>().join(", "),
+            found.engines.join(", "),
+        )),
+    }
+}
+
 /// Whether the Tesseract probe is running in the background right now. The interface asks it
 /// while it shows an engine choice that read as "still checking", to look again soon.
 pub fn engine_probe_running() -> bool {
@@ -1428,6 +1504,36 @@ mod tests {
         assert_eq!(OutputMode::parse("searchable"), OutputMode::Searchable);
         assert_eq!(OutputMode::parse("nonsense"), OutputMode::Searchable, "unknown strings mean Searchable");
         assert_eq!(OutputMode::parse(""), OutputMode::Searchable);
+    }
+
+    /// NexusOffice: the tools' languages are the built-in engine's and then the Tesseract's own,
+    /// each naming who reads it; a job gets an engine that reads its language, and a named engine
+    /// that doesn't is refused with the one that does.
+    #[test]
+    fn a_tools_language_decides_the_engine_that_reads_it() {
+        let both = languages_by_engine(&[("en", "English"), ("vi", "Vietnamese")]);
+        assert_eq!(
+            both.iter().map(|l| (l.code, l.engines.clone())).collect::<Vec<_>>(),
+            [("en", vec!["ocrs", "tesseract"]), ("vi", vec!["tesseract"])]
+        );
+        let alone = languages_by_engine(&[]);
+        assert_eq!(alone.iter().map(|l| l.code).collect::<Vec<_>>(), ["en"]);
+
+        use EngineChoice::{Auto, Ocrs, Tesseract};
+        assert_eq!(engine_for_language("en", None, &both), Ok(Ocrs));
+        assert_eq!(engine_for_language("en", Some(Auto), &both), Ok(Auto));
+        assert_eq!(engine_for_language("en", Some(Tesseract), &both), Ok(Tesseract));
+        // Vietnamese is read by Tesseract only: that is the engine unless ocrs was named.
+        assert_eq!(engine_for_language("vi", None, &both), Ok(Tesseract));
+        assert_eq!(engine_for_language("vi", Some(Auto), &both), Ok(Tesseract));
+        assert_eq!(engine_for_language("vi", Some(Tesseract), &both), Ok(Tesseract));
+        let refused = engine_for_language("vi", Some(Ocrs), &both).unwrap_err();
+        assert!(refused.contains("ocrs") && refused.contains("tesseract") && refused.contains("\"vi\""), "{refused}");
+        // No engine reads it: the languages that can be asked for are listed.
+        let unknown = engine_for_language("xx", None, &both).unwrap_err();
+        assert!(unknown.contains("en, vi") && !unknown.contains("installed"), "{unknown}");
+        let missing = engine_for_language("vi", None, &alone).unwrap_err();
+        assert!(missing.contains("supported: en") && missing.contains("tesseract"), "{missing}");
     }
 
     #[test]

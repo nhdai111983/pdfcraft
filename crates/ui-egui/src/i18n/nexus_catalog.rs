@@ -15,22 +15,6 @@ use std::sync::LazyLock;
 
 /// (English key, Vietnamese).
 const ROWS: &[(&str, &str)] = &[
-    // Labels the click sweep of 2026-12-23 found in English.
-    ("Has comments", "Có bình luận"),
-    ("Has bookmarks", "Có dấu trang"),
-    ("Has form fields", "Có trường biểu mẫu"),
-    ("Has layers", "Có lớp"),
-    ("Has attachments", "Có tệp đính kèm"),
-    ("Signed", "Đã ký"),
-    ("The file no longer exists", "Tệp không còn ở đó nữa"),
-    ("The file has no parent directory", "Tệp không nằm trong thư mục nào"),
-    ("Could not reveal the file in the system file manager", "Không mở được thư mục chứa tệp"),
-    ("File reveal is not available on this platform", "Máy này không hỗ trợ mở thư mục chứa tệp"),
-    ("By name at time, date", "Người đóng, giờ, ngày"),
-    ("This document lists no layers to show.", "Tài liệu này không có lớp nào để hiện."),
-    ("Remove \"{name}\" from this list? The file itself is not deleted.", "Bỏ \"{name}\" khỏi danh sách này? Tệp không bị xóa."),
-    ("1,234.01 (red)", "1,234.01 (đỏ)"),
-    ("(1,234.01) (red)", "(1,234.01) (đỏ)"),
     // Nexus wording (nx `vi.tsv`, 2026-10): "Lưu thay đổi", not "Lưu các thay đổi" (the save
     // prompt reads shorter and as the other Nexus apps word it).
     ("Save changes?", "Lưu thay đổi?"),
@@ -406,6 +390,12 @@ const ROWS: &[(&str, &str)] = &[
     // craft-i18n's Vietnamese catalog.
     ("Recent files to keep", "Số tệp gần đây được giữ"),
     ("Lowering this forgets the oldest files. At 0 there is no list.", "Giảm số này thì các tệp cũ nhất bị quên. Đặt 0 thì không giữ danh sách."),
+    // Find & redact ▸ Patterns: the Vietnamese patterns, and the one the catalog lacks.
+    ("Vietnamese ID Numbers", "Số CCCD/CMND"),
+    ("Vietnamese Tax Codes", "Mã số thuế"),
+    ("IBAN Numbers", "Số IBAN"),
+    // Replace: characters the paragraph's font lacks were drawn in another font.
+    ("{n} drawn partly in a stand-in font ({fonts})", "{n} chỗ có chữ vẽ bằng phông thay thế ({fonts})"),
 ];
 
 /// Plural messages (`trn`) the Vietnamese catalog lacks: (English one, English other,
