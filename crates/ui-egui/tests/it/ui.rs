@@ -120,8 +120,15 @@ fn every_catalog_tool_is_listed_after_view_more() {
     let mut h = harness(|_| {});
     h.get_by_label("View more").click();
     h.run_steps(3);
+    // NexusOffice: a tool with nothing in it that works yet isn't offered.
     for g in pdfcraft_engine::catalog::TOOL_GROUPS {
-        assert!(h.query_all_by_label(g.label).count() >= 1, "tool {} missing from All tools", g.label);
+        let works = g.sections.iter().flat_map(|s| s.items).any(|i| i.availability == pdfcraft_engine::catalog::Availability::Ready);
+        assert_eq!(
+            h.query_all_by_label(g.label).count() >= 1,
+            works,
+            "tool {} missing from All tools, or listed though nothing in it works",
+            g.label
+        );
     }
 }
 
@@ -134,8 +141,15 @@ fn expanded_all_tools_lists_every_tool_by_category_and_searches() {
     for c in pdfcraft_engine::catalog::TOOL_CATEGORIES {
         h.get_by_label(c.label);
     }
+    // NexusOffice: a tool with nothing in it that works yet isn't offered.
     for g in pdfcraft_engine::catalog::TOOL_GROUPS {
-        assert!(h.query_all_by_label(g.label).count() >= 1, "tool {} missing from the expanded view", g.label);
+        let works = g.sections.iter().flat_map(|s| s.items).any(|i| i.availability == pdfcraft_engine::catalog::Availability::Ready);
+        assert_eq!(
+            h.query_all_by_label(g.label).count() >= 1,
+            works,
+            "tool {} missing from the expanded view, or listed though nothing in it works",
+            g.label
+        );
     }
     // An item name finds its tool; the other categories drop out.
     h.state_mut().all_tools_query = "rotate".into();
