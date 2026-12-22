@@ -5,7 +5,8 @@
 //! cell that spans sub-columns is merged across them, a ruled table gets cell borders) and each
 //! column is sized from the table's column widths. A cell that is a plain number (`1234`,
 //! `-5.25`) is written as a number so it can be summed; anything that could be read two ways
-//! (`1.234`, `1,5`, `007`) stays text. Pictures are not carried into the workbook.
+//! (`1.234`, `1,5`, `007`) stays text, except that `1.234` is a number in a table whose other
+//! cells show that points group thousands (`15.750.000`). Pictures are not carried into the workbook.
 
 use super::layout::{Item, MAX_COLS, Page, Table, items};
 use crate::as_docx::core_properties_xml;
@@ -71,6 +72,7 @@ impl Sheet {
             }
         }
         let ruled = table.ruled.is_some();
+        let grouped = points_group(table);
         for cells in &table.rows {
             let Some(r) = self.take_row() else { return };
             let mut row = String::new();
@@ -80,7 +82,10 @@ impl Sheet {
                     break;
                 }
                 let span = c.span.max(1).min(MAX_COLS - col);
-                cell(&mut row, col, r, &c.text, style(c.bold, c.italic, ruled));
+                match grouped.then(|| point_grouped(&c.text)).flatten() {
+                    Some(n) => number_cell(&mut row, col, r, &n, style(c.bold, c.italic, ruled)),
+                    None => cell(&mut row, col, r, &c.text, style(c.bold, c.italic, ruled)),
+                }
                 if span > 1 {
                     // The covered cells carry the border too, so the merged cell's edge is drawn.
                     if ruled {
@@ -177,11 +182,55 @@ fn plain_number(text: &str) -> Option<&str> {
     Some(t)
 }
 
+/// `text` as a whole number when it is digits grouped in threes by points (`1.200`,
+/// `-15.750.000`): the digits alone, 15 at most. `groups` is how many groups follow the first.
+fn point_groups(text: &str) -> Option<(String, usize)> {
+    let t = text.trim();
+    let (sign, digits) = t.strip_prefix('-').map_or(("", t), |d| ("-", d));
+    let mut parts = digits.split('.');
+    let first = parts.next().filter(|p| (1..=3).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit()) && !p.starts_with('0'))?;
+    let mut number = format!("{sign}{first}");
+    let mut groups = 0;
+    for part in parts {
+        if part.len() != 3 || !part.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        number.push_str(part);
+        groups += 1;
+    }
+    (groups > 0 && number.len() - sign.len() <= 15).then_some((number, groups))
+}
+
+/// [`point_groups`] of a cell in a table where points group ([`points_group`]).
+fn point_grouped(text: &str) -> Option<String> {
+    point_groups(text).map(|(number, _)| number)
+}
+
+/// Whether the points in `table`'s numbers group thousands, so `1.200` is twelve hundred: a cell
+/// has two or more groups (`15.750.000` reads no other way), and none has a point followed by
+/// other than three digits (`1.5`, a decimal point).
+fn points_group(table: &Table) -> bool {
+    let texts = || table.rows.iter().flatten().map(|c| c.text.trim());
+    let decimal_point = |t: &str| {
+        let digits = t.strip_prefix('-').unwrap_or(t);
+        digits.split_once('.').is_some_and(|(w, f)| {
+            let all_digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+            all_digits(w) && all_digits(f) && f.len() != 3
+        })
+    };
+    texts().any(|t| point_groups(t).is_some_and(|(_, groups)| groups >= 2)) && !texts().any(decimal_point)
+}
+
+/// Appends cell (`col`, `row`) holding the number `n` in format `s`.
+fn number_cell(out: &mut String, col: usize, row: usize, n: &str, s: usize) {
+    let _ = write!(out, "<c r=\"{}{row}\" s=\"{s}\"><v>{n}</v></c>", column_name(col));
+}
+
 /// Appends cell (`col`, `row`) holding `text` in format `s`.
 fn cell(out: &mut String, col: usize, row: usize, text: &str, s: usize) {
     let name = column_name(col);
     if let Some(n) = plain_number(text) {
-        let _ = write!(out, "<c r=\"{name}{row}\" s=\"{s}\"><v>{n}</v></c>");
+        number_cell(out, col, row, n, s);
         return;
     }
     let text: String = text.chars().take(MAX_CELL_CHARS).collect();

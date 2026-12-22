@@ -175,6 +175,10 @@ const ROWS: &[(&str, &str)] = &[
         "Text can't be recognized yet: PdfCraft's recognition data is missing. Reinstall PdfCraft to add it.",
         "Chưa thể nhận dạng văn bản vì thiếu dữ liệu nhận dạng. Hãy cài đặt lại Nexus PDF để bổ sung.",
     ),
+    (
+        "Exported to {path}. Pages {pages} are scans whose text has not been recognized, so their words are missing: run Recognize text first.",
+        "Đã xuất ra {path}. Trang {pages} là ảnh quét chưa nhận dạng chữ nên tệp xuất không có chữ của các trang này: hãy chạy Nhận dạng văn bản trước.",
+    ),
     ("Skip pages that already have text", "Bỏ qua trang đã có chữ"),
     ("Pages with renderable text are left alone and reported as skipped", "Trang đã có chữ hiển thị được thì để nguyên và báo là đã bỏ qua"),
     ("Skip files that already have text", "Bỏ qua tệp đã có chữ"),

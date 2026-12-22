@@ -10,6 +10,10 @@ use pdfcraft_engine::{DocId, Edit, SplitBy};
 
 use crate::PdfCraftApp;
 
+/// NexusOffice: what an Office export says when some pages are scans with no text to export.
+const EXPORTED_WITH_SCANS: &str =
+    "Exported to {path}. Pages {pages} are scans whose text has not been recognized, so their words are missing: run Recognize text first.";
+
 /// Why files were picked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FilePurpose {
@@ -988,10 +992,14 @@ impl PdfCraftApp {
         let stem = doc.name.trim_end_matches(".pdf").trim_end_matches(".PDF").to_string();
         let ext = format.extension();
         let folder = doc.path.clone();
-        let bytes = doc.export_office(format);
+        let export = doc.export_office_checked(format);
+        // NexusOffice: scanned pages have no words to export; said with the result.
+        let scanned = crate::combine_ui::range_of(&export.scanned_pages, 0);
+        let bytes = export.bytes;
         #[cfg(not(target_arch = "wasm32"))]
         {
             let write = move |app: &mut Self, path: std::path::PathBuf| match crate::editing::write_atomically(&path.to_string_lossy(), &bytes) {
+                Ok(()) if !scanned.is_empty() => app.notify_fmt(EXPORTED_WITH_SCANS, &[("path", &path.display().to_string()), ("pages", &scanned)]),
                 Ok(()) => app.notify_fmt("Exported to {path}", &[("path", &path.display().to_string())]),
                 Err(e) => app.notify_fmt("Couldn't write {name}: {e}", &[("name", &path.display().to_string()), ("e", &e.to_string())]),
             };
@@ -1008,8 +1016,10 @@ impl PdfCraftApp {
             }
         }
         #[cfg(target_arch = "wasm32")]
-        if let Err(e) = crate::editing::download(&format!("{stem}.{ext}"), &bytes) {
-            self.notify_error(e);
+        match crate::editing::download(&format!("{stem}.{ext}"), &bytes) {
+            Ok(()) if !scanned.is_empty() => self.notify_fmt(EXPORTED_WITH_SCANS, &[("path", &format!("{stem}.{ext}")), ("pages", &scanned)]),
+            Ok(()) => {}
+            Err(e) => self.notify_error(e),
         }
     }
 
