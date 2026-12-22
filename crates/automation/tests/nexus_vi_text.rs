@@ -176,10 +176,10 @@ fn vietnamese_comments_stamps_and_form_fields_are_drawn_whole() {
     );
     ok(&mut a, "form_add_field", json!({ "doc": doc, "page": 1, "type": "text", "name": "ten", "rect": [30, 200, 420, 230] }));
     ok(&mut a, "form_fill", json!({ "doc": doc, "values": { "ten": "Đặng Thị Ngọc Ẩn" } }));
-    assert!(ink(&mut a, doc, 0, 30, 90) > 200, "the text box is drawn");
+    assert!(ink(&mut a, doc, 1, 30, 90) > 200, "the text box is drawn");
     // NX_SHOT=<file>: keep the page's pixels (RGBA) to look at.
     if let Some(out) = std::env::var_os("NX_SHOT") {
-        let (_, _, px) = a.render_pixels(doc, 0, 3.0).unwrap();
+        let (_, _, px) = a.render_pixels(doc, 1, 3.0).unwrap();
         std::fs::write(out, px.as_ref()).unwrap();
     }
     ok(&mut a, "doc_flatten", json!({ "doc": doc }));

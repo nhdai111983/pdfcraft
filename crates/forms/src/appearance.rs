@@ -813,6 +813,40 @@ pub(crate) fn thai_refusal(doc: &Document, f: &Field, text: &str) -> Option<Stri
     if f.widgets.iter().all(held) { None } else { shaped_text::thai_refusal(text) }
 }
 
+/// Whether `enc` can write what field `f` shows for `text`: every option of a list box. With
+/// `shaped`, only what stays in the form's font: what [`shaped_text::pieces_in`] doesn't draw.
+fn holds(f: &Field, enc: &FontText, text: &str, shaped: bool) -> bool {
+    let own = |line: &str| {
+        let kept: String = line.chars().filter(|c| !shaped || pdfcraft_fonts::win_ansi_encodable(*c)).collect();
+        enc.can_encode(&kept)
+    };
+    if f.kind == FieldKind::List {
+        f.options.iter().filter(|(_, display)| !shaped || !shaped_text::needs_shaping(display)).all(|(_, display)| own(display))
+    } else if f.kind == FieldKind::Text && f.has(flags::MULTILINE) {
+        text.split(['\n', '\r']).all(own)
+    } else {
+        own(text)
+    }
+}
+
+/// Whether what field `f` shows for `text` is drawn as shaped text beside the form's font `enc`.
+/// Thai it can't hold (it isn't a simple font encoding it) is drawn from the Thai face, as Add
+/// text draws it, one line of a text field or combo box at a time; the `/DA` is kept.
+/// NexusOffice: so are Vietnamese letters neither the form's font nor WinAnsi has, in the face
+/// that looks like the form's font (`look`), also in list boxes and comb fields.
+fn shaped(f: &Field, look: Std14, enc: Option<&FontText>, text: &str) -> bool {
+    let options = || f.options.iter().map(|(_, d)| d.as_str()).collect::<Vec<_>>().join("\n");
+    let drawn = if f.kind == FieldKind::List { options() } else { text.to_owned() };
+    if !shaped_text::needs_shaping(&drawn) || shaped_text::first_undrawable_in(look, &drawn).is_some() {
+        return false;
+    }
+    let thai = drawn.chars().any(shaped_text::is_thai);
+    if thai && (!matches!(f.kind, FieldKind::Text | FieldKind::Combo) || f.is_comb()) {
+        return false;
+    }
+    !enc.is_some_and(|enc| (matches!(enc, FontText::Simple(_)) || !thai) && holds(f, enc, text, false))
+}
+
 /// [`field_appearance_drawn`], and whether the text drawn is cut off by the box.
 fn field_appearance_fit(doc: &Document, f: &Field, w: &Widget, values: &[String], format: bool) -> (Stream, Option<char>, Option<Overflow>) {
     let wobj = doc.get(w.obj);
@@ -844,39 +878,10 @@ fn field_appearance_fit(doc: &Document, f: &Field, w: &Widget, values: &[String]
         values.first().cloned().unwrap_or_default()
     };
     let text = if f.has(flags::PASSWORD) { "*".repeat(text.chars().count()) } else { text };
-    let can_show = |enc: &FontText, text: &str| {
-        if f.kind == FieldKind::List {
-            f.options.iter().all(|(_, display)| enc.can_encode(display))
-        } else if f.kind == FieldKind::Text && f.has(flags::MULTILINE) {
-            text.split(['\n', '\r']).all(|line| enc.can_encode(line))
-        } else {
-            enc.can_encode(text)
-        }
-    };
     let dr = dr_font(doc, &da.font);
-    // Thai the form's font can't hold (it isn't a simple font encoding it) is drawn from the Thai
-    // face, as Add text draws it: Type 3 glyphs beside the form's font, which draws the rest. One
-    // line of a text field or combo box at a time; the `/DA` is kept.
-    // NexusOffice: so are Vietnamese letters neither the form's font nor WinAnsi has, in the face
-    // that looks like the form's font, also in list boxes and comb fields.
     let look = look_of(doc, &da.font);
-    let drawn = if f.kind == FieldKind::List { f.options.iter().map(|(_, d)| d.as_str()).collect::<Vec<_>>().join("\n") } else { text.clone() };
-    let has_thai = drawn.chars().any(shaped_text::is_thai);
-    let thai = shaped_text::needs_shaping(&drawn)
-        && (!has_thai || matches!(f.kind, FieldKind::Text | FieldKind::Combo) && !f.is_comb())
-        && !dr.as_ref().is_some_and(|(_, enc)| (matches!(enc, FontText::Simple(_)) || !has_thai) && can_show(enc, &text))
-        && shaped_text::first_undrawable_in(look, &drawn).is_none();
-    // What stays in the form's font: the lines (or their parts beside Thai) that need no shaping.
-    let latin_text: String =
-        if thai { text.chars().filter(|c| pdfcraft_fonts::win_ansi_encodable(*c) || matches!(c, '\n' | '\r')).collect() } else { text.clone() };
-    let fits = |enc: &FontText| {
-        if thai && f.kind == FieldKind::List {
-            f.options.iter().filter(|(_, d)| !shaped_text::needs_shaping(d)).all(|(_, d)| enc.can_encode(d))
-        } else {
-            can_show(enc, &latin_text)
-        }
-    };
-    let (font_name, font_obj, enc) = match dr.filter(|(_, enc)| fits(enc)) {
+    let thai = shaped(f, look, dr.as_ref().map(|(_, enc)| enc), &text);
+    let (font_name, font_obj, enc) = match dr.filter(|(_, enc)| holds(f, enc, &text, thai)) {
         Some((o, enc)) => (da.font.clone(), o, enc),
         None => ("Helv".to_string(), helvetica(), FontText::WinAnsi),
     };
