@@ -15,6 +15,27 @@ use std::sync::LazyLock;
 
 /// (English key, Vietnamese).
 const ROWS: &[(&str, &str)] = &[
+    // The standard stamps, placed with these words (`Shape::Stamp::text`).
+    ("APPROVED", "ĐÃ DUYỆT"),
+    ("COMPLETED", "HOÀN THÀNH"),
+    ("CONFIDENTIAL", "MẬT"),
+    ("DRAFT", "BẢN NHÁP"),
+    ("FINAL", "BẢN CUỐI"),
+    ("FOR COMMENT", "XIN Ý KIẾN"),
+    ("FOR PUBLIC RELEASE", "ĐƯỢC CÔNG BỐ"),
+    ("INFORMATION ONLY", "ĐỂ THAM KHẢO"),
+    ("NOT APPROVED", "KHÔNG DUYỆT"),
+    ("NOT FOR PUBLIC RELEASE", "KHÔNG CÔNG BỐ"),
+    ("PRELIMINARY RESULTS", "KẾT QUẢ SƠ BỘ"),
+    ("VOID", "HỦY BỎ"),
+    ("ACCEPTED", "CHẤP NHẬN"),
+    ("INITIAL HERE", "KÝ NHÁY TẠI ĐÂY"),
+    ("REJECTED", "TỪ CHỐI"),
+    ("SIGN HERE", "KÝ TẠI ĐÂY"),
+    ("WITNESS", "NGƯỜI LÀM CHỨNG"),
+    ("RECEIVED", "ĐÃ NHẬN"),
+    ("REVIEWED", "ĐÃ XEM XÉT"),
+    ("REVISED", "ĐÃ SỬA ĐỔI"),
     // Nexus wording (nx `vi.tsv`, 2026-10): "Lưu thay đổi", not "Lưu các thay đổi" (the save
     // prompt reads shorter and as the other Nexus apps word it).
     ("Save changes?", "Lưu thay đổi?"),

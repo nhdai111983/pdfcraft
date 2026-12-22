@@ -26,7 +26,19 @@ pub fn text_width(text: &str, size: f64) -> f64 {
 
 /// [`text_width`] in the standard `face` a text box draws its other text in.
 pub fn text_width_in(face: pdfcraft_fonts::Std14, text: &str, size: f64) -> f64 {
-    shaped_text::thai_width(text, size, |s, size| face.text_width(s, size))
+    shaped_text::width_in(face, text, size, |s, size| face.text_width(s, size))
+}
+
+/// NexusOffice: a line of `text` in the standard `face`, inside `BT … ET` with that font selected
+/// at `size`, from `x` on baseline `y`: letters WinAnsi lacks (Vietnamese) come from the face's
+/// Unicode companion, whose fonts go into `fonts` (the form's font resources).
+fn show_line(fonts: &mut Dict, face: pdfcraft_fonts::Std14, name: &str, text: &str, [x, y]: [f64; 2], size: f64) -> Vec<u8> {
+    let (pieces, shaped) = shaped_text::appearance_lines_in(face, &[text.to_owned()], fonts);
+    let mut out = Vec::new();
+    for pieces in &pieces {
+        shaped.show_line(&mut out, pieces, x, y, size, name, win_ansi, |s| face.text_width(s, size), &mut None);
+    }
+    out
 }
 
 /// `text` wrapped `width` wide as [`text_width`] measures it; a Thai mark stays on its letter.
@@ -38,7 +50,7 @@ pub fn wrap(text: &str, size: f64, width: f64) -> Vec<String> {
 /// and below the last (0.3), or further where Thai stacked marks or descenders reach, so the box
 /// is sized to their ink and doesn't clip them.
 fn reach(lines: &[String]) -> [f64; 2] {
-    let ink = |line: Option<&String>| line.and_then(|l| shaped_text::thai_reach(l));
+    let ink = |line: Option<&String>| line.and_then(|l| shaped_text::reach_in(pdfcraft_fonts::Std14::Helvetica, l));
     [ink(lines.first()).map_or(0.9, |r| r[1].max(0.9)), ink(lines.last()).map_or(0.3, |r| (-r[0]).max(0.3))]
 }
 
@@ -541,8 +553,9 @@ pub(crate) fn inset(d: &Dict) -> Option<[f64; 4]> {
     rd.iter().all(|x| x.is_finite() && *x > -0.001).then(|| rd.map(|x| x.max(0.0)))
 }
 
-/// The first text [`build`] would draw in the standard fonts (Helvetica, WinAnsiEncoding) that
-/// they can't, which would come out as `?`: what it is (for the message) and the character. The
+/// The first text [`build`] would draw that neither the standard fonts nor their Unicode
+/// companions ([`shaped_text::pieces_in`]) can, which would come out as `?`: what it is (for the
+/// message) and the character. The
 /// text of a text box, callout or Fill & Sign text (whose Thai the Thai face draws, where this
 /// build has one), a line's caption, a measurement's label, a
 /// dynamic stamp's "By …" line, and a redaction mark's overlay text (drawn when it is applied). `None` when all of
@@ -551,17 +564,17 @@ pub fn undrawable_text(d: &Dict) -> Option<(&'static str, char)> {
     let text = |key: &[u8]| d.get(key).and_then(Object::as_string).map(PdfString::to_text);
     let (what, text) = match d.name(b"Subtype")? {
         // A text box draws Thai too.
-        b"FreeText" => return Some(("the comment's text", shaped_text::first_undrawable(&text(b"Contents")?)?)),
+        b"FreeText" => ("the comment's text", text(b"Contents")?),
         b"Line" if !d.contains(b"PCMeasureValue") => ("the line's caption", line_caption(d)?),
         b"Line" | b"PolyLine" | b"Polygon" => ("the measurement label", text(b"PCMeasureValue")?),
         b"Stamp" if matches!(d.get(b"PCStamp"), Some(Object::Bool(true))) || d.contains(b"PCPicture") => {
             ("the stamp's \"By\" line", text(b"PCByLine")?)
         }
         // Drawn in Helvetica when the redaction is applied: refused when it is marked.
-        b"Redact" => ("the redaction's overlay text", text(b"OverlayText")?),
+        b"Redact" => return Some(("the redaction's overlay text", first_undrawable(&text(b"OverlayText")?)?)),
         _ => return None,
     };
-    Some((what, first_undrawable(&text)?))
+    Some((what, shaped_text::first_undrawable_in(pdfcraft_fonts::Std14::Helvetica, &text)?))
 }
 
 /// `/Font` resources naming `/Helv`: standard Helvetica with WinAnsiEncoding.
@@ -905,11 +918,18 @@ fn finish_appearance(context: &AppearanceContext<'_>, mut drawing: AppearanceDra
             let x = (context.rect[0] + context.rect[2] - text_width(&value, size)) * 0.5;
             let y = context.rect[3] - 12.0;
             let col = context.stroke.unwrap_or([0.0, 0.47, 0.84]);
-            out.extend(format!("{}BT /Helv {} Tf {} {} Td ", rg(col), n(size), n(x), n(y)).bytes());
-            // WinAnsi bytes (e.g. 0xB2 for "²") go into the stream as-is, not through UTF-8.
-            out.extend(literal(&win_ansi(&value)));
-            out.extend_from_slice(b" Tj ET\n");
-            drawing.resources.set(b"Font".to_vec(), helvetica_resource());
+            let mut fonts = font_resources(pdfcraft_fonts::Std14::Helvetica);
+            if shaped_text::needs_shaping(&value) {
+                out.extend(format!("{}BT /Helv {} Tf\n", rg(col), n(size)).bytes());
+                out.extend(show_line(&mut fonts, pdfcraft_fonts::Std14::Helvetica, "Helv", &value, [x, y], size));
+                out.extend_from_slice(b"ET\n");
+            } else {
+                out.extend(format!("{}BT /Helv {} Tf {} {} Td ", rg(col), n(size), n(x), n(y)).bytes());
+                // WinAnsi bytes (e.g. 0xB2 for "²") go into the stream as-is, not through UTF-8.
+                out.extend(literal(&win_ansi(&value)));
+                out.extend_from_slice(b" Tj ET\n");
+            }
+            drawing.resources.set(b"Font".to_vec(), Object::Dict(fonts));
         }
     }
     Some(form(context.rect, &out, drawing.resources))
@@ -1103,13 +1123,21 @@ fn draw_line(context: &AppearanceContext<'_>, drawing: &mut AppearanceDrawing) -
     }
     if let Some((text, m)) = layout.caption {
         // The caption is black, in the standard font the measurement label uses.
-        tail.extend(
-            format!("q 0 g BT /Helv {} Tf {} {} {} {} {} {} Tm ", n(CAPTION_SIZE), n(m[0]), n(m[1]), n(m[2]), n(m[3]), n(m[4]), n(m[5])).bytes(),
-        );
-        // WinAnsi bytes go into the stream as-is, not through UTF-8.
-        tail.extend(literal(&win_ansi(&text)));
-        tail.extend_from_slice(b" Tj ET Q\n");
-        res.set(b"Font".to_vec(), helvetica_resource());
+        let mut fonts = font_resources(pdfcraft_fonts::Std14::Helvetica);
+        if shaped_text::needs_shaping(&text) {
+            let place: Vec<String> = m.iter().map(|v| n(*v)).collect();
+            tail.extend(format!("q {} cm 0 g BT /Helv {} Tf\n", place.join(" "), n(CAPTION_SIZE)).bytes());
+            tail.extend(show_line(&mut fonts, pdfcraft_fonts::Std14::Helvetica, "Helv", &text, [0.0, 0.0], CAPTION_SIZE));
+            tail.extend_from_slice(b"ET Q\n");
+        } else {
+            tail.extend(
+                format!("q 0 g BT /Helv {} Tf {} {} {} {} {} {} Tm ", n(CAPTION_SIZE), n(m[0]), n(m[1]), n(m[2]), n(m[3]), n(m[4]), n(m[5])).bytes(),
+            );
+            // WinAnsi bytes go into the stream as-is, not through UTF-8.
+            tail.extend(literal(&win_ansi(&text)));
+            tail.extend_from_slice(b" Tj ET Q\n");
+        }
+        res.set(b"Font".to_vec(), Object::Dict(fonts));
     }
     Some(())
 }
@@ -1312,16 +1340,10 @@ fn draw_stamp(context: &AppearanceContext<'_>, mut drawing: AppearanceDrawing) -
             }
             let tw = text_width(l, size);
             let ty = y0 + (band - size * 0.72) / 2.0;
-            content.extend(format!("BT\n0.2 0.2 0.2 rg\n/Helv {} Tf\n1 0 0 1 {} {} Tm ", n(size), n(x0 + (w - tw) / 2.0), n(ty)).bytes());
-            content.extend(literal(&win_ansi(l)));
-            content.extend_from_slice(b" Tj\nET\n");
-            let mut f = Dict::new();
-            f.set(b"Type".to_vec(), Object::name("Font"));
-            f.set(b"Subtype".to_vec(), Object::name("Type1"));
-            f.set(b"BaseFont".to_vec(), Object::name("Helvetica"));
-            f.set(b"Encoding".to_vec(), Object::name("WinAnsiEncoding"));
-            let mut fonts = Dict::new();
-            fonts.set(b"Helv".to_vec(), Object::Dict(f));
+            let mut fonts = font_resources(pdfcraft_fonts::Std14::Helvetica);
+            content.extend(format!("BT\n0.2 0.2 0.2 rg\n/Helv {} Tf\n", n(size)).bytes());
+            content.extend(show_line(&mut fonts, pdfcraft_fonts::Std14::Helvetica, "Helv", l, [x0 + (w - tw) / 2.0, ty], size));
+            content.extend_from_slice(b"ET\n");
             res.set(b"Font".to_vec(), Object::Dict(fonts));
         }
         let mut xo = Dict::new();
@@ -1390,7 +1412,18 @@ fn draw_stamp(context: &AppearanceContext<'_>, mut drawing: AppearanceDrawing) -
             let kind = crate::StampKind::from_name(other)?;
             let by = d.get(b"PCByLine").and_then(|o| o.as_string()).map(PdfString::to_text);
             let sign_here = kind.group() == crate::StampGroup::SignHere;
-            return Some(turned(stamp(kind.label(), sign_here, draw, stroke.unwrap_or(kind.color()), by.as_deref(), opacity, res)));
+            // NexusOffice: a stamp placed in another language says its own words.
+            let said =
+                d.get(b"PCStampText").and_then(Object::as_string).map(PdfString::to_text).filter(|t| !t.trim().is_empty() && t.chars().count() <= 64);
+            return Some(turned(stamp(
+                said.as_deref().unwrap_or(kind.label()),
+                sign_here,
+                draw,
+                stroke.unwrap_or(kind.color()),
+                by.as_deref(),
+                opacity,
+                res,
+            )));
         }
     }
     if turn != 0 {
@@ -1571,7 +1604,7 @@ fn draw_free_text(context: &AppearanceContext<'_>, mut drawing: AppearanceDrawin
     // streams `apply_appearance` stores in the document); the rest, and Thai it can't draw (as
     // `?`, which `undrawable_text` reports), in the box's standard face.
     let mut fonts = font_resources(face);
-    let (pieces, shaped) = shaped_text::appearance_lines(&lines, &mut fonts);
+    let (pieces, shaped) = shaped_text::appearance_lines_in(face, &lines, &mut fonts);
     let mut current = None;
     for pieces in &pieces {
         if y < rect[1] - size {

@@ -75,6 +75,31 @@ pub fn document_thai_font() -> Option<&'static CraftFont> {
     ui_thai_fonts().into_iter().next()
 }
 
+/// NexusOffice: the face that draws the letters standard font `face` can't encode (Vietnamese
+/// above all) in comments, form fields and stamps: Liberation, which has the standard fonts'
+/// metrics and look, or the bundled Inter in a build without it. Slanted faces use the upright one.
+pub fn latin_face(face: crate::Std14) -> &'static CraftFont {
+    use crate::Std14;
+    static INTER: CraftFont = CraftFont { family: "Inter", style: "Regular", scripts: &["Latn"], bytes: crate::INTER_REGULAR };
+    static INTER_BOLD: CraftFont = CraftFont { family: "Inter", style: "SemiBold", scripts: &["Latn"], bytes: crate::unicode_face::INTER_SEMIBOLD };
+    let bold = matches!(
+        face,
+        Std14::HelveticaBold
+            | Std14::HelveticaBoldOblique
+            | Std14::TimesBold
+            | Std14::TimesBoldItalic
+            | Std14::CourierBold
+            | Std14::CourierBoldOblique
+    );
+    let family = match face {
+        Std14::TimesRoman | Std14::TimesBold | Std14::TimesItalic | Std14::TimesBoldItalic => "Liberation Serif",
+        Std14::Courier | Std14::CourierBold | Std14::CourierOblique | Std14::CourierBoldOblique => "Liberation Mono",
+        _ => "Liberation Sans",
+    };
+    let of = |style: &str| LATIN_FACES.iter().find(|f| f.family == family && f.style == style);
+    if bold { of("Bold").or_else(|| of("Regular")).unwrap_or(&INTER_BOLD) } else { of("Regular").unwrap_or(&INTER) }
+}
+
 /// The `Deva` craft-fonts faces for Devanagari interface text (the Hindi catalog, file names,
 /// document titles), in manifest order. Empty when built without craft-fonts or when its revision
 /// has no Devanagari face; a desktop build then falls back to one font already installed on the

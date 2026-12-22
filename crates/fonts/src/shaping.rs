@@ -28,6 +28,8 @@ pub enum ShapedScript {
     Arabic,
     Hebrew,
     Thai,
+    /// NexusOffice: letters the standard font named here can't encode, in [`crate::latin_face`].
+    Latin(crate::Std14),
 }
 
 impl ShapedScript {
@@ -36,6 +38,7 @@ impl ShapedScript {
             Self::Arabic => crate::document_arabic_font(),
             Self::Hebrew => crate::document_hebrew_font(false),
             Self::Thai => crate::document_thai_font(),
+            Self::Latin(face) => Some(crate::latin_face(face)),
         }
     }
 }
@@ -48,6 +51,8 @@ fn face(script: ShapedScript) -> Option<&'static (FontRef<'static>, ShaperData)>
         ShapedScript::Arabic => &FACE,
         ShapedScript::Hebrew => &HEBREW,
         ShapedScript::Thai => &THAI,
+        // Drawn a letter at a time by [`shape_latin`], never through the shaper.
+        ShapedScript::Latin(_) => return None,
     };
     cache
         .get_or_init(|| {
@@ -91,6 +96,50 @@ pub fn shape_thai(text: &str) -> Result<Vec<ShapedCluster>, GlyphError> {
     shape_script(text, false, ShapedScript::Thai)
 }
 
+/// The parsed [`crate::latin_face`] of `face`.
+fn latin_font(face: crate::Std14) -> Option<&'static FontRef<'static>> {
+    // Two bundled Inter weights and five Liberation faces at most.
+    static FACES: [OnceLock<Option<FontRef<'static>>>; 7] = [const { OnceLock::new() }; 7];
+    let font = crate::latin_face(face);
+    let slot = match (font.family, font.style) {
+        ("Liberation Sans", "Regular") => 0,
+        ("Liberation Sans", _) => 1,
+        ("Liberation Serif", "Regular") => 2,
+        ("Liberation Serif", _) => 3,
+        ("Liberation Mono", _) => 4,
+        (_, "Regular") => 5,
+        _ => 6,
+    };
+    FACES[slot].get_or_init(|| FontRef::new(font.bytes).ok()).as_ref()
+}
+
+/// Whether [`crate::latin_face`] of `face` has a glyph for `c` (a tab is a space).
+pub fn latin_has(face: crate::Std14, c: char) -> bool {
+    let c = if c == '\t' { ' ' } else { c };
+    latin_font(face).and_then(|f| f.charmap().map(c)).is_some_and(|g| g.to_u32() != 0)
+}
+
+/// `text` as one glyph per letter of [`crate::latin_face`], composed (NFC) so a letter typed with
+/// its marks apart is the one the face draws. No kerning or ligatures, as in the standard fonts.
+pub fn shape_latin(text: &str, face: crate::Std14) -> Result<Vec<ShapedCluster>, GlyphError> {
+    let font = latin_font(face).ok_or(GlyphError::NoFont)?;
+    let scale = 1.0 / f64::from(font.metrics(Size::unscaled(), LocationRef::default()).units_per_em.max(1));
+    let (map, metrics) = (font.charmap(), font.glyph_metrics(Size::unscaled(), LocationRef::default()));
+    crate::unicode_face::compose(text)
+        .chars()
+        .map(|c| {
+            let c = if c == '\t' { ' ' } else { c };
+            let g = map.map(c).filter(|g| g.to_u32() != 0).ok_or(GlyphError::Missing)?;
+            Ok(ShapedCluster {
+                script: ShapedScript::Latin(face),
+                glyphs: vec![(g.to_u32(), [0.0, 0.0])],
+                advance: f64::from(metrics.advance_width(g).unwrap_or(0.0)) * scale,
+                text: c.to_string(),
+            })
+        })
+        .collect()
+}
+
 fn shape_script(text: &str, rtl: bool, kind: ShapedScript) -> Result<Vec<ShapedCluster>, GlyphError> {
     let (font, data) = face(kind).ok_or(GlyphError::NoFont)?;
     let shaper = data.shaper(font).build();
@@ -102,11 +151,12 @@ fn shape_script(text: &str, rtl: bool, kind: ShapedScript) -> Result<Vec<ShapedC
         ShapedScript::Arabic => script::ARABIC,
         ShapedScript::Hebrew => script::HEBREW,
         ShapedScript::Thai => script::THAI,
+        ShapedScript::Latin(_) => script::LATIN,
     });
     // Preserve the historical Arabic per-character mapping; Hebrew and Thai marks stay with their base.
     buffer.set_cluster_level(match kind {
         ShapedScript::Arabic => BufferClusterLevel::Characters,
-        ShapedScript::Hebrew | ShapedScript::Thai => BufferClusterLevel::MonotoneGraphemes,
+        ShapedScript::Hebrew | ShapedScript::Thai | ShapedScript::Latin(_) => BufferClusterLevel::MonotoneGraphemes,
     });
     let shaped = shaper.shape(buffer, ShapeOptions::new());
     // Clusters are byte offsets into `text`; a cluster shows the characters up to the next one.
@@ -146,6 +196,9 @@ pub fn arabic_glyph(id: u32) -> Result<GlyphOutline, GlyphError> {
 
 /// A bounded outline from the same face that produced the shaped glyph id.
 pub fn shaped_glyph(script: ShapedScript, id: u32) -> Result<GlyphOutline, GlyphError> {
+    if let ShapedScript::Latin(face) = script {
+        return glyph(latin_font(face).ok_or(GlyphError::NoFont)?, id);
+    }
     let (font, _) = face(script).ok_or(GlyphError::NoFont)?;
     glyph(font, id)
 }

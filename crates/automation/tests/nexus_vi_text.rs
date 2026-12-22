@@ -159,3 +159,35 @@ fn a_chosen_inter_font_and_what_it_cannot_draw() {
     let err = a.call("page_add_text", &json!({ "doc": doc, "page": 1, "text": "Việt 中", "at": [20, 60] })).unwrap_err().to_string();
     assert!(err.contains("U+4E2D"), "{err}");
 }
+
+/// Text boxes, Fill & Sign text, stamps and form fields draw every Vietnamese letter (they came
+/// out as `Nguy?n`): the text copies back from the saved file, flattened or not, and nothing is
+/// reported as drawn with `?`.
+#[test]
+fn vietnamese_comments_stamps_and_form_fields_are_drawn_whole() {
+    let dir = Dir::new("comments");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_open", json!({ "path": "blank.pdf" }))["doc"].as_u64().unwrap();
+    ok(&mut a, "comment_add", json!({ "doc": doc, "page": 1, "type": "textbox", "rect": [30, 30, 420, 90], "font_size": 16, "contents": VI }));
+    ok(
+        &mut a,
+        "comment_add",
+        json!({ "doc": doc, "page": 1, "type": "stamp", "stamp": "approved", "dynamic": true, "stamp_text": "ĐÃ DUYỆT", "at": [200, 140], "author": "Nguyễn Hữu Thế" }),
+    );
+    ok(&mut a, "form_add_field", json!({ "doc": doc, "page": 1, "type": "text", "name": "ten", "rect": [30, 200, 420, 230] }));
+    ok(&mut a, "form_fill", json!({ "doc": doc, "values": { "ten": "Đặng Thị Ngọc Ẩn" } }));
+    assert!(ink(&mut a, doc, 0, 30, 90) > 200, "the text box is drawn");
+    // NX_SHOT=<file>: keep the page's pixels (RGBA) to look at.
+    if let Some(out) = std::env::var_os("NX_SHOT") {
+        let (_, _, px) = a.render_pixels(doc, 0, 3.0).unwrap();
+        std::fs::write(out, px.as_ref()).unwrap();
+    }
+    ok(&mut a, "doc_flatten", json!({ "doc": doc }));
+    ok(&mut a, "doc_save", json!({ "doc": doc, "path": "ra.pdf" }));
+    let again = ok(&mut a, "doc_open", json!({ "path": "ra.pdf" }))["doc"].as_u64().unwrap();
+    let text = page_text(&mut a, again)[0].replace('\n', " ");
+    for want in [VI, "ĐÃ DUYỆT", "Nguyễn Hữu Thế", "Đặng Thị Ngọc Ẩn"] {
+        assert!(text.contains(want), "{want:?} in {text:?}");
+    }
+    assert!(!text.contains('?'), "{text:?}");
+}

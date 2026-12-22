@@ -29,10 +29,55 @@ fn main() {
         println!("cargo::error=CRAFT_FONTS_REQUIRED is set but CRAFT_FONTS_DIR is missing");
     }
     src.push_str("];\n");
+    // NexusOffice: the faces that draw Vietnamese beside the standard fonts (`latin_face`).
+    src.push_str("static LATIN_FACES: &[CraftFont] = &[\n");
+    if let Some(dir) = std::env::var_os("CRAFT_FONTS_DIR").map(PathBuf::from) {
+        match latin_faces(&dir) {
+            Ok(entries) => src.push_str(&entries),
+            Err(e) => println!("cargo::warning=Vietnamese text in comments and form fields is drawn in Inter: {e}"),
+        }
+    }
+    src.push_str("];\n");
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap_or_default()).join("craft_fonts.rs");
     if let Err(e) = std::fs::write(&out, src) {
         println!("cargo::error=writing {}: {e}", out.display());
     }
+}
+
+/// NexusOffice: the Liberation faces of craft-fonts' Latin manifest that have the standard fonts'
+/// metrics, for native builds (the web build keeps to its size limit and draws them in Inter).
+fn latin_faces(dir: &std::path::Path) -> Result<String, String> {
+    const WANTED: [(&str, &str); 5] = [
+        ("Liberation Sans", "Regular"),
+        ("Liberation Sans", "Bold"),
+        ("Liberation Serif", "Regular"),
+        ("Liberation Serif", "Bold"),
+        ("Liberation Mono", "Regular"),
+    ];
+    let mut out = String::new();
+    if std::env::var("CARGO_CFG_TARGET_ARCH").is_ok_and(|a| a == "wasm32") {
+        return Ok(out);
+    }
+    let manifest = dir.join("fonts/latin-manifest.txt");
+    println!("cargo::rerun-if-changed={}", manifest.display());
+    let text = std::fs::read_to_string(&manifest).map_err(|e| format!("{}: {e}", manifest.display()))?;
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        let f: Vec<&str> = line.split(" | ").map(str::trim).collect();
+        let [family, style, file, ..] = f.as_slice() else {
+            return Err(format!("malformed manifest line: {line}"));
+        };
+        if !WANTED.contains(&(*family, *style)) {
+            continue;
+        }
+        let path = dir.join(file).canonicalize().map_err(|e| format!("{file}: {e}"))?;
+        println!("cargo::rerun-if-changed={}", path.display());
+        let _ = writeln!(
+            out,
+            "    CraftFont {{ family: {family:?}, style: {style:?}, scripts: &[\"Latn\"], bytes: include_bytes!({:?}) }},",
+            path.display().to_string()
+        );
+    }
+    Ok(out)
 }
 
 /// The main manifest, plus the native-only Simplified Chinese manifest. The latter is optional

@@ -350,20 +350,22 @@ pub(super) fn stamp(label: &str, sign_here: bool, rect: [f64; 4], col: Rgb, by: 
     let (title_h, by_h) = if by.is_some() { (h * 0.5, h * 0.22) } else { (h * 0.52, 0.0) };
     let text_area = if sign_here { (x0 + h * 0.45, x1 - lw * 2.0) } else { (x0 + lw * 2.0, x1 - lw * 2.0) };
     let mut size = title_h;
-    let tw = text_width(label, size) * 1.12;
+    // Bold Helvetica is about 1.12 times as wide; the bold Unicode companion is measured itself.
+    let shaped = pdfcraft_fonts::shaped_text::needs_shaping(label);
+    let bold = pdfcraft_fonts::Std14::HelveticaBold;
+    let width = |size: f64| if shaped { super::text_width_in(bold, label, size) } else { text_width(label, size) * 1.12 };
+    let tw = width(size);
     if tw > text_area.1 - text_area.0 - 4.0 {
         size *= (text_area.1 - text_area.0 - 4.0) / tw;
     }
-    let tw = text_width(label, size) * 1.12;
+    let tw = width(size);
     let text_col = if sign_here { [1.0, 1.0, 1.0] } else { col };
     let ty = if by.is_some() { y0 + h * 0.48 } else { y0 + (h - size * 0.72) / 2.0 };
     let mut out = c.into_bytes();
-    out.extend(
-        format!("BT\n{}/HelvB {} Tf\n1 0 0 1 {} {} Tm ", rg(text_col), n(size), n(text_area.0 + (text_area.1 - text_area.0 - tw) / 2.0), n(ty))
-            .bytes(),
-    );
-    out.extend(literal(&win_ansi(label)));
-    out.extend_from_slice(b" Tj\n");
+    let mut fonts = Dict::new();
+    let tx = text_area.0 + (text_area.1 - text_area.0 - tw) / 2.0;
+    out.extend(format!("BT\n{}/HelvB {} Tf\n", rg(text_col), n(size)).bytes());
+    out.extend(super::show_line(&mut fonts, bold, "HelvB", label, [tx, ty], size));
     if let Some(b) = by {
         let mut s = by_h;
         let bw = text_width(b, s);
@@ -371,11 +373,9 @@ pub(super) fn stamp(label: &str, sign_here: bool, rect: [f64; 4], col: Rgb, by: 
             s *= (text_area.1 - text_area.0 - 4.0) / bw;
         }
         let bw = text_width(b, s);
-        out.extend(
-            format!("/Helv {} Tf\n1 0 0 1 {} {} Tm ", n(s), n(text_area.0 + (text_area.1 - text_area.0 - bw) / 2.0), n(y0 + h * 0.18)).bytes(),
-        );
-        out.extend(literal(&win_ansi(b)));
-        out.extend_from_slice(b" Tj\n");
+        let x = text_area.0 + (text_area.1 - text_area.0 - bw) / 2.0;
+        out.extend(format!("/Helv {} Tf\n", n(s)).bytes());
+        out.extend(super::show_line(&mut fonts, pdfcraft_fonts::Std14::Helvetica, "Helv", b, [x, y0 + h * 0.18], s));
     }
     out.extend_from_slice(b"ET\n");
     let font = |base: &str| {
@@ -386,7 +386,6 @@ pub(super) fn stamp(label: &str, sign_here: bool, rect: [f64; 4], col: Rgb, by: 
         f.set(b"Encoding".to_vec(), Object::name("WinAnsiEncoding"));
         Object::Dict(f)
     };
-    let mut fonts = Dict::new();
     fonts.set(b"HelvB".to_vec(), font("Helvetica-Bold"));
     fonts.set(b"Helv".to_vec(), font("Helvetica"));
     res.set(b"Font".to_vec(), Object::Dict(fonts));
