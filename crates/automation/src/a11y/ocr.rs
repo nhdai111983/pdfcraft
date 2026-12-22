@@ -11,22 +11,25 @@ impl Automation {
         if let Some(d) = a.opt_num("dpi")? {
             settings.dpi = d.clamp(72.0, 600.0) as f32;
         }
-        if let Some(l) = a.opt_str("language")? {
-            if !pdfcraft_engine::ocr::LANGUAGES.iter().any(|x| x.0 == l) {
-                return Err(ToolError::InvalidArgs(format!(
-                    "unsupported language {l:?} (supported: {})",
-                    pdfcraft_engine::ocr::LANGUAGES.iter().map(|(c, _)| *c).collect::<Vec<_>>().join(", ")
-                )));
-            }
-            settings.language = l.into();
-        }
-        if let Some(e) = a.opt_str("engine")? {
-            settings.engine = match e.trim().to_ascii_lowercase().as_str() {
+        let asked = match a.opt_str("engine")? {
+            Some(e) => Some(match e.trim().to_ascii_lowercase().as_str() {
                 "ocrs" => EngineChoice::Ocrs,
                 "tesseract" => EngineChoice::Tesseract,
                 "auto" | "automatic" | "ensemble" => EngineChoice::Auto,
                 other => return Err(ToolError::InvalidArgs(format!("unsupported engine {other:?} (ocrs, tesseract or auto)"))),
-            };
+            }),
+            None => None,
+        };
+        settings.engine = asked.unwrap_or(settings.engine);
+        if let Some(l) = a.opt_str("language")? {
+            // NexusOffice: a language is one an engine that can run reads (ocr_status lists them).
+            // The built-in engine's are taken as before, whatever engine is named; any other
+            // asks the Tesseract probe, and the job runs on the engine that reads it.
+            if !pdfcraft_engine::ocr::LANGUAGES.iter().any(|x| x.0 == l) {
+                let languages = pdfcraft_engine::ocr::tool_languages();
+                settings.engine = pdfcraft_engine::ocr::engine_for_language(l, asked, &languages).map_err(ToolError::InvalidArgs)?;
+            }
+            settings.language = l.into();
         }
         settings.strategy = match a.opt_str("strategy")? {
             Some(s) => match s.trim().to_ascii_lowercase().as_str() {
@@ -522,7 +525,7 @@ impl Automation {
     pub(crate) fn ocr_status(&self) -> Result<Value> {
         use pdfcraft_engine::ocr;
         let dirs: Vec<String> = ocr::Models::search_dirs().iter().map(|d| d.to_string_lossy().into_owned()).collect();
-        let langs: Vec<Value> = ocr::LANGUAGES.iter().map(|(c, n)| json!({ "code": c, "name": n })).collect();
+        let langs: Vec<Value> = ocr::tool_languages().iter().map(|l| json!({ "code": l.code, "name": l.name, "engines": l.engines })).collect();
         let engines: Vec<Value> = ocr::engines_status()
             .iter()
             .map(|e| {
