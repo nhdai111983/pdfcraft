@@ -107,9 +107,9 @@ pub(super) fn format_tab(ui: &mut egui::Ui, d: &mut FieldDraft, t: &crate::theme
                 });
                 ui.end_row();
                 ui.label(tl!("Negative number style:"));
-                craft_ui::ComboBox::from_id_salt("fmt-neg").selected_text(NEGATIVES[(*neg).min(3) as usize]).show_ui(ui, |ui| {
+                craft_ui::ComboBox::from_id_salt("fmt-neg").selected_text(tl!(NEGATIVES[(*neg).min(3) as usize])).show_ui(ui, |ui| {
                     for (i, s) in NEGATIVES.iter().enumerate() {
-                        ui.selectable_value(neg, i as u8, *s);
+                        ui.selectable_value(neg, i as u8, tl!(*s));
                     }
                 });
                 ui.end_row();
