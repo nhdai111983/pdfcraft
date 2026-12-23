@@ -284,7 +284,9 @@ pub(crate) const NEXUS_VI: &[(&str, &str)] = &[
     ("Rich Text Format…", "Định dạng RTF…"),
     ("Rotate left", "Xoay trái"),
     ("Rotate right", "Xoay phải"),
-    ("Rotate…", "Xoay…"),
+    // No "…" on the strip, where it reads as a label cut short (QC 2026-12-23).
+    ("Rotate…", "Xoay nhiều trang"),
+    ("PDF/A…", "Chuẩn PDF/A"),
     ("Saved", "Đã lưu"),
     ("Scale", "Tỉ lệ"),
     ("Select", "Chọn"),
