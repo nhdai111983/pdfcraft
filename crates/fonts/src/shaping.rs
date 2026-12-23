@@ -113,8 +113,18 @@ fn latin_font(face: crate::Std14) -> Option<&'static FontRef<'static>> {
     FACES[slot].get_or_init(|| FontRef::new(font.bytes).ok()).as_ref()
 }
 
-/// Whether [`crate::latin_face`] of `face` has a glyph for `c` (a tab is a space).
+/// A letter of another script than Latin. The faces hold Greek and Cyrillic too, but a value in
+/// those keeps to the field's own font: date formats fall back to English names where it has none.
+fn other_script(c: char) -> bool {
+    c.is_alphabetic() && !matches!(u32::from(c), 0..=0x024F | 0x1E00..=0x1EFF)
+}
+
+/// Whether [`crate::latin_face`] of `face` draws `c`: a Latin letter, a mark, a digit or a sign it
+/// has a glyph for (a tab is a space).
 pub fn latin_has(face: crate::Std14, c: char) -> bool {
+    if other_script(c) {
+        return false;
+    }
     let c = if c == '\t' { ' ' } else { c };
     latin_font(face).and_then(|f| f.charmap().map(c)).is_some_and(|g| g.to_u32() != 0)
 }
