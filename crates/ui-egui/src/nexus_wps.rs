@@ -227,10 +227,11 @@ pub(crate) const NEXUS_VI: &[(&str, &str)] = &[
     ("Bookmarks from structure", "Dấu trang theo cấu trúc"),
     ("Camera image", "Ảnh chụp"),
     ("Choose a PDF on this computer", "Chọn một tệp PDF trên máy này"),
-    ("Clear marks", "Xóa dấu"),
+    ("Clear marks", "Bỏ dấu che"),
     ("Continuous", "Cuộn liên tục"),
     ("Cover page", "Trang bìa"),
-    ("Crop", "Cắt trang"),
+    // Not "Cắt trang", which Cut pages said too (QC 2026-12-23).
+    ("Crop", "Xén lề trang"),
     ("Detect fields", "Nhận diện trường"),
     ("Drop-down", "Danh sách thả xuống"),
     ("Edit the text in Nexus Docs or Word", "Sửa chữ trong Nexus Docs hoặc trình soạn thảo khác"),
