@@ -125,3 +125,34 @@ fn replace_changes_the_highlighted_match() {
     let s = h.state();
     assert_eq!(s.session.get(s.views[0].id).unwrap().can_undo(), Some("Edit text"));
 }
+
+/// Tab in the find field goes to "Replace with", and Shift+Tab comes back, so both can be filled
+/// from the keyboard: the buttons between them are not in the way.
+#[test]
+fn tab_moves_between_the_find_and_replace_fields() {
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(|_cc| {
+        let mut app = PdfCraftApp::new();
+        app.set_option("language", "en").unwrap();
+        app.open_bytes("cats.pdf", None, fixture()).expect("opens");
+        app
+    });
+    h.run_steps(4);
+    assert!(h.state_mut().execute("edit.replace"));
+    h.run_steps(3);
+    let fields = |h: &Harness<'static, PdfCraftApp>| h.state().views[0].find.as_ref().map(|f| (f.query.clone(), f.replacement.clone()));
+    // The empty find field has the keyboard.
+    h.event(egui::Event::Text("cat".into()));
+    h.run_steps(2);
+    h.key_press(Key::Tab);
+    h.run_steps(2);
+    h.event(egui::Event::Text("dog".into()));
+    h.run_steps(2);
+    assert_eq!(fields(&h), Some(("cat".into(), "dog".into())), "Tab went to the replace field");
+    h.key_press_modifiers(Modifiers::SHIFT, Key::Tab);
+    h.run_steps(2);
+    h.event(egui::Event::Text("bird".into()));
+    h.run_steps(2);
+    let (query, replacement) = fields(&h).unwrap();
+    assert_eq!(replacement, "dog", "Shift+Tab left the replace field");
+    assert!(query.contains("bird"), "and went back to the find field: {query:?}");
+}

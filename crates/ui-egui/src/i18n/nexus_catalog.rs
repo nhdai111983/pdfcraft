@@ -15,6 +15,19 @@ use std::sync::LazyLock;
 
 /// (English key, Vietnamese).
 const ROWS: &[(&str, &str)] = &[
+    // QC 2026-12-23. Redaction is "che" (to cover) everywhere, as the strip's "Tìm và che" says:
+    // craft-i18n's "Xóa nội dung nhạy cảm" and "đánh dấu xóa" read as deleting.
+    ("Redact", "Che nội dung"),
+    ("Redact pages", "Che cả trang"),
+    ("Redact a PDF", "Che nội dung trong PDF"),
+    ("Find text and redact", "Tìm và đánh dấu che"),
+    ("Mark for redaction", "Đánh dấu để che"),
+    // The search's ready-made patterns (phone numbers, e-mail addresses, dates): craft-i18n's
+    // "Họa tiết" is an ornament.
+    ("Patterns", "Mẫu có sẵn"),
+    // Cutting pages (to paste them) and cropping them both read "Cắt trang".
+    ("Cut pages", "Cắt để dán"),
+    ("Crop pages", "Xén lề trang"),
     // Nexus wording (nx `vi.tsv`, 2026-10): "Lưu thay đổi", not "Lưu các thay đổi" (the save
     // prompt reads shorter and as the other Nexus apps word it).
     ("Save changes?", "Lưu thay đổi?"),
@@ -173,7 +186,8 @@ const ROWS: &[(&str, &str)] = &[
     ("Skip", "Bỏ qua"),
     (
         "Text can't be recognized yet: PdfCraft's recognition data is missing. Reinstall PdfCraft to add it.",
-        "Chưa thể nhận dạng văn bản vì thiếu dữ liệu nhận dạng. Hãy cài đặt lại Nexus PDF để bổ sung.",
+        // The suite has no "Nexus PDF" installer of its own to run again (QC 2026-12-23).
+        "Chưa nhận dạng được vì máy chưa có dữ liệu nhận dạng chữ. Cài Tesseract kèm gói tiếng Việt, rồi mở lại hộp này.",
     ),
     (
         "Exported to {path}. Pages {pages} are scans whose text has not been recognized, so their words are missing: run Recognize text first.",
@@ -353,7 +367,7 @@ const ROWS: &[(&str, &str)] = &[
     ("Fixed 1 hairline on 1 page", "Đã sửa 1 đường siêu mảnh trên 1 trang"),
     ("Fixed {n} hairlines on 1 page", "Đã sửa {n} đường siêu mảnh trên 1 trang"),
     ("{font}, {size} pt", "{font}, {size} pt"),
-    ("The image is marked for redaction. Apply it with Redact a PDF", "Ảnh đã được đánh dấu xóa. Hãy áp dụng bằng Xóa nội dung nhạy cảm trong PDF"),
+    ("The image is marked for redaction. Apply it with Redact a PDF", "Ảnh đã được đánh dấu che. Hãy áp dụng bằng Che nội dung trong PDF"),
     (
         "Signed and saved, but the form's postSign script couldn't finish: {e}",
         "Đã ký và lưu, nhưng mã lệnh sau khi ký của biểu mẫu chưa chạy xong: {e}",
@@ -493,6 +507,30 @@ mod tests {
         assert!(welcome.contains("Nexus PDF") && !welcome.contains("PdfCraft"), "{welcome}");
         assert_eq!(tr(vi, "Export to Word…"), "Xuất ra DOCX…");
         assert_eq!(tr(Lang::EN, "About PdfCraft"), "About Nexus PDF");
+    }
+
+    /// Words the QC of 2026-12-23 found wrong or said three ways: redaction says "che" (cover),
+    /// the search's ready-made patterns are not "Họa tiết" (ornament), cropping is not cutting,
+    /// and missing recognition data doesn't ask for a "Nexus PDF" installer the suite hasn't got.
+    #[test]
+    fn redaction_patterns_cropping_and_recognition_are_said_plainly() {
+        if !crate::i18n::needs_catalogs() {
+            return;
+        }
+        let Some(vi) = Lang::from_code("vi") else { panic!("the Vietnamese catalog is embedded") };
+        for (en, want) in [
+            ("Patterns", "Mẫu có sẵn"),
+            ("Find text and redact", "Tìm và đánh dấu che"),
+            ("Mark all", "Đánh dấu tất cả"),
+            ("Redact", "Che nội dung"),
+            ("Redact pages", "Che cả trang"),
+            ("Cut pages", "Cắt để dán"),
+            ("Crop pages", "Xén lề trang"),
+        ] {
+            assert_eq!(tr(vi, en), want, "{en:?}");
+        }
+        let missing = tr(vi, "Text can't be recognized yet: PdfCraft's recognition data is missing. Reinstall PdfCraft to add it.");
+        assert!(missing.contains("Tesseract") && !missing.contains("Nexus PDF") && !missing.contains("cài đặt lại"), "{missing}");
     }
 
     /// Each plural row keeps the `{placeholders}` of its English forms, and `trn` says it.
