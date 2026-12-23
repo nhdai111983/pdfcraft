@@ -312,6 +312,11 @@ pub(super) fn find_bar(view: &mut DocView, pages: usize, area: Rect, editing: bo
                         if r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                             close = true;
                         }
+                        // Tab goes on to "Replace with", not to the buttons between the two fields
+                        // (egui has taken the focus from the field by now, for the next button).
+                        if editing && find.replacing && r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Tab) && !i.modifiers.shift) {
+                            find.focus_replace = true;
+                        }
                         let status = if find.query.trim().is_empty() {
                             String::new()
                         } else if find.matches.is_empty() {
@@ -373,6 +378,12 @@ pub(super) fn find_bar(view: &mut DocView, pages: usize, area: Rect, editing: bo
                             if find.focus_replace {
                                 r.request_focus();
                                 find.focus_replace = false;
+                            }
+                            // Shift+Tab goes back to the find field. The focus moves next frame,
+                            // after egui's own step back to the button before this field.
+                            if r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Tab) && i.modifiers.shift) {
+                                find.focus = true;
+                                ui.ctx().request_repaint();
                             }
                             let searched = !find.case_query.trim().is_empty();
                             // Enter in the field replaces the highlighted match, as the button does.
