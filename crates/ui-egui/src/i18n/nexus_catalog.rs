@@ -673,6 +673,11 @@ const ROWS: &[(&str, &str)] = &[
     ("Remove \"{name}\" from this list? The file itself is not deleted.", "Bỏ \"{name}\" khỏi danh sách này? Tệp không bị xóa."),
     ("1,234.01 (red)", "1,234.01 (đỏ)"),
     ("(1,234.01) (red)", "(1,234.01) (đỏ)"),
+    // Committing typed text while the form's scripts bring another document forward (#10970).
+    (
+        "The form's scripts switched to another document, so your text was not added. It is still in its box: try again.",
+        "Kịch bản của biểu mẫu đã chuyển sang tài liệu khác nên chữ bạn gõ chưa được thêm. Chữ vẫn còn trong khung, hãy thử lại.",
+    ),
 ];
 
 /// Plural messages (`trn`) the Vietnamese catalog lacks: (English one, English other,

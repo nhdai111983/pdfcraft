@@ -1050,7 +1050,30 @@ impl PdfCraftApp {
             }
             self.active = Some(i);
         }
-        self.commit_form_typing() && self.commit_open_fill_text(i, id) && self.commit_open_text_edits(i, id)
+        let Some(key) = self.views.get(i).map(|v| v.pane.key) else { return true };
+        if !self.commit_form_typing() {
+            return false;
+        }
+        // The form's scripts can bring another document forward (a check box's click opening an
+        // attached PDF): the open text boxes still belong to this tab.
+        let Some(i) = self.tab_with_key(key) else { return false };
+        let committed = self.commit_open_fill_text(i, id) && self.commit_open_text_edits(i, id);
+        if !committed && !self.is_active_document(id) {
+            // `apply_typed_text` refused: show the box that still holds the text.
+            self.active = Some(i);
+            self.notify_tr("The form's scripts switched to another document, so your text was not added. It is still in its box: try again.");
+        }
+        committed
+    }
+
+    fn is_active_document(&self, id: pdfcraft_engine::DocId) -> bool {
+        self.active_ids().is_some_and(|(_, active)| active == id)
+    }
+
+    /// [`Self::apply_edit`] for text typed in document `id`: refused when another document is
+    /// active, which would get the text instead (#10970). The caller keeps the text in its box.
+    fn apply_typed_text(&mut self, id: pdfcraft_engine::DocId, edit: Edit) -> bool {
+        self.is_active_document(id) && self.apply_edit(edit)
     }
 
     /// The Edit a PDF ▸ Text boxes (new text, and a paragraph open for editing) commit on
@@ -1064,8 +1087,8 @@ impl PdfCraftApp {
         let (draft, select_added, editor) = (view.content.draft.clone(), view.content.select_added, view.line_editor.clone());
         let added = view.content.finish_draft(doc.added());
         let paragraph = view.line_editor.take_if(|ed| ed.has_changes()).and_then(crate::edit_text_ui::finished_edit);
-        let added_ok = added.is_none_or(|edit| self.apply_edit(edit));
-        let paragraph_ok = paragraph.is_none_or(|edit| self.apply_edit(edit));
+        let added_ok = added.is_none_or(|edit| self.apply_typed_text(id, edit));
+        let paragraph_ok = paragraph.is_none_or(|edit| self.apply_typed_text(id, edit));
         if let Some(view) = self.views.get_mut(i) {
             if !added_ok {
                 (view.content.draft, view.content.select_added) = (draft, select_added);
@@ -1092,7 +1115,7 @@ impl PdfCraftApp {
         let rotation = self.session.get(id).map_or(0, |doc| crate::comments::page_rotation(&doc.info, tb.page));
         let look = crate::fill_sign::TypedLook { color: tb.color, border: tb.border };
         let edit = crate::fill_sign::typed_with(tb.page, tb.at, &text, tb.size, rotation, &author, look);
-        if self.apply_edit(edit) {
+        if self.apply_typed_text(id, edit) {
             if let Some(view) = self.views.get_mut(i) {
                 view.fill_text = None;
             }
