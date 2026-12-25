@@ -207,7 +207,9 @@ fn vi_form(a: &mut Automation, doc: u64) -> Value {
     ok(a, "form_add_field", list);
     let mut button = field("gui", "button", 360, 24);
     button["caption"] = json!("Gửi đơn đăng ký");
-    ok(a, "form_add_field", button);
+    // Flattening leaves buttons out and text extraction their captions, so: nothing it can't draw.
+    let out = ok(a, "form_add_field", button);
+    assert!(out.get("warnings").is_none(), "{out}");
     ok(
         a,
         "form_fill",
@@ -217,8 +219,8 @@ fn vi_form(a: &mut Automation, doc: u64) -> Value {
     )
 }
 
-const FORM_WORDS: [&str; 9] =
-    ["Nguyễn Văn Ước", "Phạm Thị Hường", "Ế Ẫ Ổ Ữ", "Số 12, đường Lê Lợi", "Đà Nẵng", "Quận Bình Thạnh", "Thủ Đức", "Gò Vấp", "Gửi đơn đăng ký"];
+const FORM_WORDS: [&str; 8] =
+    ["Nguyễn Văn Ước", "Phạm Thị Hường", "Ế Ẫ Ổ Ữ", "Số 12, đường Lê Lợi", "Đà Nẵng", "Quận Bình Thạnh", "Thủ Đức", "Gò Vấp"];
 
 /// Every kind of field draws Vietnamese whole, with nothing reported, in a saved file opened again
 /// with its fields and in a flattened one.
@@ -239,8 +241,7 @@ fn every_kind_of_field_draws_vietnamese_saved_or_flattened() {
             ok(&mut again, "doc_flatten", json!({ "doc": doc }));
         }
         let text = page_text(&mut again, doc)[0].clone();
-        // (Text extraction leaves a button's caption out until it is part of the page.)
-        for want in FORM_WORDS.into_iter().filter(|w| flat || *w != "Gửi đơn đăng ký") {
+        for want in FORM_WORDS {
             assert!(text.contains(want), "flattened {flat}: {want:?} in {text:?}");
         }
         // A comb's cells are apart: its letters, not its words.

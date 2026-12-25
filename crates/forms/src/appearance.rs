@@ -8,7 +8,8 @@
 //! The `/DA` font is used when the form's `/DR` defines it as a simple font that can encode the
 //! displayed text (using its own encoding and Differences), or as a composite font with a
 //! predefined Unicode CMap such as `UniJIS-UTF16-H`, as Japanese forms use. Otherwise (unsupported
-//! characters, other composite fonts, missing resources) Helvetica is used. Text the chosen font
+//! characters, other composite fonts, missing resources) Helvetica is used. NexusOffice: a line or list
+//! option with a Vietnamese letter that font lacks is drawn in a face that has it ([`Writer`]). Text the chosen font
 //! can't hold (outside WinAnsi in Helvetica, or beyond U+FFFF in a UCS-2 CMap) is drawn as `?`, as
 //! Acrobat keeps a value its field font can't show: the value itself is stored as typed,
 //! [`field_appearance_drawn`] returns the first such character, and the caller marks the widget
@@ -416,6 +417,20 @@ impl<'a> Writer<'a> {
         Self { enc: &FontText::WinAnsi, own: false, look, thai, every: false }
     }
 
+    /// The writer for what field `f` shows for `text`: each line or list option on its own, so one
+    /// no font here can draw leaves the others as they are.
+    fn for_field(f: &Field, dr: Option<&'a FontText>, look: Std14, text: &str) -> Self {
+        let lines: Vec<&str> = match f.kind {
+            FieldKind::List => f.options.iter().map(|(_, display)| display.as_str()).collect(),
+            FieldKind::Text if f.has(flags::MULTILINE) => text.split(['\n', '\r']).collect(),
+            _ => vec![text],
+        };
+        let mut writer = Self::new(dr, look, &lines, matches!(f.kind, FieldKind::Text | FieldKind::Combo) && !f.is_comb());
+        // A comb field's cells hold one character each: composed ones, all in one face.
+        writer.every = f.is_comb() && writer.wants_latin(text);
+        writer
+    }
+
     /// Whether the font can write what [`Self::pieces`] leaves it of `line`. In a line drawn in
     /// the Vietnamese face, what no font here can write doesn't count: it is a `?` in any.
     fn leaves_enough(&self, line: &str) -> bool {
@@ -474,11 +489,6 @@ impl<'a> Writer<'a> {
     /// for a line in the font alone.
     fn ink(&self, line: &str) -> Option<[f64; 2]> {
         shaped_text::pieces_reach(&self.pieces(line)).map(|[lo, hi]| [lo.min(-0.207), hi.max(0.718)])
-    }
-
-    /// The first character of `line` drawn as `?`.
-    fn missing(&self, line: &str) -> Option<char> {
-        first_missing(self.enc, &self.pieces(line))
     }
 }
 
@@ -928,12 +938,13 @@ pub fn value_overflow(doc: &Document, f: &Field, w: &Widget) -> Option<Overflow>
     field_appearance_fit(doc, f, w, &f.value, true).2
 }
 
-/// Whether `text` draws in widget `wd` of `f` with no `?`, as [`field_appearance_fit`] picks its
-/// fonts (Thai aside, which the Helvetica stand-in lacks).
+/// Whether `text` draws in widget `wd` of `f` with no `?`: in the field's `/DR` font when that
+/// holds it, or else in the Helvetica (WinAnsi) stand-in. It is asked for date names, which have an
+/// English form to fall back on, so the face that draws Vietnamese values doesn't count.
 fn draws(doc: &Document, f: &Field, wd: &Dict, text: &str) -> bool {
     let da = parse_da(wd.get(b"DA").and_then(|o| doc.resolve(o).as_string().map(|s| s.to_text())).as_deref().unwrap_or(&f.da));
-    let dr = dr_font(doc, &da.font);
-    Writer::new(dr.as_ref().map(|(_, enc)| enc), look_of(doc, &da.font), &[text], false).missing(text).is_none()
+    let enc = dr_font(doc, &da.font).map(|(_, enc)| enc).filter(|enc| enc.can_encode(text)).unwrap_or(FontText::WinAnsi);
+    enc.first_unencodable(text).is_none()
 }
 
 /// Why text field `f` can't take `text`: it has Thai that a widget's font can't hold and this
@@ -983,17 +994,7 @@ fn field_appearance_fit(doc: &Document, f: &Field, w: &Widget, values: &[String]
     };
     let text = if f.has(flags::PASSWORD) { "*".repeat(text.chars().count()) } else { text };
     let dr = dr_font(doc, &da.font);
-    // Each line or list option is written on its own: one no font here can draw leaves the
-    // others as they are.
-    let lines: Vec<&str> = match f.kind {
-        FieldKind::List => f.options.iter().map(|(_, display)| display.as_str()).collect(),
-        FieldKind::Text if f.has(flags::MULTILINE) => text.split(['\n', '\r']).collect(),
-        _ => vec![&text],
-    };
-    let thai = matches!(f.kind, FieldKind::Text | FieldKind::Combo) && !f.is_comb();
-    let mut writer = Writer::new(dr.as_ref().map(|(_, enc)| enc), look_of(doc, &da.font), &lines, thai);
-    // A comb field's cells hold one character each: composed ones, all in one face.
-    writer.every = f.is_comb() && writer.wants_latin(&text);
+    let writer = Writer::for_field(f, dr.as_ref().map(|(_, enc)| enc), look_of(doc, &da.font), &text);
     let text = if writer.every { pdfcraft_fonts::unicode_face::compose(&text).into_owned() } else { text.clone() };
     let (font_name, font_obj) = match &dr {
         Some((o, _)) if writer.own => (da.font.clone(), o.clone()),
