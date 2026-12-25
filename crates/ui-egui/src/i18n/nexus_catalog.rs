@@ -15,6 +15,27 @@ use std::sync::LazyLock;
 
 /// (English key, Vietnamese).
 const ROWS: &[(&str, &str)] = &[
+    // The standard stamps, placed with these words (`Shape::Stamp::text`).
+    ("APPROVED", "ĐÃ DUYỆT"),
+    ("COMPLETED", "HOÀN THÀNH"),
+    ("CONFIDENTIAL", "MẬT"),
+    ("DRAFT", "BẢN NHÁP"),
+    ("FINAL", "BẢN CUỐI"),
+    ("FOR COMMENT", "XIN Ý KIẾN"),
+    ("FOR PUBLIC RELEASE", "ĐƯỢC CÔNG BỐ"),
+    ("INFORMATION ONLY", "ĐỂ THAM KHẢO"),
+    ("NOT APPROVED", "KHÔNG DUYỆT"),
+    ("NOT FOR PUBLIC RELEASE", "KHÔNG CÔNG BỐ"),
+    ("PRELIMINARY RESULTS", "KẾT QUẢ SƠ BỘ"),
+    ("VOID", "HỦY BỎ"),
+    ("ACCEPTED", "CHẤP NHẬN"),
+    ("INITIAL HERE", "KÝ NHÁY TẠI ĐÂY"),
+    ("REJECTED", "TỪ CHỐI"),
+    ("SIGN HERE", "KÝ TẠI ĐÂY"),
+    ("WITNESS", "NGƯỜI LÀM CHỨNG"),
+    ("RECEIVED", "ĐÃ NHẬN"),
+    ("REVIEWED", "ĐÃ XEM XÉT"),
+    ("REVISED", "ĐÃ SỬA ĐỔI"),
     // "Chứng thư số" is what Vietnamese law and the certificate providers call a digital ID.
     ("Choose a digital ID.", "Chọn một chứng thư số."),
     ("Choose the digital ID that you want to use for signing:", "Chọn chứng thư số mà bạn muốn dùng để ký:"),

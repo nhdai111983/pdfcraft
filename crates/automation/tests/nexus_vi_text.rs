@@ -172,7 +172,7 @@ fn vietnamese_comments_stamps_and_form_fields_are_drawn_whole() {
     ok(
         &mut a,
         "comment_add",
-        json!({ "doc": doc, "page": 1, "type": "stamp", "stamp": "approved", "dynamic": true, "at": [200, 140], "author": "Nguyễn Hữu Thế" }),
+        json!({ "doc": doc, "page": 1, "type": "stamp", "stamp": "approved", "dynamic": true, "stamp_text": "ĐÃ DUYỆT", "at": [200, 140], "author": "Nguyễn Hữu Thế" }),
     );
     ok(&mut a, "form_add_field", json!({ "doc": doc, "page": 1, "type": "text", "name": "ten", "rect": [30, 200, 420, 230] }));
     ok(&mut a, "form_fill", json!({ "doc": doc, "values": { "ten": "Đặng Thị Ngọc Ẩn" } }));
@@ -181,7 +181,7 @@ fn vietnamese_comments_stamps_and_form_fields_are_drawn_whole() {
     ok(&mut a, "doc_save", json!({ "doc": doc, "path": "ra.pdf" }));
     let again = ok(&mut a, "doc_open", json!({ "path": "ra.pdf" }))["doc"].as_u64().unwrap();
     let text = page_text(&mut a, again)[0].replace('\n', " ");
-    for want in [VI, "APPROVED", "Nguyễn Hữu Thế", "Đặng Thị Ngọc Ẩn"] {
+    for want in [VI, "ĐÃ DUYỆT", "Nguyễn Hữu Thế", "Đặng Thị Ngọc Ẩn"] {
         assert!(text.contains(want), "{want:?} in {text:?}");
     }
     assert!(!text.contains('?'), "{text:?}");
@@ -303,5 +303,35 @@ fn fill_and_sign_text_keeps_its_marks_with_and_without_flattening() {
             ok(&mut again, "doc_flatten", json!({ "doc": doc }));
             assert!(page_text(&mut again, doc)[0].contains("Nguyễn Văn Ước – đã ký"));
         }
+    }
+}
+
+/// A stamp that says Vietnamese words is as wide as they need, and writes its name and time the
+/// Vietnamese way when asked; words too long, or no font here draws, are said, not dropped.
+#[test]
+fn stamps_say_vietnamese_words() {
+    let dir = Dir::new("stamps");
+    let mut a = auto(&dir).with_clock(|| 1_700_000_000);
+    let doc = ok(&mut a, "doc_open", json!({ "path": "blank.pdf" }))["doc"].as_u64().unwrap();
+    let stamp = |words: &str, y: u32| json!({ "doc": doc, "page": 1, "type": "stamp", "stamp": "approved", "dynamic": true, "stamp_text": words, "stamp_language": "vi", "at": [200, y], "author": "Nguyễn Hữu Thế" });
+    let out = ok(&mut a, "comment_add", stamp("ĐÃ DUYỆT", 60));
+    assert!(out.get("warnings").is_none(), "{out}");
+    ok(&mut a, "comment_add", stamp("KHÔNG CÔNG BỐ RA NGOÀI", 140));
+    let width = |c: &Value| {
+        let r: Vec<f64> = c["rect"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
+        r[2] - r[0]
+    };
+    let list = ok(&mut a, "comment_list", json!({ "doc": doc }));
+    let stamps = list["comments"].as_array().unwrap();
+    assert!(width(&stamps[1]) > width(&stamps[0]), "longer words, a wider stamp: {list}");
+    let out = ok(&mut a, "comment_add", stamp("张", 220));
+    assert!(out["warnings"].to_string().contains("U+5F20"), "{out}");
+    ok(&mut a, "edit_undo", json!({ "doc": doc }));
+    let err = a.call("comment_add", &stamp(&"Đ".repeat(65), 220)).unwrap_err().to_string();
+    assert!(err.contains("64"), "{err}");
+    ok(&mut a, "doc_flatten", json!({ "doc": doc }));
+    let text = page_text(&mut a, doc)[0].clone();
+    for want in ["ĐÃ DUYỆT", "Nguyễn Hữu Thế, 22:13 14/11/2023"] {
+        assert!(text.contains(want), "{want:?} in {text:?}");
     }
 }

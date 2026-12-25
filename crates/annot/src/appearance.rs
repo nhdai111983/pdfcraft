@@ -29,6 +29,12 @@ pub fn text_width_in(face: pdfcraft_fonts::Std14, text: &str, size: f64) -> f64 
     shaped_text::width_in(face, text, size, |s, size| face.text_width(s, size))
 }
 
+/// The width of a stamp's `label` in bold at `size`: Helvetica's bold is about 1.12 times as wide
+/// as its regular; the face that draws Vietnamese is measured itself.
+pub fn stamp_label_width(label: &str, size: f64) -> f64 {
+    if shaped_text::needs_shaping(label) { text_width_in(pdfcraft_fonts::Std14::HelveticaBold, label, size) } else { text_width(label, size) * 1.12 }
+}
+
 /// NexusOffice: a line of `text` in the standard `face`, inside `BT … ET` with that font selected
 /// at `size`, from `x` on baseline `y`: letters WinAnsi lacks (Vietnamese) come from the face's
 /// Unicode companion, whose fonts go into `fonts` (the form's font resources).
@@ -568,6 +574,9 @@ pub fn undrawable_text(d: &Dict) -> Option<(&'static str, char)> {
         b"Line" if !d.contains(b"PCMeasureValue") => ("the line's caption", line_caption(d)?),
         b"Line" | b"PolyLine" | b"Polygon" => ("the measurement label", text(b"PCMeasureValue")?),
         b"Stamp" if matches!(d.get(b"PCStamp"), Some(Object::Bool(true))) || d.contains(b"PCPicture") => {
+            if let Some(c) = text(b"PCStampText").and_then(|t| shaped_text::first_undrawable_in(pdfcraft_fonts::Std14::HelveticaBold, &t)) {
+                return Some(("the stamp's text", c));
+            }
             ("the stamp's \"By\" line", text(b"PCByLine")?)
         }
         // Drawn in Helvetica when the redaction is applied: refused when it is marked.
@@ -1412,7 +1421,21 @@ fn draw_stamp(context: &AppearanceContext<'_>, mut drawing: AppearanceDrawing) -
             let kind = crate::StampKind::from_name(other)?;
             let by = d.get(b"PCByLine").and_then(|o| o.as_string()).map(PdfString::to_text);
             let sign_here = kind.group() == crate::StampGroup::SignHere;
-            return Some(turned(stamp(kind.label(), sign_here, draw, stroke.unwrap_or(kind.color()), by.as_deref(), opacity, res)));
+            // NexusOffice: a stamp placed in another language says its own words.
+            let said = d
+                .get(b"PCStampText")
+                .and_then(Object::as_string)
+                .map(PdfString::to_text)
+                .filter(|t| !t.trim().is_empty() && t.chars().count() <= crate::MAX_STAMP_TEXT);
+            return Some(turned(stamp(
+                said.as_deref().unwrap_or(kind.label()),
+                sign_here,
+                draw,
+                stroke.unwrap_or(kind.color()),
+                by.as_deref(),
+                opacity,
+                res,
+            )));
         }
     }
     if turn != 0 {
