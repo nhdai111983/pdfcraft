@@ -161,6 +161,40 @@ fn redacted_type3_glyph_and_exclusive_resources_do_not_survive_full_save() {
     assert!(t3_xo.contains(b"ImB"), "Type 3 font resources lost surviving image ImB");
 }
 
+/// NexusOffice: a Type 3 font written directly in a page's or a form's `/Font` dictionary (as
+/// earlier versions saved Vietnamese) is cleaned like one that is an object; one written directly in
+/// a graphics state is still refused, and nothing is taken for redacted.
+#[test]
+fn a_type3_font_written_in_the_resources_is_cleaned_too() {
+    let font = "<< /Type /Font /Subtype /Type3 /FontBBox [0 -200 1000 800] /FontMatrix [0.001 0 0 0.001 0 0] /FirstChar 65 /LastChar 66 \
+                /Widths [500 500] /Encoding << /Differences [65 /A /B] >> /CharProcs << /A 7 0 R /B 8 0 R >> >>";
+    let page = |resources: String, content: &[u8]| {
+        pdf(vec![
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R /Resources 5 0 R >>".to_vec(),
+            stream("", content),
+            resources.into_bytes(),
+            stream(
+                &format!("/Type /XObject /Subtype /Form /BBox [0 0 300 300] /Resources << /Font << /T3 {font} >> >>"),
+                b"BT /T3 10 Tf 10 200 Td (B) Tj ET",
+            ),
+            stream("", b"0 0 500 500 re f % SECRET_GLYPH_A"),
+            stream("", b"0 0 400 400 re f % SURVIVING_GLYPH_B"),
+        ])
+    };
+    let mut doc = page(format!("<< /Font << /T3 {font} >> /XObject << /Fm 6 0 R >> >>"), b"BT /T3 10 Tf 10 100 Td (AB) Tj ET /Fm Do");
+    mark(&mut doc, 0, &[[9.0, 95.0, 14.9, 110.0]], "");
+    assert!(full_save_holds(&doc, b"SECRET_GLYPH_A"));
+    assert_eq!(apply(&mut doc, None).unwrap().glyphs, 1);
+    assert!(!full_save_holds(&doc, b"SECRET_GLYPH_A"), "the redacted glyph is still in the file");
+    assert!(full_save_holds(&doc, b"SURVIVING_GLYPH_B"), "the glyph the page and the form still show was lost");
+
+    let mut doc = page(format!("<< /ExtGState << /G << /Font [{font} 10] >> >> >>"), b"BT /G gs 10 100 Td (AB) Tj ET");
+    mark(&mut doc, 0, &[[9.0, 95.0, 14.9, 110.0]], "");
+    assert!(apply(&mut doc, None).is_err());
+}
+
 /// The surviving glyph B draws a Form whose own resources also name A's image, which the Form
 /// never draws. Pruning only the font's resources left that entry, so the image of the removed
 /// glyph stayed in the file through the Form.
@@ -956,4 +990,125 @@ fn many_names_of_a_redacted_image_are_unlinked_reading_inherited_forms_once() {
     assert_eq!(apply(&mut doc, None).unwrap().images_removed, 1);
     assert!(started.elapsed() < std::time::Duration::from_secs(60), "{:?}", started.elapsed());
     assert!(!full_save_holds(&doc, b"IMAGESECRET"), "an alias kept the removed image reachable");
+}
+
+/// One page draws the image object 7 under the mark as `7 {drawn} R`. A /Pages node with no pages
+/// lists it in its own resources as `7 {node} R`, and a form the page draws outside the mark as
+/// `7 {form} R`, each where given. When `repaired`, the cross-reference row gives object 7
+/// generation 0 and its header generation 1, and both read it (#1143); otherwise both give 0.
+fn image_named_by_two_generations(repaired: bool, drawn: u16, node: Option<u16>, form: Option<u16>) -> Document {
+    let im = |g: Option<u16>| g.map(|g| format!("/Im 7 {g} R")).unwrap_or_default();
+    let image = "/Type /XObject /Subtype /Image /Width 15 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8";
+    let bytes = pdfcraft_testkit::Pdf::new()
+        .objs(vec![
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Kids [3 0 R 8 0 R] /Count 1 >>".to_vec(),
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R /Resources << /XObject << /Im 7 {drawn} R /Fm 9 0 R >> >> >>"
+            )
+            .into_bytes(),
+            stream("", b"q 100 0 0 100 0 0 cm /Im Do Q q 1 0 0 1 200 200 cm /Fm Do Q"),
+            FONT.replace("95 0 R", "6 0 R").into_bytes(),
+            widths(),
+            stream(image, b"TWOGENERATIONS!"),
+            format!("<< /Type /Pages /Parent 2 0 R /Kids [] /Count 0 /Resources << /XObject << {} >> >> >>", im(node)).into_bytes(),
+            stream(&format!("/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /XObject << {} >> >>", im(form)), b"0 0 5 5 re f"),
+        ])
+        .build();
+    let bytes = if repaired {
+        let at = bytes.windows(8).position(|w| w == b"\n7 0 obj").unwrap();
+        [&bytes[..at], b"\n7 1 obj", &bytes[at + 8..]].concat()
+    } else {
+        bytes
+    };
+    Document::open(Arc::new(bytes)).unwrap()
+}
+
+/// In a repaired file one object can be read under two generations: the cross-reference row's and
+/// its header's. The page draws the image under one, and a /Pages node with no pages or a form the
+/// page still draws lists it under the other: it loses it, so the image leaves the file.
+#[test]
+fn a_redacted_image_listed_under_its_other_accepted_generation_leaves_the_file() {
+    for (drawn, listed) in [(0, 1), (1, 0)] {
+        for (holder, node, form) in [("a /Pages node", Some(listed), None), ("a form", None, Some(listed))] {
+            let mut doc = image_named_by_two_generations(true, drawn, node, form);
+            assert_eq!(doc.accepted_generations(7), [0, 1], "both generations read the image");
+            mark(&mut doc, 0, &[[0.0, 0.0, 120.0, 120.0]], "");
+            assert_eq!(apply(&mut doc, None).unwrap().images_removed, 1, "drawn as 7 {drawn} R");
+            assert!(content(&doc, 0).contains("/Fm Do"), "the form outside the mark is still drawn");
+            assert!(!full_save_holds(&doc, b"TWOGENERATIONS!"), "drawn as 7 {drawn} R, {holder} lists 7 {listed} R: the image is still reachable");
+        }
+    }
+}
+
+/// In an undamaged file a reference of another generation reads as null, so it doesn't name the
+/// image: the entries that give it are left as they are, while the image leaves the file. The
+/// entries are checked in the document, not the save (which writes an unresolvable reference as
+/// `null` anyway), so that a match by object number alone, which would edit holders that never
+/// named the image, is caught.
+#[test]
+fn a_reference_of_a_generation_the_file_does_not_accept_is_left_as_it_is() {
+    let mut doc = image_named_by_two_generations(false, 0, Some(1), Some(1));
+    assert_eq!(doc.accepted_generations(7), [0]);
+    mark(&mut doc, 0, &[[0.0, 0.0, 120.0, 120.0]], "");
+    assert_eq!(apply(&mut doc, None).unwrap().images_removed, 1);
+    let listed = |r: ObjRef| {
+        let holder = doc.get(r);
+        let holder = match &*holder {
+            Object::Stream(s) => s.dict.clone(),
+            other => other.as_dict().cloned().unwrap(),
+        };
+        let res = doc.resolve(holder.get(b"Resources").unwrap()).as_dict().cloned().unwrap();
+        doc.resolve(res.get(b"XObject").unwrap()).as_dict().and_then(|xo| xo.get(b"Im").cloned())
+    };
+    assert_eq!(listed(ObjRef::new(8, 0)), Some(Object::Ref(ObjRef::new(7, 1))), "the /Pages node's entry");
+    assert_eq!(listed(ObjRef::new(9, 0)), Some(Object::Ref(ObjRef::new(7, 1))), "the form's entry");
+    assert!(!full_save_holds(&doc, b"TWOGENERATIONS!"));
+}
+
+/// One page marks text with the property list object 7 (`7 {drawn} R`), which carries an
+/// /ActualText. A /Pages node with no pages lists it in its own resources as `7 {node} R`, and a
+/// form the page draws outside the mark as `7 {form} R`, each where given. When `repaired`, the
+/// cross-reference row gives object 7 generation 0 and its header generation 1, and both read it.
+fn property_list_named_by_two_generations(drawn: u16, node: Option<u16>, form: Option<u16>) -> Document {
+    let props = |g: Option<u16>| g.map(|g| format!("/Properties << /P0 7 {g} R >>")).unwrap_or_default();
+    let bytes = pdfcraft_testkit::Pdf::new()
+        .objs(vec![
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Kids [3 0 R 8 0 R] /Count 1 >>".to_vec(),
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> /Properties << /P0 7 {drawn} R >> /XObject << /Fm 9 0 R >> >> >>"
+            )
+            .into_bytes(),
+            stream("", b"/Span /P0 BDC BT /F1 10 Tf 10 200 Td (SECRET) Tj ET EMC q 1 0 0 1 200 200 cm /Fm Do Q"),
+            FONT.replace("95 0 R", "6 0 R").into_bytes(),
+            widths(),
+            b"<< /ActualText (TWOGENERATIONS!) >>".to_vec(),
+            format!("<< /Type /Pages /Parent 2 0 R /Kids [] /Count 0 /Resources << {} >> >>", props(node)).into_bytes(),
+            stream(&format!("/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << {} >>", props(form)), b"0 0 5 5 re f"),
+        ])
+        .build();
+    let at = bytes.windows(8).position(|w| w == b"\n7 0 obj").unwrap();
+    let bytes = [&bytes[..at], b"\n7 1 obj", &bytes[at + 8..]].concat();
+    Document::open(Arc::new(bytes)).unwrap()
+}
+
+/// As for an image: the page marks text with a property list under one generation of a repaired
+/// file, and a /Pages node with no pages or a form the page still draws lists it under the other.
+/// Its /ActualText, which carries the redacted text, leaves the file.
+#[test]
+fn a_removed_property_list_listed_under_its_other_accepted_generation_leaves_the_file() {
+    for (drawn, listed) in [(0, 1), (1, 0)] {
+        for (holder, node, form) in [("a /Pages node", Some(listed), None), ("a form", None, Some(listed))] {
+            let mut doc = property_list_named_by_two_generations(drawn, node, form);
+            assert_eq!(doc.accepted_generations(7), [0, 1], "both generations read the property list");
+            mark(&mut doc, 0, &[[5.0, 195.0, 60.0, 212.0]], "");
+            apply(&mut doc, None).unwrap();
+            assert!(content(&doc, 0).contains("/Fm Do"), "the form outside the mark is still drawn");
+            assert!(
+                !full_save_holds(&doc, b"TWOGENERATIONS!"),
+                "drawn as 7 {drawn} R, {holder} lists 7 {listed} R: the property list is still reachable"
+            );
+        }
+    }
 }

@@ -5038,6 +5038,7 @@ version = "0.21.1"
 dependencies = [
  "aho-corasick",
  "craft-xml 0.1.0 (git+https://github.com/storytold/craft-libs?rev=e2dc681a3)",
+ "image",
  "pdfcraft-annot",
  "pdfcraft-content",
  "pdfcraft-cos",

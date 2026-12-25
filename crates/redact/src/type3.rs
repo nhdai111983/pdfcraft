@@ -692,7 +692,10 @@ pub(crate) fn unlink_type3(doc: &mut Document) -> Result<(), RedactError> {
         }
     }
 
-    let form_holders = reachable_form_holders(doc, &holders)?;
+    let mut form_holders = reachable_form_holders(doc, &holders)?;
+    if name_direct_fonts(doc, &holders, &form_holders)? {
+        form_holders = reachable_form_holders(doc, &holders)?;
+    }
 
     // Discover all Type 3 fonts in holders and forms.
     let mut type3_fonts: HashMap<FontKey, Dict> = HashMap::new();
@@ -757,6 +760,43 @@ pub(crate) fn unlink_type3(doc: &mut Document) -> Result<(), RedactError> {
     }
 
     Ok(())
+}
+
+/// NexusOffice: gives each Type 3 font written directly in the `/Font` dictionary of a page, a page
+/// tree node or a form an object of its own, so its glyphs are cleaned like any other's; files saved
+/// by an earlier version have Vietnamese drawn that way. Each resource dictionary gets its own copy
+/// of the font: two that happen to be equal are cleaned by what each one's content shows. A font
+/// written directly anywhere else is still refused ([`collect_type3_fonts`]). Whether any was found.
+fn name_direct_fonts(doc: &mut Document, holders: &[(ObjRef, Vec<ObjRef>)], form_holders: &[(ObjRef, Dict)]) -> Result<bool, CosError> {
+    let mut found = false;
+    for holder in holders.iter().map(|(r, _)| *r).chain(form_holders.iter().map(|(r, _)| *r)) {
+        let resources = match &*doc.get(holder) {
+            Object::Stream(s) => s.dict.get(b"Resources").cloned(),
+            other => other.as_dict().and_then(|d| d.get(b"Resources").cloned()),
+        };
+        let Some(mut res) = resources.and_then(|r| doc.resolve(&r).as_dict().cloned()) else { continue };
+        let mut fonts = res_dict(doc, &res, b"Font");
+        let direct: Vec<(Vec<u8>, Dict)> = fonts
+            .iter()
+            .filter_map(|(name, font)| match font {
+                Object::Dict(d) if d.name(b"Subtype") == Some(b"Type3") => Some((name.to_vec(), d.clone())),
+                _ => None,
+            })
+            .collect();
+        if direct.is_empty() {
+            continue;
+        }
+        for (name, font) in direct {
+            let font = doc.add(Object::Dict(font));
+            fonts.set(name, Object::Ref(font));
+        }
+        res.set(b"Font".to_vec(), Object::Dict(fonts));
+        doc.update_dict(holder, |d| {
+            d.set(b"Resources".to_vec(), Object::Dict(res));
+        })?;
+        found = true;
+    }
+    Ok(found)
 }
 
 /// Every reachable Form XObject with resources of its own, with those resources, found by

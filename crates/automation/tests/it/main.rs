@@ -19,6 +19,7 @@ mod list_selection;
 mod model_3d;
 mod model_render;
 mod nexus_ocr_languages;
+mod nexus_redact_leftovers;
 mod nexus_replace_stand_in;
 mod nexus_vn_patterns;
 mod office;

@@ -3830,7 +3830,14 @@ fn display_of(annot: &str) -> (String, Dict) {
     let n = d.get(b"AP").and_then(|a| a.as_dict()).and_then(|a| a.reference(b"N")).expect("/AP /N");
     let Object::Stream(s) = &*shown.get(n) else { panic!("not a stream") };
     let fonts = s.dict.get(b"Resources").and_then(|r| r.as_dict()).and_then(|r| r.get(b"Font")).and_then(|f| f.as_dict()).cloned();
-    (String::from_utf8_lossy(&s.decoded().unwrap()).into_owned(), fonts.unwrap_or_default())
+    // Each font itself, whether the resources hold it or refer to it.
+    let mut fonts = fonts.unwrap_or_default();
+    let names: Vec<Vec<u8>> = fonts.iter().map(|(name, _)| name.to_vec()).collect();
+    for name in names {
+        let font = shown.resolve(fonts.get(&name).unwrap()).as_ref().clone();
+        fonts.set(name, font);
+    }
+    (String::from_utf8_lossy(&s.decoded().unwrap()).into_owned(), fonts)
 }
 
 fn base_fonts(fonts: &Dict) -> Vec<String> {
@@ -5505,7 +5512,7 @@ fn thai_in_fill_sign_text_and_text_boxes_is_drawn_from_the_thai_face() {
         let n = d.get(b"AP").and_then(|a| a.as_dict()).and_then(|a| a.reference(b"N")).unwrap();
         let ap = doc.get(n);
         let fonts = ap.as_dict().and_then(|s| s.get(b"Resources")).and_then(|r| r.as_dict()).and_then(|r| r.get(b"Font")).and_then(|f| f.as_dict());
-        let font = fonts.and_then(|f| f.get(b"PCTh1")).and_then(|f| f.as_dict()).unwrap().clone();
+        let font = fonts.and_then(|f| f.get(b"PCTh1")).and_then(|f| doc.resolve(f).as_dict().cloned()).unwrap();
         assert_eq!(font.name(b"Subtype"), Some(&b"Type3"[..]));
         let cmap = doc.get(font.reference(b"ToUnicode").unwrap());
         let Object::Stream(cmap) = &*cmap else { panic!("ToUnicode is a stream object") };
