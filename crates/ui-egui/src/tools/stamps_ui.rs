@@ -52,6 +52,12 @@ mod b64 {
     }
 }
 
+/// NexusOffice: what a standard stamp says, in the palette and on the page: Vietnamese words in a
+/// Vietnamese interface, its own label in any other.
+pub(crate) fn words(kind: pdfcraft_engine::StampKind) -> &'static str {
+    if crate::i18n::current().code() == "vi" { tl!(kind.label()) } else { kind.label() }
+}
+
 /// The Stamp tool on one page: a click that nobody holds (`free`) places stamp `kind` centred on
 /// it, upright as the page is shown. `true` once one is placed.
 pub(crate) fn place(cx: PageToolContext<'_>, kind: pdfcraft_engine::StampKind, by_line: &str, author: &str, free: bool, view: &mut DocView) -> bool {
@@ -62,12 +68,14 @@ pub(crate) fn place(cx: PageToolContext<'_>, kind: pdfcraft_engine::StampKind, b
         return false;
     }
     let (vx, vy) = xf.screen_to_view(p);
-    let (w, h) = kind.size();
+    // NexusOffice: the stamp says the words the palette shows.
+    let said = words(kind);
+    let (w, h) = kind.size_for(said);
     let a = page_info.view_to_user((f64::from(vx) - w / 2.0) as f32, (f64::from(vy) - h / 2.0) as f32);
     let b = page_info.view_to_user((f64::from(vx) + w / 2.0) as f32, (f64::from(vy) + h / 2.0) as f32);
     let rect = [f64::from(a[0].min(b[0])), f64::from(a[1].min(b[1])), f64::from(a[0].max(b[0])), f64::from(a[1].max(b[1]))];
     let by = (kind.group() == pdfcraft_engine::StampGroup::Dynamic).then(|| by_line.to_owned());
-    let shape = pdfcraft_engine::Shape::Stamp { rect, stamp: kind, by };
+    let shape = pdfcraft_engine::Shape::Stamp { rect, stamp: kind, by, text: (said != kind.label()).then(|| said.to_owned()) };
     view.pending_edit = Some(pdfcraft_engine::Edit::AddAnnotation(pdfcraft_engine::NewAnnotation {
         page,
         style: pdfcraft_engine::Style::default_for(&shape),

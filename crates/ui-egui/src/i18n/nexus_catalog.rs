@@ -15,6 +15,44 @@ use std::sync::LazyLock;
 
 /// (English key, Vietnamese).
 const ROWS: &[(&str, &str)] = &[
+    // The standard stamps, placed with these words (`Shape::Stamp::text`).
+    ("APPROVED", "ĐÃ DUYỆT"),
+    ("COMPLETED", "HOÀN THÀNH"),
+    ("CONFIDENTIAL", "MẬT"),
+    ("DRAFT", "BẢN NHÁP"),
+    ("FINAL", "BẢN CUỐI"),
+    ("FOR COMMENT", "XIN Ý KIẾN"),
+    ("FOR PUBLIC RELEASE", "ĐƯỢC CÔNG BỐ"),
+    ("INFORMATION ONLY", "ĐỂ THAM KHẢO"),
+    ("NOT APPROVED", "KHÔNG DUYỆT"),
+    ("NOT FOR PUBLIC RELEASE", "KHÔNG CÔNG BỐ"),
+    ("PRELIMINARY RESULTS", "KẾT QUẢ SƠ BỘ"),
+    ("VOID", "HỦY BỎ"),
+    ("ACCEPTED", "CHẤP NHẬN"),
+    ("INITIAL HERE", "KÝ NHÁY TẠI ĐÂY"),
+    ("REJECTED", "TỪ CHỐI"),
+    ("SIGN HERE", "KÝ TẠI ĐÂY"),
+    ("WITNESS", "NGƯỜI LÀM CHỨNG"),
+    ("RECEIVED", "ĐÃ NHẬN"),
+    ("REVIEWED", "ĐÃ XEM XÉT"),
+    ("REVISED", "ĐÃ SỬA ĐỔI"),
+    // "Chứng thư số" is what Vietnamese law and the certificate providers call a digital ID.
+    ("Choose a digital ID.", "Chọn một chứng thư số."),
+    ("Choose the digital ID that you want to use for signing:", "Chọn chứng thư số mà bạn muốn dùng để ký:"),
+    ("Configure a Digital ID for Signing", "Cấu hình chứng thư số để ký"),
+    ("Configure New Digital ID", "Cấu hình chứng thư số mới"),
+    (
+        "Create a new Digital ID (self-signed, saved to a password-protected file)",
+        "Tạo chứng thư số mới (tự ký, lưu vào tệp được bảo vệ bằng mật khẩu)",
+    ),
+    ("Digital ID", "Chứng thư số"),
+    ("Digital ID password", "Mật khẩu chứng thư số"),
+    ("No digital IDs yet.", "Chưa có chứng thư số nào."),
+    ("Sign with a Digital ID", "Ký bằng chứng thư số"),
+    ("The Keychain's digital IDs couldn't be listed: {e}", "Không thể liệt kê các chứng thư số của Keychain: {e}"),
+    ("The Windows store's digital IDs couldn't be listed: {e}", "Không thể liệt kê các chứng thư số của kho Windows: {e}"),
+    ("There is no folder to save the digital ID in.", "Không có thư mục nào để lưu chứng thư số."),
+    ("Use a Digital ID from a file", "Dùng chứng thư số từ một tệp"),
     // QC 2026-12-23. Redaction is "che" (to cover) everywhere, as the strip's "Tìm và che" says:
     // craft-i18n's "Xóa nội dung nhạy cảm" and "đánh dấu xóa" read as deleting.
     ("Redact", "Che nội dung"),
@@ -417,6 +455,22 @@ const ROWS: &[(&str, &str)] = &[
     // Replace in a table cell (`find_replace::Skip::TooLong`).
     ("too long for its table cell", "quá dài so với ô bảng"),
     ("{n} set smaller to fit its table cell", "{n} chỗ thu nhỏ chữ cho vừa ô bảng"),
+    // Labels the click sweep of 2026-12-23 found in English (#59; #61 dropped them by mistake).
+    ("Has comments", "Có bình luận"),
+    ("Has bookmarks", "Có dấu trang"),
+    ("Has form fields", "Có trường biểu mẫu"),
+    ("Has layers", "Có lớp"),
+    ("Has attachments", "Có tệp đính kèm"),
+    ("Signed", "Đã ký"),
+    ("The file no longer exists", "Tệp không còn ở đó nữa"),
+    ("The file has no parent directory", "Tệp không nằm trong thư mục nào"),
+    ("Could not reveal the file in the system file manager", "Không mở được thư mục chứa tệp"),
+    ("File reveal is not available on this platform", "Máy này không hỗ trợ mở thư mục chứa tệp"),
+    ("By name at time, date", "Người đóng, giờ, ngày"),
+    ("This document lists no layers to show.", "Tài liệu này không có lớp nào để hiện."),
+    ("Remove \"{name}\" from this list? The file itself is not deleted.", "Bỏ \"{name}\" khỏi danh sách này? Tệp không bị xóa."),
+    ("1,234.01 (red)", "1,234.01 (đỏ)"),
+    ("(1,234.01) (red)", "(1,234.01) (đỏ)"),
 ];
 
 /// Plural messages (`trn`) the Vietnamese catalog lacks: (English one, English other,
