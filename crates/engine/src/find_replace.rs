@@ -331,21 +331,26 @@ struct Cell<'a> {
 }
 
 impl Cell<'_> {
+    /// Where the paragraph is as `doc` has it. `None` when, run together with the next cell's text,
+    /// it is no longer a paragraph of its own.
+    fn place(&self, doc: &pdfcraft_cos::Document) -> Option<[f64; 4]> {
+        let squeezed = |s: &str| s.split_whitespace().collect::<String>();
+        let now = pdfcraft_edit::text_blocks(doc, self.page).ok()?;
+        now.get(self.k).filter(|b| squeezed(&b.editor_text) == squeezed(self.text)).map(|b| b.rect)
+    }
+
     /// Whether the paragraph as `doc` has it lies in the cell, on no other text it wasn't on.
     fn holds(&self, doc: &pdfcraft_cos::Document) -> bool {
         const SLACK: f64 = 0.5;
-        let squeezed = |s: &str| s.split_whitespace().collect::<String>();
-        let Ok(now) = pdfcraft_edit::text_blocks(doc, self.page) else { return false };
-        // Run together with the next cell's text, it is no longer a paragraph of its own.
-        let Some(new) = now.get(self.k).filter(|b| squeezed(&b.editor_text) == squeezed(self.text)) else { return false };
-        let ([x0, y0, x1, y1], old) = (new.rect, self.block.rect);
+        let Some(new) = self.place(doc) else { return false };
+        let ([x0, y0, x1, y1], old) = (new, self.block.rect);
         // A rule the text touched before (a tight row) may still be touched.
         let inside = x0 >= self.rect[0].min(old[0]) - SLACK
             && y0 >= self.rect[1].min(old[1]) - SLACK
             && x1 <= self.rect[2].max(old[2]) + SLACK
             && y1 <= self.rect[3].max(old[3]) + SLACK;
         let on = |a: [f64; 4], b: [f64; 4]| a[0].max(b[0]) + SLACK < a[2].min(b[2]) && a[1].max(b[1]) + SLACK < a[3].min(b[3]);
-        inside && !self.blocks.iter().enumerate().any(|(i, other)| i != self.k && on(new.rect, other.rect) && !on(old, other.rect))
+        inside && !self.blocks.iter().enumerate().any(|(i, other)| i != self.k && on(new, other.rect) && !on(old, other.rect))
     }
 
     /// The paragraph wrapped in the cell at the largest size that fits, from its own down to
@@ -376,16 +381,32 @@ impl Cell<'_> {
             if shrunk && !uniform {
                 break;
             }
-            let fitted = pdfcraft_edit::BlockStyle {
-                size: shrunk.then_some(size),
-                width: Some(width),
-                align,
-                offset: (start != old[0]).then_some([start - old[0], 0.0]),
-                ..style.clone()
+            let at = |up: f64| {
+                let dx = start - old[0];
+                let fitted = pdfcraft_edit::BlockStyle {
+                    size: shrunk.then_some(size),
+                    width: Some(width),
+                    align,
+                    offset: (dx != 0.0 || up != 0.0).then_some([dx, up]),
+                    ..style.clone()
+                };
+                let mut doc = work.clone();
+                let done = matches!(guard(|| pdfcraft_edit::rewrite_block(&mut doc, self.page, self.k, Some(self.text), &fitted)), Ok(Ok(_)));
+                done.then_some((fitted, doc))
             };
-            let mut doc = work.clone();
-            if matches!(guard(|| pdfcraft_edit::rewrite_block(&mut doc, self.page, self.k, Some(self.text), &fitted)), Ok(Ok(_))) && self.holds(&doc)
+            let Some((fitted, doc)) = at(0.0) else { continue };
+            // More lines than before reach down to the cell's lower rule: they move up into the room
+            // above, as far as the middle or to the space there was below.
+            let up = self.place(&doc).map_or(0.0, |new| {
+                let (below, above) = (new[1] - self.rect[1], self.rect[3] - new[3]);
+                ((above - below) / 2.0).min(old[1] - self.rect[1] - below)
+            });
+            if up > 0.5
+                && let Some((fitted, doc)) = at(up).filter(|(_, doc)| self.holds(doc))
             {
+                return Some((fitted, doc));
+            }
+            if self.holds(&doc) {
                 return Some((fitted, doc));
             }
         }
