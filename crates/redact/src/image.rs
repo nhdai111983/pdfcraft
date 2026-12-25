@@ -395,7 +395,10 @@ fn decode_and_clear(doc: &Document, s: &Stream, ctm: &Matrix, rects: &[[f64; 4]]
         return None;
     }
     let mut dict = s.dict.clone();
-    for key in [b"Length".as_slice(), b"DecodeParms", b"DP", b"Alternates"] {
+    // The image's own XMP packet describes the image as it was, and may carry a thumbnail of it
+    // (`xmp:Thumbnails`): the copy doesn't keep it, so a full save leaves it out with the
+    // original, as when the image is removed whole (#7981).
+    for key in [b"Length".as_slice(), b"DecodeParms", b"DP", b"Alternates", b"Metadata"] {
         dict.remove(key);
     }
     // Parameters for data in another file mean nothing without `/F`, but may name a dictionary.

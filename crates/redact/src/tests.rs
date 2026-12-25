@@ -817,6 +817,167 @@ fn vertical_writing_text_under_a_mark_fails_closed() {
     mark(&mut hdoc, 0, &[[85.0, 55.5, 105.0, 61.0]], "");
     let r = apply(&mut hdoc, None).unwrap();
     assert_eq!(r.glyphs, 2, "the horizontal control is redacted: {r:?}");
+
+    // A Type0 font whose /Subtype is a reference still writes vertically (#6750).
+    let mut rdoc = make("Identity-V");
+    let page = pdfcraft_model::pages(&rdoc)[0].obj;
+    let res = rdoc.get(page).as_dict().and_then(|d| d.get(b"Resources")).and_then(Object::as_dict).cloned().unwrap();
+    let font_ref = res.get(b"Font").and_then(Object::as_dict).and_then(|f| f.get(b"F2")).and_then(Object::as_ref).unwrap();
+    let name_ref = rdoc.add(Object::Name(b"Type0".to_vec()));
+    rdoc.update_dict(font_ref, |d| d.set(b"Subtype".to_vec(), Object::Ref(name_ref))).unwrap();
+    mark(&mut rdoc, 0, &[[85.0, 55.5, 105.0, 61.0]], "");
+    assert_eq!(apply(&mut rdoc, None).unwrap_err(), RedactError::VerticalText(1), "a referenced /Subtype /Type0 is still vertical");
+}
+
+/// The predefined CMap `V`, the vertical form of `H`, writes vertically, as every predefined CMap
+/// named `…-V` does: the renderer lays out its text as a column. So does an embedded CMap whose
+/// program says `/WMode 1` and whose dictionary gives it by reference. With a mark on the page,
+/// Apply Redactions refuses either, as it does Identity-V; an embedded CMap whose `/WMode` is 0
+/// in its program and a reference to 0 in its dictionary is redacted.
+#[test]
+fn text_in_the_cmap_v_or_with_its_writing_mode_by_reference_fails_closed() {
+    let make = |encoding: &dyn Fn(&mut Document) -> Object, codes: &str| -> Document {
+        let src = format!("BT /F2 10 Tf 0 1 -1 0 100 50 Tm <{codes}> Tj ET");
+        let mut doc = one_page(src.as_bytes(), "", vec![]);
+        let encoding = encoding(&mut doc);
+        let mut font = pdfcraft_cos::Lexer::new(
+            b"<< /Type /Font /Subtype /Type0 /BaseFont /X /DescendantFonts [<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X /DW 1000 /W [1 [500 500] 3 4 250] >>] >>",
+            0,
+        )
+        .object()
+        .unwrap()
+        .as_dict()
+        .cloned()
+        .unwrap();
+        font.set(b"Encoding".to_vec(), encoding);
+        let font_ref = doc.add(Object::Dict(font));
+        let page = pdfcraft_model::pages(&doc)[0].obj;
+        doc.update_dict(page, |d| {
+            let mut res = d.get(b"Resources").and_then(Object::as_dict).cloned().unwrap();
+            let mut fonts = res.get(b"Font").and_then(Object::as_dict).cloned().unwrap();
+            fonts.set(b"F2".to_vec(), Object::Ref(font_ref));
+            res.set(b"Font".to_vec(), Object::Dict(fonts));
+            d.set(b"Resources".to_vec(), Object::Dict(res));
+        })
+        .unwrap();
+        mark(&mut doc, 0, &[[85.0, 55.5, 105.0, 61.0]], "");
+        doc
+    };
+    let cmap = |mode: i64| {
+        move |doc: &mut Document| {
+            let body = format!(
+                "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Codes def /WMode {mode} def 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 begincidrange <0000> <FFFF> 0 endcidrange endcmap CMapName currentdict /CMap defineresource pop end end"
+            );
+            let mode = doc.add(Object::Int(mode));
+            let dict = Dict::from_iter([(b"Type".to_vec(), Object::name("CMap")), (b"WMode".to_vec(), Object::Ref(mode))]);
+            Object::Ref(doc.add(Object::Stream(Stream::flate(dict, body.as_bytes()))))
+        }
+    };
+    // Codes in `V`'s codespace, which the renderer draws.
+    let mut doc = make(&|_: &mut Document| Object::name("V"), "2422242424262428");
+    assert_eq!(apply(&mut doc, None).unwrap_err(), RedactError::VerticalText(1), "the CMap V");
+    let mut doc = make(&cmap(1), "0001000200030004");
+    assert_eq!(apply(&mut doc, None).unwrap_err(), RedactError::VerticalText(1), "/WMode 1 by reference");
+    let mut doc = make(&cmap(0), "0001000200030004");
+    let r = apply(&mut doc, None).unwrap();
+    assert_eq!(r.glyphs, 2, "/WMode 0 by reference is horizontal: {r:?}");
+}
+
+/// A page showing CIDs 1 to 4 at x 100, y 50 in a Type0 font whose embedded CMap sets its
+/// writing mode with `/WMode {wmode} def` in its program only, not in its dictionary.
+fn cmap_program_page(wmode: u8) -> Document {
+    cmap_page_with(wmode, "", Vec::new())
+}
+
+/// [`cmap_program_page`] with `dict` added to the CMap stream's dictionary, and `extra` objects (from 7 0).
+fn cmap_page_with(wmode: u8, dict: &str, extra: Vec<Vec<u8>>) -> Document {
+    let program = format!(
+        "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /WMode {wmode} def 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 begincidrange <0000> <FFFF> 0 endcidrange endcmap CMapName currentdict /CMap defineresource pop end end"
+    );
+    let mut objects = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R /Resources << /Font << /F2 5 0 R >> >> >>".to_vec(),
+        stream("", b"BT /F2 10 Tf 100 50 Td <0001000200030004> Tj ET"),
+        b"<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding 6 0 R /DescendantFonts [<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X /DW 1000 >>] >>".to_vec(),
+        stream(&format!("/Type /CMap /CMapName /Custom {dict}"), program.as_bytes()),
+    ];
+    objects.extend(extra);
+    pdf(objects)
+}
+
+/// An indirect `/WMode 1` in the CMap's dictionary is vertical, whatever its program says.
+#[test]
+fn an_indirect_wmode_in_the_cmap_dictionary_fails_closed() {
+    let mut vdoc = cmap_page_with(0, "/WMode 7 0 R", vec![b"1".to_vec()]);
+    mark(&mut vdoc, 0, &[[95.0, 40.0, 140.0, 70.0]], "");
+    assert_eq!(apply(&mut vdoc, None), Err(RedactError::VerticalText(1)));
+}
+
+/// The renderer takes the writing mode from the CMap program; its dictionary need not repeat it.
+#[test]
+fn a_cmap_vertical_only_in_its_program_fails_closed() {
+    let mut vdoc = cmap_program_page(1);
+    mark(&mut vdoc, 0, &[[95.0, 40.0, 140.0, 70.0]], "");
+    assert_eq!(apply(&mut vdoc, None), Err(RedactError::VerticalText(1)));
+    let mut hdoc = cmap_program_page(0);
+    mark(&mut hdoc, 0, &[[95.0, 40.0, 140.0, 70.0]], "");
+    assert!(apply(&mut hdoc, None).is_ok(), "a horizontal program is redacted normally");
+}
+
+/// A font resource named `#00GS1` (a null byte, then `GS1`) is not the font `/GS1 gs` set: the
+/// ExtGState's cached horizontal font must not stand in for the vertical one `Tf` selects.
+#[test]
+fn a_font_name_with_a_null_byte_does_not_take_an_extgstates_cached_font() {
+    let program = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /WMode 1 def 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 begincidrange <0000> <FFFF> 0 endcidrange endcmap CMapName currentdict /CMap defineresource pop end end";
+    let mut doc = pdf(vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R /Resources << /Font << /#00GS1 5 0 R >> /ExtGState << /GS1 << /Font [7 0 R 10] >> >> >> >>"
+            .to_vec(),
+        stream("", b"/GS1 gs BT /#00GS1 10 Tf 100 50 Td <0001000200030004> Tj ET"),
+        b"<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding 6 0 R /DescendantFonts [<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X /DW 1000 >>] >>".to_vec(),
+        stream("/Type /CMap /CMapName /Custom", program.as_bytes()),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+    ]);
+    mark(&mut doc, 0, &[[95.0, 40.0, 140.0, 70.0]], "");
+    assert_eq!(apply(&mut doc, None), Err(RedactError::VerticalText(1)));
+}
+
+/// A form's `/GS1` is its own resource, not the page's: the page's cached ExtGState font must not
+/// stand in for the vertical one the form's `/GS1 gs` sets.
+#[test]
+fn a_forms_extgstate_does_not_take_the_pages_cached_font() {
+    let program = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /WMode 1 def 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 begincidrange <0000> <FFFF> 0 endcidrange endcmap CMapName currentdict /CMap defineresource pop end end";
+    let mut doc = pdf(vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R /Resources << /XObject << /Fm 8 0 R >> /ExtGState << /GS1 << /Font [7 0 R 10] >> >> >> >>"
+            .to_vec(),
+        stream("", b"/GS1 gs /Fm Do"),
+        b"<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding 6 0 R /DescendantFonts [<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X /DW 1000 >>] >>".to_vec(),
+        stream("/Type /CMap /CMapName /Custom", program.as_bytes()),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+        stream(
+            "/Type /XObject /Subtype /Form /BBox [0 0 300 300] /Resources << /ExtGState << /GS1 << /Font [5 0 R 10] >> >> >>",
+            b"/GS1 gs BT 100 50 Td <0001000200030004> Tj ET",
+        ),
+    ]);
+    mark(&mut doc, 0, &[[95.0, 40.0, 140.0, 70.0]], "");
+    assert_eq!(apply(&mut doc, None), Err(RedactError::VerticalText(1)));
+}
+
+/// Hidden-text removal measures vertical text horizontally, so it can't tell whether the text is
+/// off the page: the scan counts it and the removal refuses, rather than report it sanitized.
+#[test]
+fn hidden_text_removal_refuses_vertical_text() {
+    use crate::sanitize::{Hidden, remove_hidden, scan};
+    let mut doc = cmap_program_page(1);
+    let counts: HashMap<Hidden, usize> = scan(&doc).into_iter().collect();
+    assert!(counts[&Hidden::HiddenText] > 0, "the scan must not report no hidden text");
+    assert_eq!(remove_hidden(&mut doc, &[Hidden::HiddenText]), Err(RedactError::VerticalText(1)));
+    let horizontal: HashMap<Hidden, usize> = scan(&cmap_program_page(0)).into_iter().collect();
+    assert_eq!(horizontal[&Hidden::HiddenText], 0, "horizontal text on the page is not counted");
 }
 
 #[test]
@@ -838,6 +999,99 @@ fn images_are_removed_or_have_their_pixels_cleared() {
     assert_eq!(s.decoded().unwrap(), [0, 0, 255, 255], "pixels 1–2 (x 100–120) cleared");
     let Object::Stream(orig) = &*doc.get(ObjRef::new(7, 0)) else { panic!() };
     assert_eq!(orig.decoded().unwrap(), [255; 4], "the shared original is untouched");
+}
+
+/// `/Subtype 8 0 R` naming `/Image` is still an image, and the renderer draws it. Redaction read
+/// only a direct name, so it kept the `Do` and the samples under the box (#6750). The direct
+/// `/Subtype /Image` is the control.
+#[test]
+fn an_image_whose_subtype_is_a_reference_is_redacted() {
+    const MARKER: &[u8; 16] = b"F9-SECRET-PIXELS";
+    for subtype in ["/Image", "8 0 R"] {
+        let img = stream(&format!("/Type /XObject /Subtype {subtype} /Width 16 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8"), MARKER);
+        let mut doc = one_page(b"q 10 0 0 10 10 10 cm /Im1 Do Q", "/XObject << /Im1 7 0 R >>", vec![img, b"/Image".to_vec()]);
+        mark(&mut doc, 0, &[[5.0, 5.0, 25.0, 25.0]], "");
+        let r = apply(&mut doc, None).unwrap();
+        assert_eq!(r.images_removed, 1, "{subtype}: {r:?}");
+        let c = content(&doc, 0);
+        assert!(!c.contains("/Im1 Do"), "{subtype}: {c}");
+        let bytes = write_full(&doc, &SaveOptions { object_streams: false, ..SaveOptions::default() }).unwrap();
+        assert!(!bytes.windows(MARKER.len()).any(|w| w == MARKER), "{subtype}: the image samples stay in the saved file");
+    }
+}
+
+/// An XObject the redactor cannot classify (no `/Subtype`, or one it does not know) may still draw
+/// something under a mark. Apply removes it there and verification counts it; one elsewhere stays.
+#[test]
+fn an_xobject_of_unknown_subtype_under_a_mark_goes() {
+    for subtype in ["", "/Subtype /PS", "/Subtype 42"] {
+        let x = stream(&format!("/Type /XObject {subtype} /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8"), [0]);
+        let src = b"q 10 0 0 10 10 10 cm /X1 Do Q q 10 0 0 10 200 200 cm /X1 Do Q";
+        let mut doc = one_page(src, "/XObject << /X1 7 0 R >>", vec![x]);
+        let rects = [[5.0, 5.0, 25.0, 25.0]];
+        assert_eq!(under(&mut doc, 0, &rects), 1, "{subtype:?}: verification counts it");
+        mark(&mut doc, 0, &rects, "");
+        let r = apply(&mut doc, None).unwrap();
+        assert_eq!(r.forms_removed, 1, "{subtype:?}: {r:?}");
+        let c = content(&doc, 0);
+        assert_eq!(c.matches("/X1 Do").count(), 1, "{subtype:?}: only the placement outside the mark stays: {c}");
+        assert!(c.contains("200 200 cm"), "{subtype:?}: {c}");
+    }
+}
+
+/// An unclassifiable XObject's `/Matrix` and `/BBox` are read with their entries by reference, as
+/// the proof reads a form's. Read only directly, a box moved onto the mark was taken for the
+/// identity or for no box, and the placement was kept and not counted. Present but malformed, its
+/// place can't be told, so it counts. The direct entries are the control.
+#[test]
+fn an_xobject_of_unknown_subtype_is_placed_by_referenced_geometry() {
+    for geometry in [
+        "/Matrix [1 0 0 1 100 100] /BBox [0 0 10 10]",
+        "/Matrix [1 0 0 1 8 0 R 9 0 R] /BBox [0 0 10 10]",
+        "/BBox [100 100 10 0 R 10 0 R]",
+        "/Matrix [1 0 0 1 100] /BBox [0 0 10 10]",
+        "/BBox [0 0 10]",
+    ] {
+        let x = stream(&format!("/Type /XObject /Subtype /PS {geometry}"), [0]);
+        let mut doc = one_page(b"/X1 Do", "/XObject << /X1 7 0 R >>", vec![x, b"100".to_vec(), b"100".to_vec(), b"110".to_vec()]);
+        let rects = [[105.0, 105.0, 110.0, 110.0]];
+        assert_eq!(under(&mut doc, 0, &rects), 1, "{geometry}: verification counts it");
+        mark(&mut doc, 0, &rects, "");
+        let r = apply(&mut doc, None).unwrap();
+        assert_eq!(r.forms_removed, 1, "{geometry}: {r:?}");
+        let c = content(&doc, 0);
+        assert!(!c.contains("/X1 Do"), "{geometry}: {c}");
+    }
+}
+
+/// A `/BBox` of null is no entry (ISO 32000-2 §7.3.9), directly or by reference. It was read as a
+/// malformed box, so an unclassifiable XObject placed outside every mark was removed and counted.
+/// No `/BBox` at all is the control.
+#[test]
+fn an_xobject_of_unknown_subtype_with_a_null_bbox_is_placed_as_without_one() {
+    for bbox in ["", "/BBox null", "/BBox 8 0 R"] {
+        let x = stream(&format!("/Type /XObject /Subtype /PS {bbox}"), [0]);
+        let src = b"q 10 0 0 10 200 200 cm /X1 Do Q";
+        let mut doc = one_page(src, "/XObject << /X1 7 0 R >>", vec![x, b"null".to_vec()]);
+        let rects = [[5.0, 5.0, 25.0, 25.0]];
+        assert_eq!(under(&mut doc, 0, &rects), 0, "{bbox:?}: verification leaves it out");
+        mark(&mut doc, 0, &rects, "");
+        let r = apply(&mut doc, None).unwrap();
+        assert_eq!(r.forms_removed, 0, "{bbox:?}: {r:?}");
+        let c = content(&doc, 0);
+        assert!(c.contains("/X1 Do"), "{bbox:?}: the placement outside the mark stays: {c}");
+    }
+}
+
+/// A `/BBox` is read only when it has four entries; any other length is malformed whatever its
+/// entries, so the placement's place can't be told and it counts as under a mark.
+#[test]
+fn an_xobject_of_unknown_subtype_with_a_bbox_of_the_wrong_length_counts() {
+    for bbox in ["/BBox []", "/BBox [0 0 10 10 10]", "/BBox [0 0 10 10 8 0 R]"] {
+        let x = stream(&format!("/Type /XObject /Subtype /PS {bbox}"), [0]);
+        let mut doc = one_page(b"q 10 0 0 10 200 200 cm /X1 Do Q", "/XObject << /X1 7 0 R >>", vec![x, b"10".to_vec()]);
+        assert_eq!(under(&mut doc, 0, &[[5.0, 5.0, 25.0, 25.0]]), 1, "{bbox:?}: verification counts it");
+    }
 }
 
 #[test]
@@ -6787,11 +7041,13 @@ fn unused_descriptions_in_shared_or_inherited_resources_are_retired() {
     }
 }
 
+mod annotation_geometry;
 mod descriptions;
 mod elsewhere;
 mod form_matrix;
 mod hidden_scope;
 mod identification;
+mod image_xmp;
 mod inline_images;
 mod limits;
 mod metadata_fail_closed;
@@ -6801,6 +7057,7 @@ mod property_retirement;
 mod surviving_references;
 mod text_state;
 mod unparsed;
+mod xmp_thumbnails;
 
 /// `[(FIRSTARR)] [(LASTARR)] TJ` is malformed (a surplus array operand), but the operator still
 /// draws only the one immediately before it (LASTARR, 7 glyphs, 35 pt wide from x = 10) -- not
