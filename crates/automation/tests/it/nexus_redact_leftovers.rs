@@ -111,10 +111,7 @@ fn a_page_thumbnail_goes_with_private_data_and_undo_restores_it() {
     );
     let mut a = auto(&dir);
     let doc = ok(&mut a, "doc_open", json!({ "path": "thumb.pdf" }))["doc"].as_u64().unwrap();
-    let private = |a: &mut Automation| {
-        let info = ok(a, "doc_hidden_info", json!({ "doc": doc })).to_string();
-        info
-    };
+    let private = |a: &mut Automation| ok(a, "doc_hidden_info", json!({ "doc": doc })).to_string();
     let before = private(&mut a);
     ok(&mut a, "doc_remove_hidden", json!({ "doc": doc, "categories": ["private-data"] }));
     assert_ne!(private(&mut a), before);
