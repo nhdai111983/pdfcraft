@@ -525,6 +525,25 @@ fn invalidate_form_script_snapshot(cx: &mut EditCtx) {
     }
 }
 
+/// Bakes comments and form fields into every page.
+fn flatten(doc: &mut pdfcraft_cos::Document, comments: bool, fields: bool, cx: &mut EditCtx) -> Result<(), EditError> {
+    // An XFA form's fields baked into the pages: the XFA goes too, or Adobe's viewers
+    // would lay the form out again from its template over the baked pages. A dynamic
+    // form that was never laid out keeps its XFA: without it only placeholders remain.
+    let shape = fields.then(|| pdfcraft_xfa::xfa_shape(doc)).flatten();
+    let n = pdfcraft_model::pages(doc).len();
+    if fields {
+        pdfcraft_forms::draw_missing_buttons(doc);
+    }
+    pdfcraft_edit::flatten(doc, &(0..n).collect::<Vec<_>>(), comments, fields)?;
+    match shape {
+        Some(shape) if shape.strippable() => strip_xfa(doc, cx)?,
+        Some(_) => cx.xfa_removed.push("The XFA was kept: this dynamic form was not laid out, so its fields were not baked in".into()),
+        None => {}
+    }
+    Ok(())
+}
+
 /// Perform an edit on a working copy (the caller discards it on error).
 pub(crate) fn run_edit(doc: &mut pdfcraft_cos::Document, edit: &Edit, cx: &mut EditCtx) -> Result<(), EditError> {
     match edit {
@@ -1086,22 +1105,7 @@ pub(crate) fn run_edit(doc: &mut pdfcraft_cos::Document, edit: &Edit, cx: &mut E
         Edit::Sanitize => {
             pdfcraft_redact::sanitize::sanitize(doc)?;
         }
-        Edit::Flatten { comments, fields } => {
-            // An XFA form's fields baked into the pages: the XFA goes too, or Adobe's viewers
-            // would lay the form out again from its template over the baked pages. A dynamic
-            // form that was never laid out keeps its XFA: without it only placeholders remain.
-            let shape = (*fields).then(|| pdfcraft_xfa::xfa_shape(doc)).flatten();
-            let n = pdfcraft_model::pages(doc).len();
-            if *fields {
-                pdfcraft_forms::draw_missing_buttons(doc);
-            }
-            pdfcraft_edit::flatten(doc, &(0..n).collect::<Vec<_>>(), *comments, *fields)?;
-            match shape {
-                Some(shape) if shape.strippable() => strip_xfa(doc, cx)?,
-                Some(_) => cx.xfa_removed.push("The XFA was kept: this dynamic form was not laid out, so its fields were not baked in".into()),
-                None => {}
-            }
-        }
+        Edit::Flatten { comments, fields } => flatten(doc, *comments, *fields, cx)?,
         Edit::XfaToStatic => {
             let Some(shape) = pdfcraft_xfa::xfa_shape(doc) else {
                 return Err(EditError::Invalid("this document is not an XFA form".into()));
