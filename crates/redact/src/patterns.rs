@@ -1495,6 +1495,9 @@ mod tests {
             find(p, &text).into_iter().map(|r| text[r].iter().collect::<String>()).collect::<Vec<_>>()
         };
         assert_eq!(found(Pattern::VnTax, "MST: 0300588569\u{2013}001"), ["0300588569\u{2013}001"]);
+        for phone in ["0912\u{2013}345\u{2013}678", "028\u{2013}3822\u{2013}1234", "+84 912\u{2013}345\u{2013}678"] {
+            assert_eq!(found(Pattern::Phone, &format!("G\u{1ECD}i {phone}.")), [phone]);
+        }
         assert_eq!(found(Pattern::VnId, "CCCD \u{FF10}79082000001"), ["\u{FF10}79082000001"]);
         assert_eq!(found(Pattern::VnId, "079082000001\u{2014}2 b\u{1EA3}n"), ["079082000001"]);
     }
