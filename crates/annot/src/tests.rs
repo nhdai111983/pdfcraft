@@ -3822,7 +3822,12 @@ fn display_of(annot: &str) -> (String, Dict) {
     let n = d.get(b"AP").and_then(|a| a.as_dict()).and_then(|a| a.reference(b"N")).expect("/AP /N");
     let Object::Stream(s) = &*shown.get(n) else { panic!("not a stream") };
     let fonts = s.dict.get(b"Resources").and_then(|r| r.as_dict()).and_then(|r| r.get(b"Font")).and_then(|f| f.as_dict()).cloned();
-    (String::from_utf8_lossy(&s.decoded().unwrap()).into_owned(), fonts.unwrap_or_default())
+    // The fonts as dictionaries: a Type 3 font is an object of its own.
+    let mut resolved = Dict::new();
+    for (k, f) in fonts.unwrap_or_default().iter() {
+        resolved.set(k.clone(), shown.resolve(f).as_ref().clone());
+    }
+    (String::from_utf8_lossy(&s.decoded().unwrap()).into_owned(), resolved)
 }
 
 fn base_fonts(fonts: &Dict) -> Vec<String> {
