@@ -1248,7 +1248,7 @@ fn thai_a_field_font_cannot_hold_is_drawn_from_the_thai_face() {
         let ap = String::from_utf8_lossy(&s.decoded().unwrap()).into_owned();
         assert!(!ap.contains('?') && ap.contains("/PCTh1 ") && ap.contains("(: ) Tj"), "{ap}");
         let fonts = s.dict.get(b"Resources").and_then(|r| r.as_dict()).and_then(|r| r.get(b"Font")).and_then(|f| f.as_dict()).unwrap();
-        let font = fonts.get(b"PCTh1").and_then(|f| f.as_dict()).unwrap();
+        let font = fonts.get(b"PCTh1").and_then(|f| doc.resolve(f).as_dict().cloned()).unwrap();
         assert_eq!(font.name(b"Subtype"), Some(&b"Type3"[..]));
         let Object::Stream(cmap) = &*doc.get(font.reference(b"ToUnicode").unwrap()) else { panic!("ToUnicode is a stream object") };
         assert!(String::from_utf8_lossy(&cmap.decoded().unwrap()).contains("<0E190E490E33>"), "น้ำ copies as typed");
