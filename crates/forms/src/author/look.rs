@@ -367,8 +367,11 @@ fn redraw_widgets_of(doc: &mut Document, f: &Field, only: Option<usize>) -> Resu
                 appearance::check_box_states(doc, w, f.kind, &on, &f.da)
             }
             FieldKind::PushButton => {
-                let (s, m) = button_appearance(doc, w, &f.da);
+                let (mut s, m) = button_appearance(doc, w, &f.da);
                 missing = m;
+                // As are the letters of a caption the form's font lacks: left inside the stream's
+                // dictionary they are no valid object, and a save drops the whole appearance.
+                pdfcraft_fonts::shaped_text::store_streams(doc, &mut s.dict);
                 let r = doc.add(Object::Stream(s));
                 let mut d = Dict::new();
                 d.set(b"N".to_vec(), Object::Ref(r));
