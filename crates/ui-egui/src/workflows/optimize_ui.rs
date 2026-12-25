@@ -289,14 +289,15 @@ pub(crate) fn body(ui: &mut egui::Ui, d: &mut OptimizeDraft, t: &Tokens) -> (boo
         if widgets::pill_button(ui, tl!("Audit space usage…"), false).clicked() {
             d.audit = true;
         }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if widgets::pill_button(ui, tl!("OK"), true).clicked() {
-                ok = true;
-            }
-            if widgets::pill_button(ui, tl!("Cancel"), false).clicked() {
-                cancel = true;
-            }
-        });
+    });
+    ui.add_space(8.0);
+    crate::nexus_button_row::show(ui, false, |ui| {
+        if widgets::pill_button(ui, tl!("OK"), true).clicked() {
+            ok = true;
+        }
+        if widgets::pill_button(ui, tl!("Cancel"), false).clicked() {
+            cancel = true;
+        }
     });
     (ok, cancel)
 }
@@ -309,7 +310,7 @@ pub(crate) fn audit_body(ui: &mut egui::Ui, rows: &[pdfcraft_engine::optimize::S
     audit_table(ui, rows, t);
     ui.add_space(12.0);
     let mut ok = false;
-    ui.horizontal(|ui| ui.with_layout(Layout::right_to_left(Align::Center), |ui| ok = widgets::pill_button(ui, tl!("OK"), true).clicked()));
+    ui.horizontal(|ui| crate::nexus_button_row::show(ui, false, |ui| ok = widgets::pill_button(ui, tl!("OK"), true).clicked()));
     ok
 }
 

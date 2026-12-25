@@ -38,7 +38,9 @@ fn width_field(ui: &mut egui::Ui, pts: &mut f64, unit: Unit, label: egui::Id) {
     let mut v = *pts * k;
     let step = 0.001 * k;
     if ui
-        .add(egui::DragValue::new(&mut v).range(0.0..=Hairlines::MAX_POINTS * k).speed(step.max(0.0005)).fixed_decimals(unit.decimals().max(3)))
+        .add(crate::nexus_vi::drag(
+            egui::DragValue::new(&mut v).range(0.0..=Hairlines::MAX_POINTS * k).speed(step.max(0.0005)).fixed_decimals(unit.decimals().max(3)),
+        ))
         .labelled_by(label)
         .changed()
     {
@@ -93,7 +95,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
     ui.add_space(12.0);
     let (mut go, mut cancel) = (false, false);
     let ready = count > 0 && d.settings.width > 0.0;
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    crate::nexus_button_row::show(ui, false, |ui| {
         if ui.add_enabled_ui(ready, |ui| widgets::pill_button(ui, tl!("Fix"), true)).inner.clicked() {
             go = true;
         }

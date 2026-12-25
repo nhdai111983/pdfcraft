@@ -1,5 +1,5 @@
 //! NexusOffice: "Lưu thay đổi?" as a tab of the NexusOffice window ([`crate::nexus_save_prompt`]):
-//! the title, the question naming the document, Lưu · Không lưu · Hủy right-aligned in that order,
+//! the title, the question naming the document, Lưu · Không lưu · Hủy in the middle, in that order,
 //! the keyboard on Lưu, Enter saves and Escape cancels.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -7,7 +7,7 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 
 use crate::PdfCraftApp;
-use crate::nexus_save_prompt::{BUTTON_SIZE, PADDING, WIDTH};
+use crate::nexus_save_prompt::{BUTTON_SIZE, WIDTH};
 
 type H = egui_kittest::Harness<'static, PdfCraftApp>;
 
@@ -105,7 +105,8 @@ fn embedded_prompt_reads_like_every_nexus_app() {
     }
     let card = title(&h);
     assert!((card.width() - WIDTH).abs() < 3.0, "{card:?}");
-    assert!((cancel.max.x - (card.max.x - f32::from(PADDING))).abs() < 1.5, "right-aligned: {cancel:?} {card:?}");
+    let off = (save.min.x + cancel.max.x) / 2.0 - card.center().x;
+    assert!(off.abs() < 1.5, "in the middle: {save:?} {cancel:?} {card:?}");
     assert!(focused(&h, "Lưu"), "the keyboard starts on Lưu");
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }

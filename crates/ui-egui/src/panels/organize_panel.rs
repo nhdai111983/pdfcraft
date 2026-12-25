@@ -205,7 +205,7 @@ pub(crate) fn page_props_body(ui: &mut egui::Ui, d: &mut crate::PagePropsDraft) 
     }
     let (mut ok, mut cancel) = (false, false);
     ui.add_space(12.0);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    crate::nexus_button_row::show(ui, false, |ui| {
         ok = ui.add_enabled_ui(d.tab_order.is_some(), |ui| widgets::pill_button(ui, tl!("OK"), true)).inner.clicked();
         cancel = widgets::pill_button(ui, tl!("Cancel"), false).clicked();
     });

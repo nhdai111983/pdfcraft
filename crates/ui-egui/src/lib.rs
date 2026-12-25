@@ -40,6 +40,7 @@ pub mod control;
 mod menus;
 pub mod nexus;
 pub mod nexus_backstage;
+mod nexus_button_row;
 pub mod nexus_errors;
 mod nexus_installed_font;
 pub mod nexus_save_prompt;

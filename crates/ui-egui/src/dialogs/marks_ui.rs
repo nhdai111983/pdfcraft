@@ -7,7 +7,7 @@
 use crate::file_filter::AddFilterAnyCase as _;
 use std::collections::{HashMap, HashSet};
 
-use egui::{Align, Color32, CornerRadius, Layout, Rect, Stroke, pos2, vec2};
+use egui::{Color32, CornerRadius, Rect, Stroke, pos2, vec2};
 use pdfcraft_engine::{Backdrop, Background, DocId, Edit, FontFamily, HeaderFooter, MarkKind, Watermark};
 
 use crate::theme::{self, Tokens};
@@ -790,7 +790,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, kind: M
     }
     ui.add_space(10.0);
     let (mut apply, mut cancel) = (false, false);
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    crate::nexus_button_row::show(ui, false, |ui| {
         let ready = undrawable.is_none()
             && match kind {
                 MarkKind::HeaderFooter => d.hf.text.iter().any(|x| !x.trim().is_empty()),

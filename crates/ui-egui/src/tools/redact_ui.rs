@@ -14,6 +14,9 @@ use crate::{PdfCraftApp, widgets};
 
 const MARK_RED: Color32 = Color32::from_rgb(0xE3, 0x22, 0x22);
 
+/// The width of a redaction code's check box, as wide as the longest code.
+const CODE_W: f32 = 78.0;
+
 /// Redaction Tool Properties: what new marks look like once applied.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RedactPrefs {
@@ -498,7 +501,13 @@ pub(crate) fn props_body(ui: &mut egui::Ui, d: &mut RedactPrefs, _t: &Tokens) ->
                         ui.horizontal(|ui| {
                             for &code in row {
                                 let mut picked = d.codes.contains(&code);
-                                if ui.add_sized([62.0, 18.0], widgets::checkbox(&mut picked, code)).changed() {
+                                // One cell a code, so the codes stand in columns and each row on one line.
+                                let cell = egui::vec2(CODE_W, ui.spacing().interact_size.y);
+                                let tick = ui.allocate_ui_with_layout(cell, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                    ui.set_min_size(cell);
+                                    ui.add(widgets::checkbox(&mut picked, code))
+                                });
+                                if tick.inner.changed() {
                                     d.codes.retain(|c| *c != code);
                                     if picked {
                                         d.codes.push(code);
@@ -527,7 +536,7 @@ pub(crate) fn props_body(ui: &mut egui::Ui, d: &mut RedactPrefs, _t: &Tokens) ->
                             look.size = if auto { 0.0 } else { 10.0 };
                         }
                         if !auto {
-                            ui.add(egui::DragValue::new(&mut look.size).range(2.0..=144.0).suffix(" pt"));
+                            ui.add(crate::nexus_vi::drag(egui::DragValue::new(&mut look.size).range(2.0..=144.0).suffix(" pt")));
                         }
                     });
                 });
@@ -575,7 +584,7 @@ pub(crate) fn props_body(ui: &mut egui::Ui, d: &mut RedactPrefs, _t: &Tokens) ->
                 ui.end_row();
                 ui.label(tl!("Opacity:"));
                 let mut pct = d.opacity * 100.0;
-                if ui.add(egui::Slider::new(&mut pct, 10.0..=100.0).suffix("%")).changed() {
+                if ui.add(crate::nexus_vi::slider(egui::Slider::new(&mut pct, 10.0..=100.0).suffix("%"))).changed() {
                     d.opacity = (pct / 100.0).clamp(0.1, 1.0);
                 }
                 ui.end_row();
@@ -611,7 +620,7 @@ pub(crate) fn apply_body(ui: &mut egui::Ui, marks: usize, t: &Tokens) -> (bool, 
 
 fn buttons(ui: &mut egui::Ui, ok: &str, primary: bool) -> (bool, bool) {
     let (mut a, mut c) = (false, false);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    crate::nexus_button_row::show(ui, false, |ui| {
         // `ok` stays English internally; only the display is translated.
         if widgets::pill_button(ui, tl!(ok), primary).clicked() {
             a = true;
@@ -664,7 +673,7 @@ pub(crate) fn hidden_body(ui: &mut egui::Ui, d: &mut HiddenDraft, t: &Tokens) ->
     ui.add_space(12.0);
     let any = d.found.iter().any(|f| f.2 && f.1 > 0);
     let (mut a, mut c) = (false, false);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    crate::nexus_button_row::show(ui, false, |ui| {
         if ui.add_enabled_ui(any && total > 0, |ui| widgets::pill_button(ui, tl!("Remove"), true)).inner.clicked() {
             a = true;
         }

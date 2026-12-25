@@ -292,15 +292,16 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool
                 app.wizard.selected = None;
             }
         }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if widgets::pill_button(ui, tl_ctx!("action wizard", "Start"), true).clicked() {
-                close = true;
-                app.start_selected_action();
-            }
-            if widgets::pill_button(ui, tl!("Close"), false).clicked() {
-                close = true;
-            }
-        });
+    });
+    ui.add_space(8.0);
+    crate::nexus_button_row::show(ui, false, |ui| {
+        if widgets::pill_button(ui, tl_ctx!("action wizard", "Start"), true).clicked() {
+            close = true;
+            app.start_selected_action();
+        }
+        if widgets::pill_button(ui, tl!("Close"), false).clicked() {
+            close = true;
+        }
     });
     close
 }
@@ -371,7 +372,7 @@ fn edit_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
     let (mut done, mut cancel) = (false, false);
     let ok = !name.is_empty() && !taken && !a.steps.is_empty();
     ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        crate::nexus_button_row::show(ui, false, |ui| {
             if ui.add_enabled_ui(ok, |ui| widgets::pill_button(ui, tl!("Save"), true)).inner.clicked() {
                 done = true;
             }

@@ -1,6 +1,6 @@
 use super::{
-    Align, Appearance, AppearanceLabels, Color32, CornerRadius, KEY_ALGORITHMS, Layout, NewIdDraft, PdfCraftApp, Rect, SavedSig, SignGraphic,
-    SignStep, StatusCaptions, Stroke, Tokens, icons, sign, theme, vec2, widgets,
+    Appearance, AppearanceLabels, Color32, CornerRadius, KEY_ALGORITHMS, NewIdDraft, PdfCraftApp, Rect, SavedSig, SignGraphic, SignStep,
+    StatusCaptions, Stroke, Tokens, icons, sign, theme, vec2, widgets,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::file_filter::AddFilterAnyCase as _;
@@ -124,15 +124,16 @@ fn choose(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
         if d.confirm_remove.is_none() && ui.add_enabled_ui(removable.is_some(), |ui| widgets::pill_button(ui, tl!("Remove"), false)).inner.clicked() {
             d.confirm_remove = removable;
         }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if ui.add_enabled_ui(d.selected.is_some(), |ui| widgets::pill_button(ui, tl!("Continue"), true)).inner.clicked() {
-                d.step = SignStep::SignAs;
-                d.error = None;
-            }
-            if widgets::pill_button(ui, tl!("Cancel"), false).clicked() {
-                close = true;
-            }
-        });
+    });
+    ui.add_space(8.0);
+    crate::nexus_button_row::show(ui, false, |ui| {
+        if ui.add_enabled_ui(d.selected.is_some(), |ui| widgets::pill_button(ui, tl!("Continue"), true)).inner.clicked() {
+            d.step = SignStep::SignAs;
+            d.error = None;
+        }
+        if widgets::pill_button(ui, tl!("Cancel"), false).clicked() {
+            close = true;
+        }
     });
     if let Some(i) = remove {
         app.remove_digital_id(i);
@@ -211,14 +212,14 @@ fn configure(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
     ui.add_space(6.0);
     error(ui, &d.error);
     ui.horizontal(|ui| {
-        if !app.digital_ids.is_empty() && widgets::pill_button(ui, tl!("Back"), false).clicked() {
-            d.new_id = NewIdDraft::default();
-            d.step = SignStep::Choose;
-            d.error = None;
-        }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        crate::nexus_button_row::show(ui, false, |ui| {
             if widgets::pill_button(ui, if d.new_id.create { tl!("Save") } else { tl!("Continue") }, true).clicked() {
                 go = true;
+            }
+            if !app.digital_ids.is_empty() && widgets::pill_button(ui, tl!("Back"), false).clicked() {
+                d.new_id = NewIdDraft::default();
+                d.step = SignStep::Choose;
+                d.error = None;
             }
             if widgets::pill_button(ui, tl!("Cancel"), false).clicked() {
                 close = true;
@@ -477,14 +478,14 @@ fn sign_as(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
     ui.add_space(6.0);
     error(ui, &d.error);
     ui.horizontal(|ui| {
-        if widgets::pill_button(ui, tl!("Back"), false).clicked() {
-            zeroize::Zeroize::zeroize(&mut d.password);
-            d.step = SignStep::Choose;
-            d.error = None;
-        }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        crate::nexus_button_row::show(ui, false, |ui| {
             if widgets::pill_button(ui, tl!("Sign"), true).clicked() {
                 go = true;
+            }
+            if widgets::pill_button(ui, tl!("Back"), false).clicked() {
+                zeroize::Zeroize::zeroize(&mut d.password);
+                d.step = SignStep::Choose;
+                d.error = None;
             }
             if widgets::pill_button(ui, tl!("Cancel"), false).clicked() {
                 close = true;

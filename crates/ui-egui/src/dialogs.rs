@@ -1016,7 +1016,7 @@ fn dialog_split(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending) -> 
         ui.horizontal(|ui| {
             ui.add_space(24.0);
             ui.label(tl!("At most"));
-            ui.add(egui::DragValue::new(&mut draft.size_mb).range(0.05..=2000.0).speed(0.1).suffix(" MB"));
+            ui.add(crate::nexus_vi::drag(egui::DragValue::new(&mut draft.size_mb).range(0.05..=2000.0).speed(0.1).suffix(" MB")));
         });
     });
     ui.add_enabled_ui(!marks.is_empty(), |ui| {
@@ -1104,7 +1104,7 @@ fn dialog_replace_pages(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pend
         .color(t.text_faint),
     );
     ui.add_space(10.0);
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    crate::nexus_button_row::show(ui, false, |ui| {
         if ui.add_enabled_ui(fits, |ui| widgets::pill_button(ui, tl!("OK"), true)).inner.clicked() {
             req.replace_now = true;
             req.close = true;
@@ -1171,7 +1171,7 @@ fn dialog_extract(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending) -
     ui.add(widgets::checkbox(&mut app.extract_draft.delete, tl!("Delete pages after extracting")));
     ui.add(widgets::checkbox(&mut app.extract_draft.separate, tl!("Extract pages as separate files")));
     ui.add_space(12.0);
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    crate::nexus_button_row::show(ui, false, |ui| {
         if ui.add_enabled_ui(chosen.is_ok(), |ui| widgets::pill_button(ui, tl!("Extract"), true)).inner.clicked() {
             req.extract_now = true;
             req.close = true;
@@ -1248,7 +1248,7 @@ fn dialog_rotate_pages(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pendi
     });
     widgets::keep_range_ordered(d.from, &mut d.to, typing_to);
     ui.add_space(12.0);
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    crate::nexus_button_row::show(ui, false, |ui| {
         if widgets::pill_button(ui, tl!("OK"), true).clicked() {
             // OK while the end is still being typed (a screen reader can press it).
             widgets::keep_range_ordered(d.from, &mut d.to, false);
@@ -1285,7 +1285,7 @@ fn dialog_duplicate_field(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pe
         .inner;
     widgets::keep_range_ordered(d.from, &mut d.to, typing_to);
     ui.add_space(12.0);
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    crate::nexus_button_row::show(ui, false, |ui| {
         if widgets::pill_button(ui, tl!("OK"), true).clicked() {
             widgets::keep_range_ordered(d.from, &mut d.to, false);
             let pages: Vec<usize> = if d.all { (0..n).collect() } else { (d.from - 1..d.to.min(n)).collect() };
@@ -1336,7 +1336,7 @@ fn dialog_summarize_comments(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut
         });
     });
     ui.add_space(12.0);
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    crate::nexus_button_row::show(ui, false, |ui| {
         if widgets::pill_button(ui, tl!("Create PDF Comment Summary"), true).clicked() {
             req.summarize_now = true;
             req.close = true;
@@ -1357,7 +1357,7 @@ fn dialog_lock_signatures(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pe
     ui.add_space(8.0);
     ui.add(widgets::checkbox(&mut app.lock_remember, tl!("Don't ask again")));
     ui.add_space(12.0);
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    crate::nexus_button_row::show(ui, false, |ui| {
         if widgets::pill_button(ui, tl!("Lock and save"), true).clicked() {
             req.lock_answer = Some(true);
             req.close = true;
@@ -1383,7 +1383,7 @@ fn dialog_revert(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending) ->
         &[("name", &name)],
     ));
     ui.add_space(12.0);
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    crate::nexus_button_row::show(ui, false, |ui| {
         if widgets::pill_button(ui, tl!("Revert"), true).clicked() {
             req.revert_now = true;
             req.close = true;
@@ -1408,7 +1408,7 @@ fn dialog_overwrite_changed(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut 
         &[("name", &name)],
     ));
     ui.add_space(12.0);
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    crate::nexus_button_row::show(ui, false, |ui| {
         if widgets::pill_button(ui, tl!("Save anyway"), true).clicked() {
             req.overwrite_now = true;
             req.close = true;
@@ -1809,10 +1809,8 @@ fn dialog_footer(ui: &mut egui::Ui, app: &mut PdfCraftApp, dialog: Dialog, req: 
     ui.add_space(16.0);
     app.stage_properties();
     let changed = app.properties_changed();
-    // One row high: on its own, a right-to-left layout centres the buttons in all the height
-    // left, which after a taller Properties tab is the room that tab left behind.
     ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        crate::nexus_button_row::show(ui, false, |ui| {
             if dialog == Dialog::Recovery {
                 if widgets::pill_button(ui, tl!("Recover"), true).clicked() {
                     req.recover = Some(true);
