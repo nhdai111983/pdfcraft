@@ -1,0 +1,51 @@
+name: nexus-tesseract
+on:
+  push:
+    branches: [nx/dung-tesseract]
+permissions: {}
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - name: Get this branch
+        shell: pwsh
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "https://github.com/$env:GITHUB_REPOSITORY" $env:GITHUB_SHA
+          git checkout -q FETCH_HEAD
+      - name: Build
+        shell: pwsh
+        env:
+          VCPKG_DISABLE_METRICS: "1"
+        run: |
+          $v = $env:VCPKG_INSTALLATION_ROOT
+          git -C $v rev-parse HEAD | Tee-Object vcpkg-commit.txt
+          & "$v\vcpkg.exe" install --triplet x64-nexus --host-triplet x64-nexus --overlay-triplets triplets --x-install-root inst
+          if ($LASTEXITCODE) { Get-ChildItem "$v\buildtrees\*\*.log" | Sort-Object LastWriteTime | Select-Object -Last 3 | ForEach-Object { $_.FullName; Get-Content $_ -Tail 40 }; exit 1 }
+          & "$v\vcpkg.exe" list --x-install-root inst --triplet x64-nexus | Tee-Object packages.txt
+      - name: Collect
+        shell: pwsh
+        run: |
+          $o = 'out'; New-Item "$o\tessdata\configs", "$o\licenses" -ItemType Directory -Force | Out-Null
+          $exe = Get-ChildItem inst -Recurse -Filter tesseract.exe | Select-Object -First 1
+          Copy-Item $exe.FullName $o
+          Get-ChildItem inst\x64-nexus\share -Directory | ForEach-Object { if (Test-Path "$($_.FullName)\copyright") { Copy-Item "$($_.FullName)\copyright" "$o\licenses\$($_.Name).txt" } }
+          Copy-Item vcpkg-commit.txt, packages.txt $o
+          foreach ($l in 'eng', 'vie', 'osd') {
+            $repo = if ($l -eq 'osd') { 'tessdata_fast' } else { 'tessdata_best' }
+            Invoke-WebRequest "https://raw.githubusercontent.com/tesseract-ocr/$repo/main/$l.traineddata" -OutFile "$o\tessdata\$l.traineddata"
+          }
+          Invoke-WebRequest "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/LICENSE" -OutFile "$o\licenses\tessdata.txt"
+          'tessedit_create_tsv 1' | Set-Content "$o\tessdata\configs\tsv" -Encoding ascii
+          & "$o\tesseract.exe" --version
+          & "$o\tesseract.exe" --list-langs --tessdata-dir "$o\tessdata"
+          $db = & "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find '**\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+          & $db /nologo /dependents "$o\tesseract.exe" | Tee-Object "$o\dependents.txt"
+          Get-ChildItem $o -Recurse -File | ForEach-Object { "$((Get-FileHash $_.FullName).Hash)  $($_.Length)  $($_.FullName.Substring((Resolve-Path $o).Path.Length + 1))" } | Tee-Object SHA256SUMS.txt
+          Copy-Item SHA256SUMS.txt $o
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nexus-tesseract
+          path: out
+          retention-days: 30

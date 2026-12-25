@@ -1,0 +1,9 @@
+{
+  "name": "nexus-tesseract",
+  "version-string": "1",
+  "dependencies": [
+    { "name": "tesseract", "default-features": false },
+    { "name": "leptonica", "default-features": false },
+    { "name": "libarchive", "default-features": false }
+  ]
+}
