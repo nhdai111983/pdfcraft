@@ -186,3 +186,121 @@ fn vietnamese_comments_stamps_and_form_fields_are_drawn_whole() {
     }
     assert!(!text.contains('?'), "{text:?}");
 }
+
+/// A form of every kind of field that shows text, filled with `values`; the last answer of the
+/// tools that drew something.
+fn vi_form(a: &mut Automation, doc: u64) -> Value {
+    let field = |name: &str, kind: &str, y: u32, h: u32| json!({ "doc": doc, "page": 1, "type": kind, "name": name, "rect": [30, y, 420, y + h] });
+    ok(a, "form_add_field", field("ten", "text", 20, 24));
+    ok(a, "form_add_field", field("phai", "text", 60, 24));
+    ok(a, "form_set_props", json!({ "doc": doc, "field": "phai", "align": "right" }));
+    ok(a, "form_add_field", field("o", "text", 100, 24));
+    ok(a, "form_set_props", json!({ "doc": doc, "field": "o", "max_length": 14, "flags": { "comb": true } }));
+    let mut many = field("nhieu", "text", 140, 60);
+    many["multiline"] = json!(true);
+    ok(a, "form_add_field", many);
+    let mut combo = field("tinh", "combo", 220, 24);
+    combo["options"] = json!(["Đà Nẵng", "Thừa Thiên Huế"]);
+    ok(a, "form_add_field", combo);
+    let mut list = field("quan", "list", 260, 80);
+    list["options"] = json!(["Quận Bình Thạnh", "Thủ Đức", "Gò Vấp"]);
+    ok(a, "form_add_field", list);
+    let mut button = field("gui", "button", 360, 24);
+    button["caption"] = json!("Gửi đơn đăng ký");
+    ok(a, "form_add_field", button);
+    ok(
+        a,
+        "form_fill",
+        json!({ "doc": doc, "values": {
+            "ten": "Nguyễn Văn Ước", "phai": "Phạm Thị Hường", "o": "Đỗ Thị Ẩn", "nhieu": "Ế Ẫ Ổ Ữ\nSố 12, đường Lê Lợi", "tinh": "Đà Nẵng", "quan": "Thủ Đức",
+        } }),
+    )
+}
+
+const FORM_WORDS: [&str; 9] =
+    ["Nguyễn Văn Ước", "Phạm Thị Hường", "Ế Ẫ Ổ Ữ", "Số 12, đường Lê Lợi", "Đà Nẵng", "Quận Bình Thạnh", "Thủ Đức", "Gò Vấp", "Gửi đơn đăng ký"];
+
+/// Every kind of field draws Vietnamese whole, with nothing reported, in a saved file opened again
+/// with its fields and in a flattened one.
+#[test]
+fn every_kind_of_field_draws_vietnamese_saved_or_flattened() {
+    let dir = Dir::new("fields");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_open", json!({ "path": "blank.pdf" }))["doc"].as_u64().unwrap();
+    let out = vi_form(&mut a, doc);
+    assert!(out.get("warnings").is_none(), "nothing is drawn as ? or cut off: {out}");
+    ok(&mut a, "doc_save", json!({ "doc": doc, "path": "form.pdf" }));
+    let mut again = auto(&dir);
+    let doc = ok(&mut again, "doc_open", json!({ "path": "form.pdf" }))["doc"].as_u64().unwrap();
+    let fields = ok(&mut again, "form_fields", json!({ "doc": doc }));
+    assert!(fields["fields"].as_array().unwrap().iter().any(|f| f["value"] == "Nguyễn Văn Ước"), "still a field, as typed: {fields}");
+    for flat in [false, true] {
+        if flat {
+            ok(&mut again, "doc_flatten", json!({ "doc": doc }));
+        }
+        let text = page_text(&mut again, doc)[0].clone();
+        // (Text extraction leaves a button's caption out until it is part of the page.)
+        for want in FORM_WORDS.into_iter().filter(|w| flat || *w != "Gửi đơn đăng ký") {
+            assert!(text.contains(want), "flattened {flat}: {want:?} in {text:?}");
+        }
+        // A comb's cells are apart: its letters, not its words.
+        let letters: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+        assert!(letters.contains("ĐỗThịẨn") && !text.contains('?'), "flattened {flat}: {text:?}");
+    }
+}
+
+/// One character no font here has is reported and drawn as `?`; it costs neither the letters
+/// beside it nor the other options of its list their marks.
+#[test]
+fn a_character_no_font_has_costs_no_other_letter_its_marks() {
+    let dir = Dir::new("mixed");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_open", json!({ "path": "blank.pdf" }))["doc"].as_u64().unwrap();
+    ok(&mut a, "form_add_field", json!({ "doc": doc, "page": 1, "type": "text", "name": "ten", "rect": [30, 20, 420, 44] }));
+    ok(&mut a, "form_add_field", json!({ "doc": doc, "page": 1, "type": "text", "multiline": true, "name": "nhieu", "rect": [30, 60, 420, 120] }));
+    ok(
+        &mut a,
+        "form_add_field",
+        json!({ "doc": doc, "page": 1, "type": "list", "name": "ds", "rect": [30, 140, 420, 220], "options": ["Đỗ Thị Ẩn", "张三", "Lê Hữu Phước"] }),
+    );
+    let out = ok(&mut a, "form_fill", json!({ "doc": doc, "values": { "ten": "Nguyễn 张", "nhieu": "Đường Trần Phú\n张\nQuận Hải Châu" } }));
+    let warnings = out["warnings"].to_string();
+    assert!(warnings.contains("U+5F20") && !warnings.contains("U+1EC5"), "only what no font has: {out}");
+    let out = ok(
+        &mut a,
+        "comment_add",
+        json!({ "doc": doc, "page": 1, "type": "textbox", "rect": [30, 240, 420, 300], "contents": "Chữ ký 张 đã đối chiếu" }),
+    );
+    assert!(out["warnings"].to_string().contains("U+5F20"), "{out}");
+    ok(&mut a, "doc_save", json!({ "doc": doc, "path": "mixed.pdf" }));
+    let doc = ok(&mut a, "doc_open", json!({ "path": "mixed.pdf" }))["doc"].as_u64().unwrap();
+    let text = page_text(&mut a, doc)[0].clone();
+    for want in ["Nguyễn ?", "Đường Trần Phú", "Quận Hải Châu", "Đỗ Thị Ẩn", "Lê Hữu Phước", "Chữ ký ? đã đối chiếu"]
+    {
+        assert!(text.contains(want), "{want:?} in {text:?}");
+    }
+}
+
+/// Fill & Sign text keeps its marks, left as it is or baked into the page on save.
+#[test]
+fn fill_and_sign_text_keeps_its_marks_with_and_without_flattening() {
+    for flat in [false, true] {
+        let dir = Dir::new(if flat { "sign-flat" } else { "sign" });
+        let mut a = auto(&dir);
+        let doc = ok(&mut a, "doc_open", json!({ "path": "blank.pdf" }))["doc"].as_u64().unwrap();
+        let out = ok(&mut a, "fill_sign_add", json!({ "doc": doc, "page": 1, "type": "text", "at": [40, 60], "text": "Nguyễn Văn Ước – đã ký" }));
+        assert!(out.get("warnings").is_none(), "{out}");
+        ok(&mut a, "doc_save", json!({ "doc": doc, "path": "signed.pdf", "flatten_fill_sign": flat }));
+        let mut again = auto(&dir);
+        let doc = ok(&mut again, "doc_open", json!({ "path": "signed.pdf" }))["doc"].as_u64().unwrap();
+        let comments = ok(&mut again, "comment_list", json!({ "doc": doc }))["count"].as_u64();
+        assert_eq!(comments == Some(0), flat, "flattened {flat}: {comments:?} left to edit");
+        assert!(ink(&mut again, doc, 1, 40, 90) > 100, "flattened {flat}: drawn");
+        if flat {
+            assert!(page_text(&mut again, doc)[0].contains("Nguyễn Văn Ước – đã ký"));
+        } else {
+            ok(&mut again, "doc_flatten", json!({ "doc": doc }));
+            assert!(page_text(&mut again, doc)[0].contains("Nguyễn Văn Ước – đã ký"));
+        }
+    }
+}

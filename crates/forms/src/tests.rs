@@ -7564,3 +7564,123 @@ fn page_scripts_are_the_pages_own_then_each_annotations_in_order() {
     assert_eq!(got, [(None, "close()"), (Some("anim"), "stop();")], "a URI action is not a script");
     assert!(page_scripts(&doc, 1, PageEvent::Open).is_empty(), "no such page");
 }
+
+/// A form with one text field `one` per `(/DA, /Ff and more, width, height)`, named by its place.
+fn vi_fields(list: &[(&str, &str, u32, u32)]) -> Document {
+    let kids: Vec<String> = (0..list.len()).map(|i| format!("{} 0 R", i + 7)).collect();
+    let mut objs: Vec<String> = vec![
+        "<< /Type /Catalog /Pages 2 0 R /AcroForm 4 0 R >>".into(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 600 800] >>".into(),
+        format!("<< /Type /Page /Parent 2 0 R /Annots [{}] >>", kids.join(" ")),
+        format!("<< /Fields [{}] /DA (/Helv 12 Tf 0 g) /DR << /Font << /Helv 5 0 R /Sub 6 0 R >> >> >>", kids.join(" ")),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".into(),
+        // A subset that holds the capitals only.
+        "<< /Type /Font /Subtype /Type1 /BaseFont /ABCDEF+Sub /FirstChar 65 /LastChar 90 /Widths [600] /Encoding /WinAnsiEncoding >>".into(),
+    ];
+    for (i, (da, more, w, h)) in list.iter().enumerate() {
+        let y = 700 - 100 * i;
+        objs.push(format!(
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (f{i}) /DA ({da}) {more} /Rect [50 {y} {} {}] /P 3 0 R >>",
+            50 + w,
+            y + *h as usize
+        ));
+    }
+    document(&objs)
+}
+
+/// What field `name` draws: its operators, and the subtypes of its fonts by resource name.
+fn drawn_as(doc: &Document, name: &str) -> (String, Vec<(String, String)>) {
+    let all = fields(doc);
+    let f = field(&all, name);
+    let s = appearance::field_appearance(doc, f, &f.widgets[0], &f.value);
+    let fonts = s.dict.get(b"Resources").and_then(|r| r.as_dict()).and_then(|r| r.get(b"Font")).and_then(|f| f.as_dict()).unwrap();
+    let kinds = fonts
+        .iter()
+        .map(|(k, f)| {
+            let f = doc.resolve(f);
+            let kind = f.as_dict().and_then(|f| f.name(b"Subtype")).unwrap_or_default();
+            (String::from_utf8_lossy(k).into_owned(), String::from_utf8_lossy(kind).into_owned())
+        })
+        .collect();
+    (String::from_utf8_lossy(&s.decoded().unwrap()).into_owned(), kinds)
+}
+
+/// NexusOffice: a value the field's font holds is written in it as ever; Vietnamese, and Czech,
+/// bring the face that has their letters; what no face has is all that is reported.
+#[test]
+fn only_values_the_font_lacks_leave_it() {
+    let mut doc = vi_fields(&[("/Helv 12 Tf 0 g", "", 300, 20)]);
+    let set = |doc: &mut Document, v: &str| set_value(doc, "f0", &FieldValue::Text(v.into())).unwrap();
+    set(&mut doc, "Cafe (5)");
+    let (ops, fonts) = drawn_as(&doc, "f0");
+    assert!(ops.contains(r"(Cafe \(5\)) Tj"), "{ops}");
+    assert_eq!(fonts, [("Helv".to_string(), "Type1".to_string())]);
+    set(&mut doc, "Café – 5€");
+    assert_eq!(drawn_as(&doc, "f0").1, fonts, "WinAnsi letters stay in the field's font");
+    for name in ["Nguyễn Văn Ước", "Dvořák", "Nguye\u{302}\u{303}n"] {
+        set(&mut doc, name);
+        let (ops, fonts) = drawn_as(&doc, "f0");
+        assert!(fonts.iter().any(|(_, kind)| kind == "Type3") && !ops.contains('?'), "{name}: {fonts:?} {ops}");
+        assert!(undrawn_fields(&doc).is_empty(), "{name}");
+    }
+    set(&mut doc, "Nguyễn 张");
+    assert_eq!(undrawn_fields(&doc), [("f0".to_string(), '张')]);
+    assert_eq!(drawn_as(&doc, "f0").0.matches('?').count(), 1);
+}
+
+/// The character no face has is a `?` also where the field's font is a subset without one, and
+/// the marks beside it stay.
+#[test]
+fn a_subset_font_keeps_the_marks_beside_a_character_no_face_has() {
+    let mut doc = vi_fields(&[("/Sub 12 Tf 0 g", "", 300, 20)]);
+    set_value(&mut doc, "f0", &FieldValue::Text("NGUYỄN 张".into())).unwrap();
+    let (ops, fonts) = drawn_as(&doc, "f0");
+    assert!(fonts.iter().any(|(_, kind)| kind == "Type3"), "{fonts:?} {ops}");
+    assert_eq!(undrawn_fields(&doc), [("f0".to_string(), '张')]);
+}
+
+/// NexusOffice: `fits` measures Vietnamese in the face it is drawn in: what it takes isn't cut
+/// off, and one letter more is, on one line and on several (whose first line hangs lower for "Ế").
+#[test]
+fn a_field_takes_the_vietnamese_it_can_show() {
+    let multi = format!("/Ff {}", flags::MULTILINE);
+    let mut doc = vi_fields(&[("/Helv 12 Tf 0 g", "", 100, 20), ("/Helv 12 Tf 0 g", &multi, 100, 40), ("/Helv 0 Tf 0 g", "", 100, 20)]);
+    for (name, unit) in [("f0", "ữ"), ("f0", "Ư"), ("f1", "Ế\n"), ("f1", "ưở ")] {
+        let all = fields(&doc);
+        let f = field(&all, name);
+        let tb = appearance::text_box(&doc, f, &f.widgets[0]);
+        let of = |n: usize| unit.repeat(n).trim_end().to_string();
+        let most = (1..200).take_while(|n| tb.fits(&of(*n))).last().unwrap();
+        for (n, cut) in [(most, false), (most + 1, true)] {
+            set_value(&mut doc, name, &FieldValue::Text(of(n))).unwrap();
+            let all = fields(&doc);
+            let f = field(&all, name);
+            assert_eq!(appearance::value_overflow(&doc, f, &f.widgets[0]).is_some(), cut, "{name}: {n} of {unit:?}");
+        }
+    }
+    // Typing past the end keeps what fits, whichever font the first letters were in.
+    let all = fields(&doc);
+    let f = field(&all, "f0");
+    let tb = appearance::text_box(&doc, f, &f.widgets[0]);
+    let long = format!("iiii{}", "ữ".repeat(60));
+    let (kept, _) = tb.fitted_edit("", &long);
+    let next: String = long.chars().take(kept.chars().count() + 1).collect();
+    assert!(kept.contains('ữ') && tb.fits(&kept) && !tb.fits(&next), "{kept}");
+}
+
+/// The two marks of a capital on the first line (Ế, Ẫ) stay inside the field.
+#[test]
+fn marks_on_the_first_line_stay_inside_the_field() {
+    let multi = format!("/Ff {}", flags::MULTILINE);
+    let mut doc = vi_fields(&[("/Helv 24 Tf 0 g", &multi, 300, 80), ("/Helv 0 Tf 0 g", "", 300, 20)]);
+    let line = "Ế Ẫ Ổ";
+    let face = pdfcraft_fonts::Std14::Helvetica;
+    let [lo, hi] = pdfcraft_fonts::shaped_text::reach_in(face, line).unwrap();
+    for (name, height) in [("f0", 80.0), ("f1", 20.0)] {
+        set_value(&mut doc, name, &FieldValue::Text(line.into())).unwrap();
+        let (ops, _) = drawn_as(&doc, name);
+        let size: f64 = ops.split(" Tf").next().and_then(|s| s.rsplit(' ').next()).and_then(|s| s.parse().ok()).unwrap();
+        let y: f64 = ops.split(" Tm").next().and_then(|s| s.rsplit(' ').next()).and_then(|s| s.parse().ok()).unwrap();
+        assert!(y + hi * size <= height && y + lo * size >= 0.0, "{name}: {y} at {size}, reach {lo}..{hi} in {height}");
+    }
+}

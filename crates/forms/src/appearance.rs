@@ -23,7 +23,7 @@
 
 use pdfcraft_cos::{Dict, Document, Object, Stream};
 use pdfcraft_fonts::pdf::Metrics;
-use pdfcraft_fonts::shaped_text::{self, Piece, ShapedFonts};
+use pdfcraft_fonts::shaped_text::{self, Piece};
 use pdfcraft_fonts::{Std14, UnicodeCMap, cjk_width, helvetica_width, literal, win_ansi, wrap_with};
 
 use crate::{Field, FieldKind, Widget, acroform, flags};
@@ -96,6 +96,8 @@ pub fn auto_text_size_by(width: f64, height: f64, multiline: bool, line_width: i
 pub struct TextBox {
     /// The `/DA` font from `/DR`, when it is one the appearance can draw with.
     font: Option<FontText>,
+    /// The standard face that looks like it ([`look_of`]).
+    look: Std14,
     /// Width and height inside the border and padding.
     inner_w: f64,
     inner_h: f64,
@@ -118,6 +120,7 @@ pub fn text_box(doc: &Document, f: &Field, w: &Widget) -> TextBox {
     let multiline = f.has(flags::MULTILINE);
     TextBox {
         font: dr_font(doc, &da.font).map(|(_, enc)| enc),
+        look: look_of(doc, &da.font),
         inner_w: (place.layout_w - 2.0 * pad).max(1.0),
         inner_h: place.layout_h - 2.0 * pad,
         size: (da.size > 0.0 && da.size.is_finite()).then_some(da.size),
@@ -137,21 +140,26 @@ impl TextBox {
             return true;
         }
         let shown: String = if self.password { "*".repeat(text.chars().count()) } else { text.to_string() };
-        // The font the appearance would choose for this text.
-        let can_show = |enc: &FontText| if self.multiline { shown.split(['\n', '\r']).all(|l| enc.can_encode(l)) } else { enc.can_encode(&shown) };
-        let font = self.font.as_ref().filter(|enc| can_show(enc)).unwrap_or(&FontText::WinAnsi);
-        let width_of = |t: &str, size: f64| font.width(t, size);
+        // The fonts the appearance would choose for this text.
+        let lines: Vec<&str> = if self.multiline { shown.split(['\n', '\r']).collect() } else { vec![&shown] };
+        let writer = Writer::new(self.font.as_ref(), self.look, &lines, true);
+        let width_of = |t: &str, size: f64| writer.width(t, size);
         // The smallest an automatic size goes ([`auto_text_size_by`]).
         let size = self.size.unwrap_or(4.0);
         if self.multiline {
-            // As the appearance draws it: the first baseline is 0.85 em below the padded top and
-            // a line is drawn while its descent (0.207 em) stays inside the border, so the
+            // As the appearance draws it: the first baseline is 0.85 em below the padded top (more
+            // for stacked marks, as "Ế" has) and a line is drawn while its descent (0.207 em, or
+            // its own marks' below) stays inside the border, so the
             // padding below the last line is not needed: `inner_h` plus 2 pt.
             // Long words break by character, so a line is wider than the box only when it is a
             // single character wider than the box, which the appearance still cuts at the sides.
             let lines = wrap_with(&shown, size, self.inner_w, width_of);
             let above = lines.len().saturating_sub(1) as f64;
-            above * size * 1.15 + 1.057 * size <= self.inner_h + 2.0 + 0.01 && lines.iter().all(|l| width_of(l, size) <= self.inner_w + 0.01)
+            let ink = |line: Option<&String>| line.and_then(|l| writer.ink(l));
+            let first = ink(lines.first()).map_or(0.85, |[_, hi]| hi.max(0.85));
+            let descent = ink(lines.last()).map_or(0.207, |[lo, _]| -lo);
+            above * size * 1.15 + (first + descent) * size <= self.inner_h + 2.0 + 0.01
+                && lines.iter().all(|l| width_of(l, size) <= self.inner_w + 0.01)
         } else {
             // A line break in a single-line value is drawn as a space.
             let line: String = shown.chars().map(|c| if matches!(c, '\n' | '\r') { ' ' } else { c }).collect();
@@ -189,14 +197,16 @@ impl TextBox {
             }
             Some(lo)
         };
-        // The font can change once, from the form's own to Helvetica, at the first inserted
-        // character the form's font can't show: each side of that point is searched on its own.
+        // The font can change twice: from the form's own to Helvetica at the first inserted
+        // character the form's font can't show, and to the face that draws Vietnamese at the first
+        // letter that needs it. Each stretch between those points is searched on its own.
         let n = inserted.len();
-        let kept = match self.font_switch(prefix, inserted, suffix) {
-            Some(t) => longest(0, t.saturating_sub(1)).into_iter().chain(longest(t, n)).max(),
-            None => longest(0, n),
-        }
-        .unwrap_or(0);
+        let mut starts = vec![0];
+        starts.extend(self.font_switch(prefix, inserted, suffix));
+        starts.extend(self.face_switch(prefix, inserted, suffix));
+        starts.sort_unstable();
+        let ends = starts.iter().skip(1).map(|t| t.saturating_sub(1)).chain([n]);
+        let kept = starts.iter().zip(ends).filter_map(|(&from, to)| longest(from, to)).max().unwrap_or(0);
         (with(kept), p + kept)
     }
 
@@ -211,6 +221,17 @@ impl TextBox {
             return None;
         }
         inserted.iter().position(|c| !shows(c)).map(|i| i + 1)
+    }
+}
+
+impl TextBox {
+    /// [`Self::font_switch`] for the first inserted letter only the Vietnamese face draws.
+    fn face_switch(&self, prefix: &[char], inserted: &[char], suffix: &[char]) -> Option<usize> {
+        let own = |c: &char| !shaped_text::wants_latin(self.look, c.encode_utf8(&mut [0; 4]));
+        if self.password || !prefix.iter().chain(suffix).all(own) {
+            return None;
+        }
+        inserted.iter().position(|c| !own(c)).map(|i| i + 1)
     }
 }
 
@@ -307,7 +328,11 @@ impl FontText {
         match self {
             Self::WinAnsi => win_ansi(s),
             // Selection checks every displayed string first; wrapping only removes line breaks.
-            Self::Simple(metrics) => metrics.encode(&s.replace('\t', " ")).unwrap_or_default(),
+            // A character it lacks, beside a Vietnamese line's shaped letters, is a `?`.
+            Self::Simple(metrics) => metrics.encode(&s.replace('\t', " ")).unwrap_or_else(|| {
+                let one = |c: char| metrics.encode(c.encode_utf8(&mut [0; 4])).or_else(|| metrics.encode("?")).unwrap_or_default();
+                s.chars().flat_map(|c| one(if c == '\t' { ' ' } else { c })).collect()
+            }),
             Self::Unicode(cmap) => cmap.encode(s),
         }
     }
@@ -317,6 +342,11 @@ impl FontText {
             Self::Simple(metrics) => metrics.encode(&s.replace('\t', " ")).is_some(),
             _ => true,
         }
+    }
+
+    /// Whether every character of `s` can be written, none as `?`.
+    fn holds(&self, s: &str) -> bool {
+        self.first_unencodable(s).is_none()
     }
 
     /// The first character of `s` the encoding can't hold, which [`Self::encode`] writes as `?`
@@ -351,6 +381,113 @@ impl FontText {
             Self::Unicode(_) => cjk_width(s, size),
         }
     }
+}
+
+/// NexusOffice: how a field's text is written, one line (or list option) at a time. A line the
+/// form's font holds, or that WinAnsi does, is written in that font as before. A line with a
+/// Vietnamese letter it lacks is drawn whole in the face that looks like it
+/// ([`shaped_text::latin_pieces`]), and Thai in the Thai face; only a character no face has is
+/// left to the font as `?`. The appearance and [`TextBox::fits`] measure and draw with the same one.
+struct Writer<'a> {
+    enc: &'a FontText,
+    /// `enc` is the form's own font, not the Helvetica that stands in for it.
+    own: bool,
+    look: Std14,
+    /// Thai is drawn from the Thai face.
+    thai: bool,
+    /// Every piece goes to the Vietnamese face: a comb field's characters, drawn one by one, look
+    /// alike.
+    every: bool,
+}
+
+impl<'a> Writer<'a> {
+    /// The writer for `lines` in the form's font `dr`, or Helvetica when that can't hold what
+    /// stays in it. `thai`: this kind of field draws Thai from the Thai face.
+    fn new(dr: Option<&'a FontText>, look: Std14, lines: &[&str], thai: bool) -> Self {
+        let held = |enc: &FontText| matches!(enc, FontText::Simple(_)) && lines.iter().all(|l| enc.can_encode(l));
+        let has_thai = || lines.iter().any(|l| l.chars().any(shaped_text::is_thai));
+        let thai = thai && has_thai() && !dr.is_some_and(held) && lines.iter().all(|l| shaped_text::thai_refusal(l).is_none());
+        if let Some(enc) = dr {
+            let writer = Self { enc, own: true, look, thai, every: false };
+            if lines.iter().all(|l| writer.leaves_enough(l)) {
+                return writer;
+            }
+        }
+        Self { enc: &FontText::WinAnsi, own: false, look, thai, every: false }
+    }
+
+    /// Whether the font can write what [`Self::pieces`] leaves it of `line`. In a line drawn in
+    /// the Vietnamese face, what no font here can write doesn't count: it is a `?` in any.
+    fn leaves_enough(&self, line: &str) -> bool {
+        let pieces = self.pieces(line);
+        let shaped = pieces.iter().any(|p| matches!(p, Piece::Shaped(_)));
+        pieces.iter().all(|p| match p {
+            Piece::Latin(s) if shaped => {
+                let kept: String = s.chars().filter(|c| pdfcraft_fonts::win_ansi_encodable(*c)).collect();
+                self.enc.can_encode(&kept)
+            }
+            Piece::Latin(s) => self.enc.can_encode(s),
+            Piece::Shaped(_) => true,
+        })
+    }
+
+    /// Whether `line` is drawn in the Vietnamese face.
+    fn wants_latin(&self, line: &str) -> bool {
+        shaped_text::needs_shaping(line) && !self.enc.holds(line) && {
+            let line = pdfcraft_fonts::unicode_face::compose(line);
+            !self.enc.holds(&line) && shaped_text::wants_latin(self.look, &line)
+        }
+    }
+
+    fn pieces(&self, line: &str) -> Vec<Piece> {
+        let plain = |s: &str| vec![Piece::Latin(s.to_owned())];
+        if self.every {
+            return shaped_text::latin_pieces(self.look, line, false);
+        }
+        if !shaped_text::needs_shaping(line) {
+            return plain(line);
+        }
+        // A composite font's CMap encodes Thai whether or not the font has it.
+        let thai = self.thai && line.chars().any(shaped_text::is_thai);
+        if self.enc.holds(line) && !(thai && matches!(self.enc, FontText::Unicode(_))) {
+            return plain(line);
+        }
+        // Drawn composed: `e` + U+0302 + U+0303 is the one letter ễ.
+        let composed = pdfcraft_fonts::unicode_face::compose(line);
+        if !thai && self.enc.holds(&composed) {
+            plain(&composed)
+        } else if shaped_text::wants_latin(self.look, &composed) {
+            shaped_text::latin_pieces(self.look, &composed, self.thai)
+        } else if thai {
+            shaped_text::thai_pieces(&composed).unwrap_or_else(|_| plain(line))
+        } else {
+            plain(line)
+        }
+    }
+
+    fn width(&self, text: &str, size: f64) -> f64 {
+        shaped_text::pieces_width(&self.pieces(text), size, 0.0, |s, size| self.enc.width(s, size))
+    }
+
+    /// How far a line's ink reaches below and above its baseline (em) where it is shaped: stacked
+    /// marks and descenders reach past the form font's (Helvetica's) -0.207 and 0.718. `None`
+    /// for a line in the font alone.
+    fn ink(&self, line: &str) -> Option<[f64; 2]> {
+        shaped_text::pieces_reach(&self.pieces(line)).map(|[lo, hi]| [lo.min(-0.207), hi.max(0.718)])
+    }
+
+    /// The first character of `line` drawn as `?`.
+    fn missing(&self, line: &str) -> Option<char> {
+        first_missing(self.enc, &self.pieces(line))
+    }
+}
+
+/// The first character of `pieces` that `enc` writes as `?`.
+fn first_missing(enc: &FontText, pieces: &[Piece]) -> Option<char> {
+    pieces.iter().find_map(|p| match p {
+        Piece::Latin(s) => enc.first_unencodable(s),
+        Piece::Shaped(_) => None,
+    })
 }
 
 /// The font resource for `name` from the form's `/DR`, if it is a font we can encode for.
@@ -399,21 +536,22 @@ fn look_of(doc: &Document, name: &str) -> Std14 {
 
 /// A push button's caption, centered in a `width` × `height` box, in the font, size and color its
 /// `/DA` asks for: the font from the form's `/DR`, else Helvetica, and the size `auto` when the
-/// `/DA` leaves it to the viewer (0). Returns the content operators, the font resources, and the first character drawn as `?` because the font can't show it.
+/// `/DA` leaves it to the viewer (0). Returns the content operators, the font resources, and the
+/// first character drawn as `?` because the font can't show it.
 pub(crate) fn button_caption(doc: &Document, da: &str, caption: &str, width: f64, height: f64, auto: f64) -> (Vec<u8>, Dict, Option<char>) {
     let da = parse_da(da);
-    let (name, font, enc) = match dr_font(doc, &da.font).filter(|(_, enc)| enc.can_encode(caption)) {
-        Some((o, enc)) => (da.font.clone(), o, enc),
-        None => ("Helv".to_string(), helvetica(), FontText::WinAnsi),
+    let dr = dr_font(doc, &da.font);
+    let writer = Writer::new(dr.as_ref().map(|(_, enc)| enc), look_of(doc, &da.font), &[caption], true);
+    let (name, font) = match &dr {
+        Some((o, _)) if writer.own => (da.font.clone(), o.clone()),
+        _ => ("Helv".to_string(), helvetica()),
     };
+    let enc = writer.enc;
     let size = if da.size > 0.0 { da.size } else { auto };
     // NexusOffice: a Vietnamese caption the font can't hold, in the face that looks like it.
-    let look = look_of(doc, &da.font);
-    let shape = enc.first_unencodable(caption).is_some() && shaped_text::first_undrawable_in(look, caption).is_none();
-    if shape {
-        let tw = shaped_text::width_in(look, caption, size, |s, size| enc.width(s, size));
-        let line = [((width - tw) / 2.0, (height - size * 0.7) / 2.0, caption.to_string())];
-        let (body, fonts, missing) = draw_lines(&line, size, &name, font, &enc, Some(look));
+    if writer.pieces(caption).iter().any(|p| matches!(p, Piece::Shaped(_))) {
+        let line = [((width - writer.width(caption, size)) / 2.0, (height - size * 0.7) / 2.0, caption.to_string())];
+        let (body, fonts, missing) = draw_lines(&line, size, &name, font, &writer);
         let mut out = format!("BT /{name} {size:.2} Tf {}\n", da.color).into_bytes();
         out.extend(body);
         out.extend_from_slice(b"ET\n");
@@ -790,12 +928,12 @@ pub fn value_overflow(doc: &Document, f: &Field, w: &Widget) -> Option<Overflow>
     field_appearance_fit(doc, f, w, &f.value, true).2
 }
 
-/// Whether `text` draws in widget `wd` of `f` with no `?`: in the field's `/DR` font when that
-/// holds it, as [`field_appearance_fit`] picks, or else in the Helvetica (WinAnsi) stand-in.
+/// Whether `text` draws in widget `wd` of `f` with no `?`, as [`field_appearance_fit`] picks its
+/// fonts (Thai aside, which the Helvetica stand-in lacks).
 fn draws(doc: &Document, f: &Field, wd: &Dict, text: &str) -> bool {
     let da = parse_da(wd.get(b"DA").and_then(|o| doc.resolve(o).as_string().map(|s| s.to_text())).as_deref().unwrap_or(&f.da));
-    let enc = dr_font(doc, &da.font).map(|(_, enc)| enc).filter(|enc| enc.can_encode(text)).unwrap_or(FontText::WinAnsi);
-    enc.first_unencodable(text).is_none()
+    let dr = dr_font(doc, &da.font);
+    Writer::new(dr.as_ref().map(|(_, enc)| enc), look_of(doc, &da.font), &[text], false).missing(text).is_none()
 }
 
 /// Why text field `f` can't take `text`: it has Thai that a widget's font can't hold and this
@@ -811,40 +949,6 @@ pub(crate) fn thai_refusal(doc: &Document, f: &Field, text: &str) -> Option<Stri
         dr_font(doc, &da.font).is_some_and(|(_, enc)| matches!(enc, FontText::Simple(_)) && text.split(['\n', '\r']).all(|l| enc.can_encode(l)))
     };
     if f.widgets.iter().all(held) { None } else { shaped_text::thai_refusal(text) }
-}
-
-/// Whether `enc` can write what field `f` shows for `text`: every option of a list box. With
-/// `shaped`, only what stays in the form's font: what [`shaped_text::pieces_in`] doesn't draw.
-fn holds(f: &Field, enc: &FontText, text: &str, shaped: bool) -> bool {
-    let own = |line: &str| {
-        let kept: String = line.chars().filter(|c| !shaped || pdfcraft_fonts::win_ansi_encodable(*c)).collect();
-        enc.can_encode(&kept)
-    };
-    if f.kind == FieldKind::List {
-        f.options.iter().filter(|(_, display)| !shaped || !shaped_text::needs_shaping(display)).all(|(_, display)| own(display))
-    } else if f.kind == FieldKind::Text && f.has(flags::MULTILINE) {
-        text.split(['\n', '\r']).all(own)
-    } else {
-        own(text)
-    }
-}
-
-/// Whether what field `f` shows for `text` is drawn as shaped text beside the form's font `enc`.
-/// Thai it can't hold (it isn't a simple font encoding it) is drawn from the Thai face, as Add
-/// text draws it, one line of a text field or combo box at a time; the `/DA` is kept.
-/// NexusOffice: so are Vietnamese letters neither the form's font nor WinAnsi has, in the face
-/// that looks like the form's font (`look`), also in list boxes and comb fields.
-fn shaped(f: &Field, look: Std14, enc: Option<&FontText>, text: &str) -> bool {
-    let options = || f.options.iter().map(|(_, d)| d.as_str()).collect::<Vec<_>>().join("\n");
-    let drawn = if f.kind == FieldKind::List { options() } else { text.to_owned() };
-    if !shaped_text::needs_shaping(&drawn) || shaped_text::first_undrawable_in(look, &drawn).is_some() {
-        return false;
-    }
-    let thai = drawn.chars().any(shaped_text::is_thai);
-    if thai && (!matches!(f.kind, FieldKind::Text | FieldKind::Combo) || f.is_comb()) {
-        return false;
-    }
-    !enc.is_some_and(|enc| (matches!(enc, FontText::Simple(_)) || !thai) && holds(f, enc, text, false))
 }
 
 /// [`field_appearance_drawn`], and whether the text drawn is cut off by the box.
@@ -879,17 +983,23 @@ fn field_appearance_fit(doc: &Document, f: &Field, w: &Widget, values: &[String]
     };
     let text = if f.has(flags::PASSWORD) { "*".repeat(text.chars().count()) } else { text };
     let dr = dr_font(doc, &da.font);
-    let look = look_of(doc, &da.font);
-    let thai = shaped(f, look, dr.as_ref().map(|(_, enc)| enc), &text);
-    let (font_name, font_obj, enc) = match dr.filter(|(_, enc)| holds(f, enc, &text, thai)) {
-        Some((o, enc)) => (da.font.clone(), o, enc),
-        None => ("Helv".to_string(), helvetica(), FontText::WinAnsi),
+    // Each line or list option is written on its own: one no font here can draw leaves the
+    // others as they are.
+    let lines: Vec<&str> = match f.kind {
+        FieldKind::List => f.options.iter().map(|(_, display)| display.as_str()).collect(),
+        FieldKind::Text if f.has(flags::MULTILINE) => text.split(['\n', '\r']).collect(),
+        _ => vec![&text],
     };
-    let width_of =
-        |text: &str, size: f64| if thai { shaped_text::width_in(look, text, size, |s, size| enc.width(s, size)) } else { enc.width(text, size) };
-    // How far a line's ink reaches below and above its baseline (em), where Thai stacks or
-    // descenders reach past the form font's (Helvetica's) -0.207 and 0.718; `None` otherwise.
-    let thai_ink = |line: &str| thai.then(|| shaped_text::reach_in(look, line)).flatten().map(|[lo, hi]| [lo.min(-0.207), hi.max(0.718)]);
+    let thai = matches!(f.kind, FieldKind::Text | FieldKind::Combo) && !f.is_comb();
+    let mut writer = Writer::new(dr.as_ref().map(|(_, enc)| enc), look_of(doc, &da.font), &lines, thai);
+    // A comb field's cells hold one character each: composed ones, all in one face.
+    writer.every = f.is_comb() && writer.wants_latin(&text);
+    let text = if writer.every { pdfcraft_fonts::unicode_face::compose(&text).into_owned() } else { text.clone() };
+    let (font_name, font_obj) = match &dr {
+        Some((o, _)) if writer.own => (da.font.clone(), o.clone()),
+        _ => ("Helv".to_string(), helvetica()),
+    };
+    let width_of = |text: &str, size: f64| writer.width(text, size);
     let (mut c, bw) = frame(doc, &wd, width, height);
     let pad = 2.0 + bw;
     let inner_w = (width - 2.0 * pad).max(1.0);
@@ -941,14 +1051,14 @@ fn field_appearance_fit(doc: &Document, f: &Field, w: &Widget, values: &[String]
                 }
                 let lines = wrap_with(&text, size, inner_w, width_of);
                 // The first line hangs from the top by its ascent: higher for stacked Thai marks.
-                let mut y = height - pad - size * lines.first().and_then(|l| thai_ink(l)).map_or(0.85, |[_, hi]| hi.max(0.85));
+                let mut y = height - pad - size * lines.first().and_then(|l| writer.ink(l)).map_or(0.85, |[_, hi]| hi.max(0.85));
                 // The lines whose descent stays inside the border; the rest are cut off.
                 let mut room = 0;
                 for line in &lines {
                     if y < -size {
                         break;
                     }
-                    let descent = thai_ink(line).map_or(0.207, |[lo, _]| -lo);
+                    let descent = writer.ink(line).map_or(0.207, |[lo, _]| -lo);
                     if y - descent * size >= bw - 0.01 {
                         room += 1;
                     }
@@ -971,7 +1081,7 @@ fn field_appearance_fit(doc: &Document, f: &Field, w: &Widget, values: &[String]
                 }
                 // Centre Helvetica's ascent (0.718) and descent (0.207) vertically, or the reach of
                 // Thai stacks and descenders, which an automatic size also keeps inside the padding.
-                let reach = thai_ink(&text);
+                let reach = writer.ink(&text);
                 if let Some([lo, hi]) = reach
                     && da.size == 0.0
                 {
@@ -1004,7 +1114,7 @@ fn field_appearance_fit(doc: &Document, f: &Field, w: &Widget, values: &[String]
             }
         }
     }
-    let (body, fonts, unencodable) = draw_lines(&shown, size, &font_name, font_obj, &enc, thai.then_some(look));
+    let (body, fonts, unencodable) = draw_lines(&shown, size, &font_name, font_obj, &writer);
     // Acrobat regenerates only what is inside /Tx BMC when it redraws a field (e.g. on focus
     // changes), discarding what came before it (issues #1613, #633). The background and border
     // therefore go inside the marked-content block too, so a redraw keeps them with the text.
@@ -1034,34 +1144,21 @@ fn field_appearance_fit(doc: &Document, f: &Field, w: &Widget, values: &[String]
 }
 
 /// The text operators for the `shown` lines (where each starts, and what it says) at `size`, in
-/// the field's font `font_name` (`font`, written with `enc`) and, with `shape`, what it can't hold
-/// from the Thai face and that face's Unicode companion; the font resources they use, and the first character drawn as `?` because the
-/// font can't hold it, for the caller to report.
-fn draw_lines(
-    shown: &[(f64, f64, String)],
-    size: f64,
-    font_name: &str,
-    font: Object,
-    enc: &FontText,
-    shape: Option<Std14>,
-) -> (Vec<u8>, Dict, Option<char>) {
+/// the field's font `font_name` (`font`) and the faces `writer` splits them into; the font
+/// resources they use, and the first character drawn as `?` because no font here holds it, for the
+/// caller to report.
+fn draw_lines(shown: &[(f64, f64, String)], size: f64, font_name: &str, font: Object, writer: &Writer<'_>) -> (Vec<u8>, Dict, Option<char>) {
     let mut fonts = Dict::new();
     fonts.set(font_name.as_bytes().to_vec(), font);
     let lines: Vec<String> = shown.iter().map(|(_, _, text)| text.clone()).collect();
-    let (pieces, shaped) = if let Some(face) = shape {
-        shaped_text::appearance_lines_in(face, &lines, &mut fonts)
-    } else {
-        (lines.into_iter().map(|l| vec![Piece::Latin(l)]).collect(), ShapedFonts::default())
-    };
+    let pieces = lines.iter().map(|l| writer.pieces(l)).collect();
+    let (pieces, shaped) = shaped_text::appearance_pieces(&lines, pieces, &mut fonts);
     let mut body = Vec::new();
     let mut current = None;
     for ((x, y, _), pieces) in shown.iter().zip(&pieces) {
-        shaped.show_line(&mut body, pieces, *x, *y, size, font_name, |s| enc.encode(s), |s| enc.width(s, size), &mut current);
+        shaped.show_line(&mut body, pieces, *x, *y, size, font_name, |s| writer.enc.encode(s), |s| writer.enc.width(s, size), &mut current);
     }
-    let unencodable = pieces.iter().flatten().find_map(|p| match p {
-        Piece::Latin(s) => enc.first_unencodable(s),
-        Piece::Shaped(_) => None,
-    });
+    let unencodable = pieces.iter().find_map(|p| first_missing(writer.enc, p));
     (body, fonts, unencodable)
 }
 

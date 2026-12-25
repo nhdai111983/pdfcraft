@@ -264,14 +264,16 @@ pub fn needs_shaping(text: &str) -> bool {
     text.chars().any(|c| !matches!(c, '\n' | '\r') && !crate::win_ansi_encodable(c))
 }
 
-/// [`thai_pieces`] for a line whose other text is in the standard `face`: a line with a letter
-/// that font can't encode is shaped whole in [`crate::latin_face`]. What no face here has is left
-/// to the standard font, whose encoder writes `?`.
-pub fn pieces_in(face: Std14, line: &str) -> Result<Vec<Piece>, GlyphError> {
-    let line = crate::unicode_face::compose(line);
-    if !line.chars().any(|c| !crate::win_ansi_encodable(c) && !is_thai(c) && latin_has(face, c)) {
-        return thai_pieces(&line);
-    }
+/// Whether `line` (composed) goes to [`crate::latin_face`] of `face` whole: it has a letter the
+/// standard font can't encode that the face draws.
+pub fn wants_latin(face: Std14, line: &str) -> bool {
+    line.chars().any(|c| !crate::win_ansi_encodable(c) && !is_thai(c) && latin_has(face, c))
+}
+
+/// `line` (composed) with everything [`crate::latin_face`] of `face` has drawn in it and, with
+/// `thai`, its Thai in the Thai face. What neither draws is left to the text's own font, whose
+/// encoder writes `?` for that alone: one such character never costs the others their marks.
+pub fn latin_pieces(face: Std14, line: &str, thai: bool) -> Vec<Piece> {
     #[derive(PartialEq, Clone, Copy)]
     enum Run {
         Thai,
@@ -280,7 +282,7 @@ pub fn pieces_in(face: Std14, line: &str) -> Result<Vec<Piece>, GlyphError> {
     }
     let mut runs: Vec<(Run, String)> = Vec::new();
     for c in line.chars() {
-        let kind = if is_thai(c) {
+        let kind = if thai && is_thai(c) {
             Run::Thai
         } else if latin_has(face, c) {
             Run::Latin
@@ -293,12 +295,22 @@ pub fn pieces_in(face: Std14, line: &str) -> Result<Vec<Piece>, GlyphError> {
         }
     }
     runs.into_iter()
-        .map(|(run, s)| match run {
-            Run::Thai => shape_thai(&s).map(Piece::Shaped),
-            Run::Latin => shape_latin(&s, face).map(Piece::Shaped),
-            Run::Other => Ok(Piece::Latin(s)),
+        .map(|(run, s)| {
+            let shaped = match run {
+                Run::Thai => shape_thai(&s),
+                Run::Latin => shape_latin(&s, face),
+                Run::Other => return Piece::Latin(s),
+            };
+            shaped.map_or(Piece::Latin(s), Piece::Shaped)
         })
         .collect()
+}
+
+/// [`thai_pieces`] for a line whose other text is in the standard `face`: a line with a letter
+/// that font can't encode is shaped whole ([`latin_pieces`]).
+pub fn pieces_in(face: Std14, line: &str) -> Result<Vec<Piece>, GlyphError> {
+    let line = crate::unicode_face::compose(line);
+    if wants_latin(face, &line) { Ok(latin_pieces(face, &line, true)) } else { thai_pieces(&line) }
 }
 
 /// [`thai_width`] as [`pieces_in`] draws `text`.
@@ -315,11 +327,16 @@ pub fn width_in(face: Std14, text: &str, size: f64, latin: impl Fn(&str, f64) ->
 /// [`appearance_lines`] as [`pieces_in`] splits the lines.
 pub fn appearance_lines_in(face: Std14, lines: &[String], fonts: &mut Dict) -> (Vec<Vec<Piece>>, ShapedFonts) {
     let plain = |l: &String| vec![Piece::Latin(l.clone())];
-    let pieces: Vec<Vec<Piece>> =
-        lines.iter().map(|l| if needs_shaping(l) { pieces_in(face, l).unwrap_or_else(|_| plain(l)) } else { plain(l) }).collect();
-    match ShapedFonts::new(clusters(pieces.iter().map(Vec::as_slice)), shaped_glyph, &Dict::new(), fonts, "PCTh", &mut |o| o).map_err(|(e, _)| e) {
+    let pieces = lines.iter().map(|l| if needs_shaping(l) { pieces_in(face, l).unwrap_or_else(|_| plain(l)) } else { plain(l) }).collect();
+    appearance_pieces(lines, pieces, fonts)
+}
+
+/// The fonts for the `pieces` of `lines`, built into `fonts` as [`appearance_lines`] does; every
+/// line whole in its own font when a glyph can't be read.
+pub fn appearance_pieces(lines: &[String], pieces: Vec<Vec<Piece>>, fonts: &mut Dict) -> (Vec<Vec<Piece>>, ShapedFonts) {
+    match ShapedFonts::new(clusters(pieces.iter().map(Vec::as_slice)), shaped_glyph, &Dict::new(), fonts, "PCTh", &mut |o| o) {
         Ok(shaped) => (pieces, shaped),
-        Err(_) => (lines.iter().map(plain).collect(), ShapedFonts::default()),
+        Err(_) => (lines.iter().map(|l| vec![Piece::Latin(l.clone())]).collect(), ShapedFonts::default()),
     }
 }
 
@@ -337,7 +354,7 @@ pub fn reach_in(face: Std14, line: &str) -> Option<[f64; 2]> {
     if !needs_shaping(line) {
         return None;
     }
-    reach_of(&pieces_in(face, line).ok()?)
+    pieces_reach(&pieces_in(face, line).ok()?)
 }
 
 /// How far the Thai glyphs of `line` reach below and above its baseline, in em units; `None`
@@ -346,10 +363,12 @@ pub fn thai_reach(line: &str) -> Option<[f64; 2]> {
     if !line.chars().any(is_thai) {
         return None;
     }
-    reach_of(&thai_pieces(line).ok()?)
+    pieces_reach(&thai_pieces(line).ok()?)
 }
 
-fn reach_of(pieces: &[Piece]) -> Option<[f64; 2]> {
+/// How far the shaped glyphs of `pieces` reach below and above the baseline, in em units; `None`
+/// when nothing shaped has ink.
+pub fn pieces_reach(pieces: &[Piece]) -> Option<[f64; 2]> {
     let mut reach: Option<[f64; 2]> = None;
     for c in clusters([pieces]) {
         for (id, [_, dy]) in &c.glyphs {
