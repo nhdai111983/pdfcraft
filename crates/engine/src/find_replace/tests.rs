@@ -368,3 +368,66 @@ fn nothing_to_find_is_refused() {
     let (s, id) = open(crate::tests::fixture(1));
     assert!(matches!(s.get(id).unwrap().plan_replace(&[0], &query("  ", "x"), Which::All, None), Err(EditError::Invalid(_))));
 }
+
+/// A ruled table of one row and three 100 pt columns from (50, 700), `height` tall, with `cells`
+/// drawn at 10 pt: each its offset from the column's left edge, and its words.
+fn table(height: u32, cells: [(u32, &str); 3]) -> (Session, DocId) {
+    let mut c = String::from("0.5 w\n");
+    for y in [700, 700 - height] {
+        c.push_str(&format!("50 {y} m 350 {y} l S\n"));
+    }
+    for x in [50, 150, 250, 350] {
+        c.push_str(&format!("{x} {} m {x} 700 l S\n", 700 - height));
+    }
+    for (i, (dx, words)) in cells.iter().enumerate() {
+        c.push_str(&format!("BT /F1 10 Tf {} 687 Td ({words}) Tj ET\n", 50 + 100 * i as u32 + dx));
+    }
+    open(pdf(&c))
+}
+
+fn blocks_of(s: &Session, id: DocId) -> Vec<pdfcraft_edit::TextBlock> {
+    s.get(id).unwrap().text_blocks(0)
+}
+
+/// A longer word in a table cell doesn't run over the next cell: it is set smaller where that is
+/// enough, and left alone, saying why, where the letters would be too small to read.
+#[test]
+fn a_longer_replacement_stays_in_its_table_cell() {
+    let q = |with: &str| Replace { find: "Lan".into(), with: with.into(), ..Default::default() };
+    // Fits as it is: nothing about it changes but the word.
+    let (mut s, id) = table(20, [(4, "Lan"), (4, "Ha Noi"), (4, "12")]);
+    let r = replace_all(&mut s, id, &q("Lan Anh"));
+    assert_eq!((r.replaced, r.shrunk, r.skipped_total()), (1, 0, 0));
+    assert!((blocks_of(&s, id)[0].size - 10.0).abs() < 0.01);
+    // 25 letters are wider than the cell at 10 pt.
+    let (mut s, id) = table(20, [(4, "Lan"), (4, "Ha Noi"), (4, "12")]);
+    let r = replace_all(&mut s, id, &q("Nguyen Thi Ngoc Lan Huong"));
+    assert_eq!((r.replaced, r.shrunk), (1, 1), "{r:?}");
+    let b = blocks_of(&s, id);
+    let named = b.iter().find(|b| b.editor_text.contains("Huong")).unwrap();
+    assert!(named.rect[2] <= 150.5 && named.rect[1] >= 679.5, "inside its cell: {:?}", named.rect);
+    assert!(named.size < 10.0 && named.size >= smallest_size(10.0) - 0.01, "{}", named.size);
+    assert!(b.iter().any(|b| b.editor_text == "Ha Noi"), "the next cell is as it was: {b:?}");
+    // Far too long: the word stays, and the count says why.
+    let (mut s, id) = table(20, [(4, "Lan"), (4, "Ha Noi"), (4, "12")]);
+    let r = replace_all(&mut s, id, &q(&"Nguyen Thi Ngoc Lan Huong ".repeat(3)));
+    assert_eq!((r.replaced, r.skipped.get(&Skip::TooLong)), (0, Some(&1)), "{r:?}");
+    assert_eq!(r.edit, None);
+    // The first cell of a taller row has room for a second line: wrapped, not shrunk.
+    let (mut s, id) = table(40, [(4, "Lan"), (4, "Ha Noi"), (4, "12")]);
+    let r = replace_all(&mut s, id, &q("Nguyen Thi Ngoc Lan Huong"));
+    assert_eq!((r.replaced, r.shrunk), (1, 0), "{r:?}");
+    assert!(blocks_of(&s, id).iter().filter(|b| b.editor_text.contains("Nguyen")).all(|b| b.rect[2] <= 150.5 && b.rows.len() == 2));
+}
+
+/// A number against its cell's right side grows to the left, and stays against it.
+#[test]
+fn a_right_aligned_cell_grows_to_the_left() {
+    // "12" at 10 pt is 11.12 pt wide: 4 pt from the right rule.
+    let (mut s, id) = table(20, [(4, "Lan"), (4, "Ha Noi"), (85, "12")]);
+    let r = replace_all(&mut s, id, &Replace { find: "12".into(), with: "1.234.567.890".into(), ..Default::default() });
+    assert_eq!((r.replaced, r.shrunk, r.skipped_total()), (1, 0, 0), "{r:?}");
+    let b = blocks_of(&s, id);
+    let n = b.iter().find(|b| b.editor_text.contains("890")).unwrap();
+    assert!(n.rect[0] >= 250.0 && (346.0 - n.rect[2]).abs() < 1.5, "{:?}", n.rect);
+}

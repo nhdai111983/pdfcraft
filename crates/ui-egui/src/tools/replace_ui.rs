@@ -81,8 +81,15 @@ fn outcome(plan: &Replacement, all: bool) -> Option<String> {
         let fonts = plan.stand_ins.join(", ");
         crate::i18n::fmt(tl!("{n} drawn partly in a stand-in font ({fonts})"), &[("n", &plan.substituted.to_string()), ("fonts", &fonts)])
     });
+    // NexusOffice: and text set smaller so that it stays in its table cell.
+    let shrunk = (plan.shrunk > 0).then(|| crate::i18n::fmt(tl!("{n} set smaller to fit its table cell"), &[("n", &plan.shrunk.to_string())]));
+    let notes = stand_in.into_iter().chain(shrunk).collect::<Vec<_>>();
     if !all {
-        return if skipped > 0 { Some(crate::i18n::fmt(tl!("Not replaced: {why}"), &[("why", &why)])) } else { stand_in };
+        return if skipped > 0 {
+            Some(crate::i18n::fmt(tl!("Not replaced: {why}"), &[("why", &why)]))
+        } else {
+            (!notes.is_empty()).then(|| notes.join(". "))
+        };
     }
     let lang = crate::i18n::current();
     let pages = crate::i18n::trn(lang, plan.pages.len() as u64, "{n} page", "{n} pages");
@@ -91,9 +98,9 @@ fn outcome(plan: &Replacement, all: bool) -> Option<String> {
     } else {
         crate::i18n::fmt(tl!("Replaced {n} on {pages}"), &[("n", &plan.replaced.to_string()), ("pages", &pages)])
     };
-    if let Some(stand_in) = stand_in {
+    for note in &notes {
         message.push_str(". ");
-        message.push_str(&stand_in);
+        message.push_str(note);
     }
     if skipped > 0 {
         message.push_str(". ");
