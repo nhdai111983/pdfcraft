@@ -452,6 +452,26 @@ const ROWS: &[(&str, &str)] = &[
     ("IBAN Numbers", "Số IBAN"),
     // Replace: characters the paragraph's font lacks were drawn in another font.
     ("{n} drawn partly in a stand-in font ({fonts})", "{n} chỗ có chữ vẽ bằng phông thay thế ({fonts})"),
+    // Export a PDF with scanned pages (office_export_ui.rs).
+    ("Export to Word", "Xuất sang Word"),
+    ("Export to Excel", "Xuất sang Excel"),
+    ("Export to PowerPoint", "Xuất sang PowerPoint"),
+    ("Export to HTML", "Xuất sang HTML"),
+    ("Export to RTF", "Xuất sang RTF"),
+    ("Vietnamese and English", "Tiếng Việt và tiếng Anh"),
+    (
+        "The words are exported as text you can edit. The open document is not changed; a page that can't be read is exported as before.",
+        "Chữ xuất ra sửa được. Tài liệu đang mở không đổi; trang nào không đọc được thì xuất như trước.",
+    ),
+    (
+        "No text could be recognized on pages {pages}: their words are missing.",
+        "Không nhận dạng được chữ ở trang {pages}: tệp xuất ra thiếu chữ của các trang này.",
+    ),
+    ("Tables on pages {pages} were exported as paragraphs.", "Bảng ở trang {pages} được xuất thành đoạn văn."),
+    ("Wait for the job in progress to finish, then export again", "Hãy chờ việc đang chạy xong rồi xuất lại"),
+    ("Wait for the export in progress to finish", "Hãy chờ lần xuất đang chạy xong"),
+    ("Couldn't export the document", "Không xuất được tài liệu"),
+    ("The export was cancelled; no file was written", "Đã hủy xuất; không ghi tệp nào"),
     // Replace in a table cell (`find_replace::Skip::TooLong`).
     ("too long for its table cell", "quá dài so với ô bảng"),
     ("{n} set smaller to fit its table cell", "{n} chỗ thu nhỏ chữ cho vừa ô bảng"),
@@ -477,6 +497,8 @@ const ROWS: &[(&str, &str)] = &[
 /// Vietnamese). Vietnamese has one form (CLDR "other"), so one row says every count. Same
 /// audit; drop a row once craft-i18n has it.
 const PLURALS: &[(&str, &str, &str)] = &[
+    ("Recognize text on {n} scanned page", "Recognize text on {n} scanned pages", "Nhận dạng chữ ở {n} trang quét"),
+    ("Text was recognized on {n} page.", "Text was recognized on {n} pages.", "Đã nhận dạng chữ ở {n} trang."),
     (
         "{n} pasted bookmark points past the last page of this document and has no destination.",
         "{n} pasted bookmarks point past the last page of this document and have no destination.",

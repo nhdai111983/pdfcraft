@@ -988,10 +988,17 @@ impl PdfCraftApp {
         if !self.may_copy(id) {
             return;
         }
+        // NexusOffice: scanned pages can be read on the way.
+        if !self.ask_about_scans(id, format) {
+            self.export_office_as_is(id, format);
+        }
+    }
+
+    /// Export without reading scanned pages.
+    pub(crate) fn export_office_as_is(&mut self, id: DocId, format: pdfcraft_engine::compare::OfficeFormat) {
         let Some(doc) = self.session.get(id) else { return };
-        let stem = doc.name.trim_end_matches(".pdf").trim_end_matches(".PDF").to_string();
-        let ext = format.extension();
-        let folder = doc.path.clone();
+        #[cfg(target_arch = "wasm32")]
+        let name = format!("{}.{}", strip_pdf(&doc.name), format.extension());
         let export = doc.export_office_checked(format);
         // NexusOffice: scanned pages have no words to export; said with the result.
         let scanned = crate::combine_ui::range_of(&export.scanned_pages, 0);
@@ -1003,23 +1010,36 @@ impl PdfCraftApp {
                 Ok(()) => app.notify_fmt("Exported to {path}", &[("path", &path.display().to_string())]),
                 Err(e) => app.notify_fmt("Couldn't write {name}: {e}", &[("name", &path.display().to_string()), ("e", &e.to_string())]),
             };
-            match self.save_override.clone() {
-                Some(p) => write(self, p.into()),
-                None => {
-                    let dialog = rfd::AsyncFileDialog::new()
-                        .set_title(tl!("Export").to_string())
-                        .add_filter_any_case(ext.to_uppercase(), &[ext])
-                        .set_file_name(format!("{stem}.{ext}"));
-                    let dialog = crate::editing::in_document_folder(dialog, folder.as_deref());
-                    self.ask_one(crate::pickers::Ask::Save(dialog), None, write);
-                }
-            }
+            self.ask_office_path(id, format, write);
         }
         #[cfg(target_arch = "wasm32")]
-        match crate::editing::download(&format!("{stem}.{ext}"), &bytes) {
-            Ok(()) if !scanned.is_empty() => self.notify_fmt(EXPORTED_WITH_SCANS, &[("path", &format!("{stem}.{ext}")), ("pages", &scanned)]),
+        match crate::editing::download(&name, &bytes) {
+            Ok(()) if !scanned.is_empty() => self.notify_fmt(EXPORTED_WITH_SCANS, &[("path", &name), ("pages", &scanned)]),
             Ok(()) => {}
             Err(e) => self.notify_error(e),
+        }
+    }
+
+    /// Ask where the export of `id` goes (`save_override` in tests), then run `then` with the path.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn ask_office_path(
+        &mut self,
+        id: DocId,
+        format: pdfcraft_engine::compare::OfficeFormat,
+        then: impl FnOnce(&mut Self, std::path::PathBuf) + Send + 'static,
+    ) {
+        let Some(doc) = self.session.get(id) else { return };
+        let ext = format.extension();
+        match self.save_override.clone() {
+            Some(p) => then(self, p.into()),
+            None => {
+                let dialog = rfd::AsyncFileDialog::new()
+                    .set_title(tl!("Export").to_string())
+                    .add_filter_any_case(ext.to_uppercase(), &[ext])
+                    .set_file_name(format!("{}.{ext}", strip_pdf(&doc.name)));
+                let dialog = crate::editing::in_document_folder(dialog, doc.path.as_deref());
+                self.ask_one(crate::pickers::Ask::Save(dialog), None, then);
+            }
         }
     }
 

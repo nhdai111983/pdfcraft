@@ -40,3 +40,36 @@ fn office_export_names_the_scanned_pages_it_has_no_text_for() {
     let text = std::fs::read_to_string(dir.join("mixed.md")).unwrap();
     assert!(text.contains("Trang một") && text.contains("Trang hai"), "{text}");
 }
+
+/// `ocr: "auto"` reads the scanned pages for the export only. Needs a Tesseract with Vietnamese;
+/// without one the export is the usual one with the reason in a warning.
+#[test]
+fn office_export_reads_scanned_pages_when_asked_and_leaves_the_document_alone() {
+    let dir = std::env::temp_dir().join(format!("pdfcraft-export-read-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut a = Automation::new().with_root(&dir).unwrap().with_clock(|| 1_700_000_000);
+    let typed = tool(&mut a, "doc_create", json!({ "from": "text", "text": "Hợp đồng nguyên tắc\u{c}Trang hai" }))["doc"].as_u64().unwrap();
+    tool(&mut a, "doc_save", json!({ "doc": typed, "path": "typed.pdf" }));
+    tool(&mut a, "doc_export_images", json!({ "doc": typed, "folder": "pictures", "dpi": 200, "pages": [1] }));
+    let picture = std::fs::read_dir(dir.join("pictures")).unwrap().next().unwrap().unwrap().file_name().to_string_lossy().into_owned();
+    let doc = tool(&mut a, "doc_combine", json!({ "paths": [format!("pictures/{picture}"), "typed.pdf"], "open": true }))["document"]["doc"]
+        .as_u64()
+        .unwrap();
+    let before = tool(&mut a, "doc_info", json!({ "doc": doc }));
+
+    assert!(a.call("doc_export_office", &json!({ "doc": doc, "path": "x.md", "ocr": "always" })).is_err());
+    let can = pdfcraft_engine::ocr::engine_for_language("vi+en", None, &pdfcraft_engine::ocr::tool_languages()).is_ok();
+    let language = if can { "vi+en" } else { "en" };
+    let out = tool(&mut a, "doc_export_office", json!({ "doc": doc, "path": "read.md", "ocr": "auto", "language": language }));
+    let text = std::fs::read_to_string(dir.join("read.md")).unwrap();
+    assert!(text.contains("Trang hai"), "{text}");
+    if can {
+        assert_eq!((&out["recognized_pages"], &out["scanned_pages"], &out["unread_pages"]), (&json!([1]), &json!([]), &json!([])), "{out}");
+        assert!(text.contains("Hợp đồng"), "{text}");
+    } else if out["recognized_pages"] == json!([]) {
+        assert_eq!(out["scanned_pages"], json!([1]), "{out}");
+        assert!(out["warnings"].to_string().contains("engine") || !out["unread_pages"].as_array().unwrap().is_empty(), "{out}");
+    }
+    assert_eq!(tool(&mut a, "doc_info", json!({ "doc": doc })), before, "nothing about the document changed");
+}

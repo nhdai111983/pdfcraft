@@ -431,6 +431,23 @@ pub fn tool_languages() -> Vec<ToolLanguage> {
     languages_by_engine(&tesseract_languages_probed())
 }
 
+/// [`tool_languages`] as known right now, without waiting for the probe: for the interface.
+pub fn tool_languages_now() -> Vec<ToolLanguage> {
+    languages_by_engine(&tesseract_languages())
+}
+
+/// Most languages one reading combines ("vi+en").
+const MAX_COMBINED: usize = 3;
+
+/// NexusOffice: an engine that reads `language` and can run right now, `preferred` first; `None`
+/// when there is none. `languages` is as for [`engine_for_language`]. Never waits for the probe.
+pub fn usable_engine(language: &str, preferred: EngineChoice, languages: &[ToolLanguage]) -> Option<EngineChoice> {
+    [preferred, EngineChoice::Ocrs, EngineChoice::Tesseract]
+        .into_iter()
+        .filter_map(|e| engine_for_language(language, Some(e), languages).ok())
+        .find(|e| engine_unavailable_reason(*e).is_none())
+}
+
 /// A language of [`tool_languages`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToolLanguage {
@@ -460,6 +477,21 @@ fn languages_by_engine(tesseract: &[(&'static str, &'static str)]) -> Vec<ToolLa
 /// read it is an error that says which engine does, and so is a language no engine reads.
 pub fn engine_for_language(language: &str, asked: Option<EngineChoice>, languages: &[ToolLanguage]) -> Result<EngineChoice, String> {
     let codes = || languages.iter().map(|l| l.code).collect::<Vec<_>>().join(", ");
+    // Several languages at once ("vi+en") is something only Tesseract reads.
+    if language.contains('+') {
+        let parts: Vec<&str> = language.split('+').collect();
+        let read = |code: &&str| languages.iter().any(|l| l.code == *code && l.engines.contains(&EngineChoice::Tesseract.name()));
+        return match parts.iter().find(|p| !read(p)) {
+            Some(code) => {
+                Err(format!("unsupported language {code:?} in {language:?}: the tesseract engine has no data for it (supported: {})", codes()))
+            }
+            None if parts.len() > MAX_COMBINED => Err(format!("{language:?} names more than {MAX_COMBINED} languages")),
+            None if asked == Some(EngineChoice::Ocrs) => {
+                Err(format!("the ocrs engine reads one language at a time, not {language:?}; the tesseract engine does"))
+            }
+            None => Ok(EngineChoice::Tesseract),
+        };
+    }
     let Some(found) = languages.iter().find(|l| l.code == language) else {
         let known = TESSERACT_LANGUAGES.iter().any(|l| l.0 == language);
         let hint = if known { "; the tesseract engine reads it once the program and that language's data are installed" } else { "" };
@@ -988,15 +1020,31 @@ impl OcrShot {
 
     /// Recognise the image with `recognizers` (per the job's strategy) and place the words.
     pub fn read(&self, recognizers: &Recognizers) -> OcrPage {
-        let Some(image) = &self.image else { return self.place(Err("the page's image was handed to another reader".into())) };
-        let outcome = pdfcraft_ocr::recognize_with_strategy(
-            recognizers.primary.as_ref(),
-            recognizers.secondary.as_deref(),
-            self.strategy,
-            image,
-            &self.options,
-        );
-        self.place(outcome.map_err(|e| e.to_string()))
+        let image = self.image.as_ref().ok_or_else(|| "the page's image was handed to another reader".to_string());
+        self.place(image.and_then(|image| self.outcome(recognizers, image)))
+    }
+
+    fn outcome(&self, recognizers: &Recognizers, image: &OcrImage) -> Result<StrategyOutcome, String> {
+        pdfcraft_ocr::recognize_with_strategy(recognizers.primary.as_ref(), recognizers.secondary.as_deref(), self.strategy, image, &self.options)
+            .map_err(|e| e.to_string())
+    }
+
+    /// The lines recognised in `image` ([`Self::image`], or that one cleaned up), in its own pixels.
+    pub(crate) fn recognize(&self, recognizers: &Recognizers, image: &OcrImage) -> Result<Vec<Line>, String> {
+        self.outcome(recognizers, image).map(|o| o.lines)
+    }
+
+    /// The pixels of [`Self::image`] per point of the page, and whether preprocessing turned the
+    /// page on its side to stand it upright.
+    pub(crate) fn frame(&self) -> (f64, bool) {
+        let (o, x) = (self.inverse.apply(0.0, 0.0), self.inverse.apply(1.0, 0.0));
+        let (dx, dy) = (x.0 - o.0, x.1 - o.1);
+        (f64::from(self.pixels_per_point) / dx.hypot(dy).max(1e-9), dy.abs() > dx.abs())
+    }
+
+    /// The displayed page's width and height in points.
+    pub(crate) fn size(&self) -> [f64; 2] {
+        [f64::from(self.info.width), f64::from(self.info.height)]
     }
 
     /// Put the lines recognised in [`Self::image`] on the page (or skip the page with the
@@ -1527,6 +1575,8 @@ mod tests {
         assert_eq!(engine_for_language("vi", None, &both), Ok(Tesseract));
         assert_eq!(engine_for_language("vi", Some(Auto), &both), Ok(Tesseract));
         assert_eq!(engine_for_language("vi", Some(Tesseract), &both), Ok(Tesseract));
+        assert_eq!(engine_for_language("vi+en", Some(Auto), &both), Ok(Tesseract), "only Tesseract reads two at once");
+        assert!(engine_for_language("vi+en", Some(Ocrs), &both).is_err() && engine_for_language("vi+xx", None, &both).is_err());
         let refused = engine_for_language("vi", Some(Ocrs), &both).unwrap_err();
         assert!(refused.contains("ocrs") && refused.contains("tesseract") && refused.contains("\"vi\""), "{refused}");
         // No engine reads it: the languages that can be asked for are listed.

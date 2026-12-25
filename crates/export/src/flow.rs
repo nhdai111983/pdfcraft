@@ -116,7 +116,7 @@ pub(crate) fn bullet_items(blocks: &[Block]) -> Vec<(usize, usize)> {
 /// Whether `text` opens like a list item: a bullet, a dash or `*`; one to three digits followed
 /// by `.` or `)`; or one letter followed by `)` ("a)", "а)"); then a space or nothing. "1.5 kg",
 /// "i.e." and "2026. Year" are text.
-pub(crate) fn list_item(text: &str) -> bool {
+pub fn list_item(text: &str) -> bool {
     let t = text.trim_start();
     let Some(first) = t.chars().next() else { return false };
     if BULLETS.contains(&first) || DASHES.contains(&first) || first == '*' {

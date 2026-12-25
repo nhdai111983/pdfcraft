@@ -205,8 +205,17 @@ pub struct OfficeExport {
     pub truncated_pages: Vec<usize>,
     /// NexusOffice: pages (0-based) that are scanned pictures with no text of their own (pictures
     /// cover most of the page): the export has no words for them until their text is recognized
-    /// (Scan & OCR ▸ Recognize text). Export never recognizes text itself.
+    /// (Scan & OCR ▸ Recognize text). An export asked to recognize them ([`crate::scan_export`])
+    /// lists here only the ones it could not read.
     pub scanned_pages: Vec<usize>,
+    /// NexusOffice: scanned pages (0-based) whose words were recognized for this export.
+    pub recognized_pages: Vec<usize>,
+    /// NexusOffice: scanned pages (0-based) that recognition was asked for and gave no words, each
+    /// with the reason; they are exported as if it had not been asked for.
+    pub unread_pages: Vec<(usize, String)>,
+    /// NexusOffice: recognized pages (0-based) with printed tables that could not be told apart
+    /// cell by cell: their text is in paragraphs.
+    pub tables_as_text: Vec<usize>,
 }
 
 /// An image object prepared for Office export: its file extension and encoded bytes, or why it is
@@ -398,12 +407,38 @@ impl crate::Document {
     /// [`Self::export_office`], and the pages whose text it had to leave out
     /// ([`OfficeExport::truncated_pages`]).
     pub fn export_office_checked(&self, format: OfficeFormat) -> OfficeExport {
+        self.export_office_reading(format, Default::default())
+    }
+
+    /// The pages (0-based) an export has no words for: pictures of a page with no text of their own.
+    pub fn scanned_pages(&self) -> Vec<usize> {
+        let Some(cos) = self.editor.as_ref().map(|e| &e.cos) else { return Vec::new() };
+        let blank = |i: usize| pdfcraft_edit::reading_blocks_checked(cos, i).unwrap_or_default().blocks.iter().all(|b| b.text.trim().is_empty());
+        self.info.pages.iter().enumerate().filter(|(i, info)| crate::scan_fields::is_scan(self, *i, info) && blank(*i)).map(|(i, _)| i).collect()
+    }
+
+    /// [`Self::export_office_checked`] with what was recognized on the scanned pages.
+    pub(crate) fn export_office_reading(&self, format: OfficeFormat, mut read: crate::scan_export::Reading) -> OfficeExport {
         // RTF, Markdown and Excel leave pictures out.
-        let (pages, truncated_pages) =
+        let (mut pages, truncated_pages) =
             self.export_pages_checked(!matches!(format, OfficeFormat::Rtf | OfficeFormat::Markdown | OfficeFormat::Xlsx), MAX_EXPORT_IMAGE_BYTES);
         let title = self.info.title.clone().unwrap_or_else(|| self.name.trim_end_matches(".pdf").to_string());
         // Word and HTML name the document's language (`/Lang`), so spelling is checked in it.
-        let language = self.initial_view().language;
+        let language = self.initial_view().language.or_else(|| read.language.take());
+        // A page with no text that is a picture of a page: said, not silently exported empty.
+        let mut scanned_pages: Vec<usize> = (self.info.pages.iter().zip(&pages).enumerate())
+            .filter(|(i, (info, page))| page.blocks.is_empty() && crate::scan_fields::is_scan(self, *i, info))
+            .map(|(i, _)| i)
+            .collect();
+        let (mut recognized_pages, mut tables_as_text) = (Vec::new(), Vec::new());
+        scanned_pages.retain(|i| {
+            let Some((page, words)) = pages.get_mut(*i).zip(read.pages.remove(i)) else { return true };
+            if words.put_on(page) {
+                tables_as_text.push(*i);
+            }
+            recognized_pages.push(*i);
+            false
+        });
         let bytes = match format {
             OfficeFormat::Docx => pdfcraft_export::docx_with_language(&pages, &title, language.as_deref()),
             OfficeFormat::Xlsx => pdfcraft_export::xlsx(&pages, &title),
@@ -413,11 +448,6 @@ impl crate::Document {
             OfficeFormat::Rtf => pdfcraft_export::rtf(&pages).into_bytes(),
             OfficeFormat::Markdown => pdfcraft_export::markdown(&pages).into_bytes(),
         };
-        // A page with no text that is a picture of a page: said, not silently exported empty.
-        let scanned_pages = (self.info.pages.iter().zip(&pages).enumerate())
-            .filter(|(i, (info, page))| page.blocks.is_empty() && crate::scan_fields::is_scan(self, *i, info))
-            .map(|(i, _)| i)
-            .collect();
-        OfficeExport { bytes, truncated_pages, scanned_pages }
+        OfficeExport { bytes, truncated_pages, scanned_pages, recognized_pages, unread_pages: read.failed, tables_as_text }
     }
 }

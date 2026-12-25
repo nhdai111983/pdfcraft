@@ -402,6 +402,10 @@ impl PdfCraftApp {
             self.notify_tr("Optimization is already running");
             return;
         }
+        if self.office_export_run.is_some() {
+            self.notify_tr("Wait for the export in progress to finish");
+            return;
+        }
         // Both jobs share the progress card and capture the same document state.
         if self.scan_clean_run.is_some() {
             self.notify_tr("Scanned pages are already being enhanced");

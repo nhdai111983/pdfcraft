@@ -53,6 +53,7 @@ mod protection;
 mod rich_copy;
 pub mod scan_clean;
 mod scan_colours;
+pub mod scan_export;
 mod scan_fields;
 mod session;
 pub mod signature_image;

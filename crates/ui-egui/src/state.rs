@@ -175,6 +175,8 @@ pub enum Dialog {
     FieldTable,
     /// Check for accessibility ▸ Accessibility Checker Options.
     AccessibilityOptions,
+    /// Export a PDF ▸ Word, Excel… with scanned pages: whether to recognize their text.
+    ExportOffice,
     /// Scan & OCR ▸ Recognize text.
     RecognizeText,
     /// Scan & OCR ▸ Enhance scanned file.

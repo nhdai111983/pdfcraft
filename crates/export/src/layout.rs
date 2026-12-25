@@ -660,6 +660,11 @@ fn grid_tables(blocks: &[Block], rules: &[[f64; 4]], budget: &mut usize) -> (Vec
     (tables, consumed)
 }
 
+/// How many tables the exports find on `page`.
+pub fn table_count(page: &Page) -> usize {
+    tables(&page.blocks, &page.rules).0.len()
+}
+
 /// Detect tables in a page's blocks. A closed grid of ruled lines is read by its lines
 /// ([`grid_tables`]). The rest come from the text layout: columns are left edges shared by
 /// several short blocks, rows are blocks whose vertical spans overlap. Two columns of two rows
