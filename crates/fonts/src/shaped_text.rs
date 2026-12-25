@@ -531,7 +531,15 @@ pub fn store_streams(doc: &mut Document, d: &mut Dict) {
                 walk_dict(doc, &mut s.dict, depth + 1);
                 *o = Object::Ref(doc.add(Object::Stream(s)));
             }
-            Object::Dict(d) => walk_dict(doc, d, depth + 1),
+            Object::Dict(d) => {
+                walk_dict(doc, d, depth + 1);
+                // NexusOffice: a Type 3 font is an object of its own too, so redaction, which
+                // rewrites its glyphs and refuses a direct one, can name it.
+                if d.name(b"Subtype") == Some(b"Type3") {
+                    let Object::Dict(font) = std::mem::replace(o, Object::Null) else { return };
+                    *o = Object::Ref(doc.add(Object::Dict(font)));
+                }
+            }
             Object::Array(a) => a.iter_mut().for_each(|o| walk(doc, o, depth + 1)),
             _ => {}
         }
@@ -588,7 +596,8 @@ mod tests {
         let mut res = Dict::new();
         res.set(b"Font".to_vec(), Object::Dict(fonts));
         store_streams(&mut doc, &mut res);
-        let font = res.get(b"Font").and_then(Object::as_dict).and_then(|f| f.get(b"PCTh1")).and_then(Object::as_dict).unwrap();
+        let font = res.get(b"Font").and_then(Object::as_dict).and_then(|f| f.get(b"PCTh1")).and_then(Object::as_ref).map(|r| doc.get(r)).unwrap();
+        let font = font.as_dict().unwrap();
         assert!(matches!(font.get(b"ToUnicode"), Some(Object::Ref(_))));
         let procs = font.get(b"CharProcs").and_then(Object::as_dict).unwrap();
         assert!(procs.iter().count() == 2 && procs.iter().all(|(_, v)| matches!(v, Object::Ref(_))));
