@@ -37,6 +37,15 @@ pub fn thai_message(e: GlyphError, text: &str) -> String {
     }
 }
 
+/// Why text can't be drawn in a Latin face ([`crate::latin_face`]), for the same kind of message.
+pub fn latin_message(e: GlyphError, text: &str) -> String {
+    match e {
+        GlyphError::NoFont => "this build has no font for these letters".into(),
+        GlyphError::Missing => format!("the text font can't show \"{text}\""),
+        GlyphError::TooComplex => "the glyphs are too complex; use shorter text".into(),
+    }
+}
+
 /// A piece of a line of shaped text, in drawing order.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Piece {
