@@ -294,12 +294,7 @@ impl StampKind {
 
     /// The stamp's size (points) for its label, as placed with a click.
     pub fn size(self) -> (f64, f64) {
-        self.size_for(self.label())
-    }
-
-    /// [`StampKind::size`] of the stamp when it says `label`.
-    pub fn size_for(self, label: &str) -> (f64, f64) {
-        let w = appearance::text_width(label, 16.0) * 1.12 + 24.0;
+        let w = appearance::text_width(self.label(), 16.0) * 1.12 + 24.0;
         let h = if self.group() == StampGroup::Dynamic { 42.0 } else { 30.0 };
         let w = if self.group() == StampGroup::SignHere { w + 14.0 } else { w };
         (w.max(80.0), h)
@@ -410,13 +405,10 @@ pub enum Shape {
         strokes: Vec<Vec<[f64; 2]>>,
     },
     /// A rubber stamp from the stamp palette; `by` is the dynamic stamps' second line.
-    /// NexusOffice: `text` is what it says instead of [`StampKind::label`] (the interface's
-    /// language, "ĐÃ DUYỆT").
     Stamp {
         rect: [f64; 4],
         stamp: StampKind,
         by: Option<String>,
-        text: Option<String>,
     },
     /// A typed signature or initials: filled outlines (each contour as points normalised to
     /// `rect`, 0–1, y up), drawn with the non-zero winding rule.

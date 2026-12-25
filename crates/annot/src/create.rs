@@ -371,13 +371,15 @@ pub fn add_annotation(doc: &mut Document, new: &NewAnnotation, meta: &Meta) -> R
                 d.set(b"PCStampRotate".to_vec(), Object::Int(turn));
             }
         }
-        Shape::Stamp { stamp, by, text, .. } => {
+        Shape::Stamp { stamp, by, .. } => {
             d.set(b"C".to_vec(), rgb(style.color));
             d.set(b"Name".to_vec(), Object::name(stamp.name()));
             // Marks the stamp as drawn by PdfCraft: other stamps with standard names keep
             // their own artwork.
             d.set(b"PCStamp".to_vec(), Object::Bool(true));
-            stamp_words(&mut d, by.as_deref(), text.as_deref());
+            if let Some(b) = by {
+                d.set(b"PCByLine".to_vec(), PdfString::text(b));
+            }
             // The label is drawn for the page as displayed. A later page rotation is a new edit.
             let turn = pdfcraft_model::pages(doc).get(new.page).map_or(0, |p| p.rotation(doc));
             if matches!(turn, 90 | 180 | 270) {
@@ -535,16 +537,6 @@ pub fn add_annotation(doc: &mut Document, new: &NewAnnotation, meta: &Meta) -> R
     add_popup(doc, r, popup, &mut list)?;
     change_annots(doc, page, list)?;
     Ok(index)
-}
-
-/// A stamp's own words: the dynamic stamps' second line, and what it says instead of its label.
-fn stamp_words(d: &mut Dict, by: Option<&str>, text: Option<&str>) {
-    if let Some(b) = by {
-        d.set(b"PCByLine".to_vec(), PdfString::text(b));
-    }
-    if let Some(t) = text {
-        d.set(b"PCStampText".to_vec(), PdfString::text(t));
-    }
 }
 
 /// Text box `tb` (user space; its text upright on a page turned by `turn`), grown down as displayed

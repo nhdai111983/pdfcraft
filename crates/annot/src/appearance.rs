@@ -1412,18 +1412,7 @@ fn draw_stamp(context: &AppearanceContext<'_>, mut drawing: AppearanceDrawing) -
             let kind = crate::StampKind::from_name(other)?;
             let by = d.get(b"PCByLine").and_then(|o| o.as_string()).map(PdfString::to_text);
             let sign_here = kind.group() == crate::StampGroup::SignHere;
-            // NexusOffice: a stamp placed in another language says its own words.
-            let said =
-                d.get(b"PCStampText").and_then(Object::as_string).map(PdfString::to_text).filter(|t| !t.trim().is_empty() && t.chars().count() <= 64);
-            return Some(turned(stamp(
-                said.as_deref().unwrap_or(kind.label()),
-                sign_here,
-                draw,
-                stroke.unwrap_or(kind.color()),
-                by.as_deref(),
-                opacity,
-                res,
-            )));
+            return Some(turned(stamp(kind.label(), sign_here, draw, stroke.unwrap_or(kind.color()), by.as_deref(), opacity, res)));
         }
     }
     if turn != 0 {

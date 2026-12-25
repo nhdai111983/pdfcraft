@@ -78,16 +78,6 @@ impl Session {
         format!("{who}at {time}, {date}")
     }
 
-    /// NexusOffice: [`Session::stamp_by_line`] as a Vietnamese stamp has it: "Nguyễn Văn An,
-    /// 14:05 02/10/2026" (local time).
-    pub fn stamp_by_line_vi(&self, author: &str) -> String {
-        let offset = self.local_offset();
-        let d = self.now().map(|t| pdfcraft_cos::pdf_date(t + offset)).unwrap_or_default();
-        let part = |a: usize, b: usize| d.get(a..b).unwrap_or_default();
-        let when = format!("{}:{} {}/{}/{}", part(10, 12), part(12, 14), part(8, 10), part(6, 8), part(2, 6));
-        if author.trim().is_empty() { when } else { format!("{}, {when}", author.trim()) }
-    }
-
     /// A custom stamp's text line (#1741): `template` with `{name}` (the author), `{date}`
     /// ("Oct 02, 2026") and `{time}` ("2:14 pm") filled in now, in local time, as the dynamic
     /// stamps' "By" line has them. Cut to [`MAX_STAMP_LINE`](crate::MAX_STAMP_LINE) characters.

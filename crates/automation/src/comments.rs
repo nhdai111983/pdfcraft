@@ -363,13 +363,12 @@ impl Automation {
                         .into_iter()
                         .find(|k| k.label().to_ascii_lowercase().replace(' ', "") == want && ((k.group() == StampGroup::Dynamic) == dynamic))
                         .ok_or_else(|| ToolError::InvalidArgs(format!("unknown stamp {want:?} (see the tool description)")))?;
-                    let text = a.opt_str("stamp_text")?.map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
-                    let (w, h) = stamp.size_for(text.as_deref().unwrap_or(stamp.label()));
+                    let (w, h) = stamp.size();
                     let [x, y] = a.need::<2>("at", "a stamp (its centre)")?;
                     let rect = rect_to_user(&info, [x - w / 2.0, y - h / 2.0, x + w / 2.0, y + h / 2.0]);
                     let author = a.opt_str("author")?.unwrap_or(DEFAULT_AUTHOR).to_string();
                     let by = dynamic.then(|| self.session.stamp_by_line(&author));
-                    Shape::Stamp { rect, stamp, by, text }
+                    Shape::Stamp { rect, stamp, by }
                 }
                 "rectangle" => Shape::Rectangle { rect: rect_to_user(&info, a.need::<4>("rect", "a rectangle")?) },
                 "oval" => Shape::Oval { rect: rect_to_user(&info, a.need::<4>("rect", "an oval")?) },
