@@ -305,3 +305,44 @@ fn fill_and_sign_text_keeps_its_marks_with_and_without_flattening() {
         }
     }
 }
+
+/// A button keeps its picture and caption in a saved file and in a flattened page, also when the
+/// caption is Vietnamese or the file never stored the button's appearance.
+#[test]
+fn buttons_keep_their_picture_saved_and_flattened() {
+    let dir = Dir::new("buttons");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_open", json!({ "path": "blank.pdf" }))["doc"].as_u64().unwrap();
+    for (name, caption, y) in [("go", "Send", 40), ("gui", "Gửi đơn đăng ký", 100)] {
+        ok(
+            &mut a,
+            "form_add_field",
+            json!({ "doc": doc, "page": 1, "type": "button", "name": name, "caption": caption, "rect": [30, y, 300, y + 30] }),
+        );
+    }
+    ok(&mut a, "doc_save", json!({ "doc": doc, "path": "nut.pdf" }));
+    let saved = pdfcraft_cos::Document::open(std::sync::Arc::new(std::fs::read(dir.path().join("nut.pdf")).unwrap())).unwrap();
+    let mut pictures = 0;
+    let mut bare = saved.clone();
+    for num in saved.object_numbers() {
+        let r = pdfcraft_cos::ObjRef::new(num, saved.generation(num));
+        let widget = saved.get(r);
+        let Some(d) = widget.as_dict().filter(|d| d.name(b"Subtype") == Some(b"Widget")) else { continue };
+        let normal = d.get(b"AP").map(|ap| saved.resolve(ap)).and_then(|ap| ap.as_dict().and_then(|ap| ap.get(b"N")).map(|n| saved.resolve(n)));
+        assert!(matches!(normal.as_deref(), Some(pdfcraft_cos::Object::Stream(_))), "each button's picture is in the file: {d:?}");
+        pictures += 1;
+        bare.update_dict(r, |d| drop(d.remove(b"AP"))).unwrap();
+    }
+    assert_eq!(pictures, 2);
+    std::fs::write(dir.path().join("tran.pdf"), pdfcraft_cos::write_incremental(&bare, &Default::default()).unwrap()).unwrap();
+    for file in ["nut.pdf", "tran.pdf"] {
+        let mut again = auto(&dir);
+        let doc = ok(&mut again, "doc_open", json!({ "path": file }))["doc"].as_u64().unwrap();
+        let before = [ink(&mut again, doc, 1, 40, 70), ink(&mut again, doc, 1, 100, 130)];
+        ok(&mut again, "doc_flatten", json!({ "doc": doc }));
+        let text = page_text(&mut again, doc)[0].clone();
+        assert!(text.contains("Send") && text.contains("Gửi đơn đăng ký"), "{file}: {text:?}");
+        let after = [ink(&mut again, doc, 1, 40, 70), ink(&mut again, doc, 1, 100, 130)];
+        assert!(before.iter().chain(&after).all(|n| *n > 20) && before == after, "{file}: {before:?} became {after:?}");
+    }
+}
