@@ -450,6 +450,7 @@ impl Automation {
         out["skipped"] = json!(plan.skipped_total());
         out["skipped_by"] = Value::Object(skipped);
         out["substituted"] = json!(plan.substituted);
+        out["shrunk"] = json!(plan.shrunk);
         if !plan.stand_ins.is_empty() {
             out["stand_in_fonts"] = json!(plan.stand_ins);
         }

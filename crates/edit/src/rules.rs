@@ -120,6 +120,36 @@ pub fn page_rules(doc: &Document, page: usize) -> Result<Vec<[f64; 4]>, EditErro
     Ok(out)
 }
 
+/// The table cell text in `rect` sits in: the box between the nearest vertical rules on its left and
+/// right and the nearest horizontal ones above and below, among the page's `rules` ([`page_rules`])
+/// that run past the text's middle. `None` when a side has no rule, or the text already crosses one.
+pub fn cell_of(rules: &[[f64; 4]], rect: [f64; 4]) -> Option<[f64; 4]> {
+    /// How far past a rule's end the text's middle may be, and past the rule its edge.
+    const SLACK: f64 = 1.0;
+    let (cx, cy) = ((rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0);
+    let mut cell = [f64::NEG_INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::INFINITY];
+    for r in rules {
+        let upright = r[3] - r[1] > r[2] - r[0];
+        if upright && (r[1] - SLACK..=r[3] + SLACK).contains(&cy) {
+            if r[0] <= cx {
+                cell[0] = cell[0].max(r[2].min(cx));
+            } else {
+                cell[2] = cell[2].min(r[0]);
+            }
+        } else if !upright && (r[0] - SLACK..=r[2] + SLACK).contains(&cx) {
+            if r[1] <= cy {
+                cell[1] = cell[1].max(r[3].min(cy));
+            } else {
+                cell[3] = cell[3].min(r[1]);
+            }
+        }
+    }
+    // A tight row's rules may run through the letters' ascent or descent.
+    let tight = SLACK.max((rect[3] - rect[1]) * 0.25);
+    let holds = rect[0] >= cell[0] - SLACK && rect[2] <= cell[2] + SLACK && rect[1] >= cell[1] - tight && rect[3] <= cell[3] + tight;
+    (cell.iter().all(|v| v.is_finite()) && holds).then_some(cell)
+}
+
 /// The box of a horizontal or vertical segment, or `None` for a slanted, tiny or non-finite one.
 fn axis_aligned([a, b]: [(f64, f64); 2]) -> Option<[f64; 4]> {
     let r = [a.0.min(b.0), a.1.min(b.1), a.0.max(b.0), a.1.max(b.1)];

@@ -6,8 +6,14 @@
 //! ([`pdfcraft_render::text::find_in_text`]) and the replacement takes the style of the run it
 //! lands in ([`pdfcraft_edit::TextBlock::replaced`]); every other run keeps its own.
 //!
-//! A longer replacement changes the paragraph only, measured with its own fonts' widths, and
-//! nothing is shrunk or hyphenated to fit. A paragraph of one row grows to the right, up to 36 pt
+//! NexusOffice: in a cell of a ruled table a longer replacement stays in the cell. Where the
+//! paragraph as rewritten would run past the cell's rules or onto other text, it is wrapped inside
+//! the cell and, if that is not enough, set smaller, down to a size that still reads
+//! ([`smallest_size`]) and counted in [`Replacement::shrunk`]; one that would not fit even then is
+//! left alone and said so ([`Skip::TooLong`]).
+//!
+//! Elsewhere a longer replacement changes the paragraph only, measured with its own fonts' widths,
+//! and nothing is shrunk or hyphenated to fit. A paragraph of one row grows to the right, up to 36 pt
 //! from the crop box (a centred line stays in its own box), then wraps; a paragraph of several rows
 //! keeps its width and rewraps at spaces. New rows go below the last one at the paragraph's line
 //! spacing and nothing else on the page moves, so they can run over what is below, or off the page,
@@ -76,6 +82,8 @@ pub enum Skip {
     ScannedText,
     /// The paragraph's font can't draw the new text; another font would have stepped in.
     MissingGlyphs,
+    /// The new text doesn't fit the table cell it is in, even set as small as still reads.
+    TooLong,
     /// The paragraph couldn't be rewritten (see [`Replacement::refusals`]).
     Refused,
     /// It is not in the page's editable text: a form field, a comment, text inside a form XObject.
@@ -89,6 +97,7 @@ impl Skip {
             Skip::SpansParagraphs => "spans two paragraphs",
             Skip::ScannedText => "scanned text",
             Skip::MissingGlyphs => "the font can't draw it",
+            Skip::TooLong => "too long for its table cell",
             Skip::Refused => "the paragraph can't be rewritten",
             Skip::NotEditable => "not editable text",
         }
@@ -100,6 +109,7 @@ impl Skip {
             Skip::SpansParagraphs => "spans_paragraphs",
             Skip::ScannedText => "scanned_text",
             Skip::MissingGlyphs => "missing_glyphs",
+            Skip::TooLong => "too_long_for_cell",
             Skip::Refused => "refused",
             Skip::NotEditable => "not_editable",
         }
@@ -107,8 +117,14 @@ impl Skip {
 }
 
 /// Every [`Skip::wording`], for an interface to translate.
-pub const SKIP_WORDINGS: &[&str] =
-    &["spans two paragraphs", "scanned text", "the font can't draw it", "the paragraph can't be rewritten", "not editable text"];
+pub const SKIP_WORDINGS: &[&str] = &[
+    "spans two paragraphs",
+    "scanned text",
+    "the font can't draw it",
+    "too long for its table cell",
+    "the paragraph can't be rewritten",
+    "not editable text",
+];
 
 /// What a replacement would do: the edit (apply it with [`crate::Session::apply`]) and the counts.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -128,6 +144,8 @@ pub struct Replacement {
     pub substituted: usize,
     /// The stand-in fonts, by name, each once.
     pub stand_ins: Vec<String>,
+    /// Of `replaced`, the matches whose paragraph is now set smaller, to stay in its table cell.
+    pub shrunk: usize,
 }
 
 /// Refusal messages kept in a [`Replacement`].
@@ -195,6 +213,8 @@ impl Document {
                     continue;
                 }
             };
+            // Without them (a page whose rules can't be read) no paragraph is in a table cell.
+            let rules = pdfcraft_edit::page_rules(&work, page).unwrap_or_default();
             let matches: Vec<Vec<Range<usize>>> = blocks.iter().map(|b| find(&b.editor_text, query, usize::MAX)).collect();
             // Paragraph `k`'s matches to replace now.
             let mut chosen: BTreeMap<usize, Vec<Range<usize>>> = BTreeMap::new();
@@ -244,10 +264,24 @@ impl Document {
                     out.replaced = out.replaced.saturating_add(count);
                     continue;
                 }
-                let style = pdfcraft_edit::BlockStyle { sources, ..Default::default() };
+                let mut style = pdfcraft_edit::BlockStyle { sources, ..Default::default() };
                 let mut trial = work.clone();
                 match guard(|| pdfcraft_edit::rewrite_block(&mut trial, page, k, Some(&text), &style)) {
                     Ok(Ok(pdfcraft_edit::LineEdit { substituted })) if substituted.is_none() || query.stand_in_fonts => {
+                        // Only text that takes more room than it had can leave its cell.
+                        let cell = pdfcraft_edit::cell_of(&rules, block.rect).filter(|_| block.rotation.abs() < 0.01);
+                        if let Some(cell) = cell.map(|rect| Cell { rect, page, k, block, blocks: &blocks, text: &text })
+                            && !cell.holds(&trial)
+                        {
+                            let Some((fitted, doc)) = cell.fit(&work, &style) else {
+                                out.skip(Skip::TooLong, count);
+                                continue;
+                            };
+                            if fitted.size.is_some() {
+                                out.shrunk = out.shrunk.saturating_add(count);
+                            }
+                            (style, trial) = (fitted, doc);
+                        }
                         if let Some(font) = substituted {
                             out.substituted = out.substituted.saturating_add(count);
                             if !out.stand_ins.contains(&font) {
@@ -276,6 +310,107 @@ impl Document {
             (Which::At { .. }, _) => edits.pop(),
         };
         Ok(out)
+    }
+}
+
+/// The smallest size text of `size` points is set in to fit its table cell: 60 % of it, and no
+/// smaller than 6 points (text already that small keeps its size).
+pub fn smallest_size(size: f64) -> f64 {
+    (size * 0.6).max(6.0).min(size)
+}
+
+/// Paragraph `k` of a page, about to be rewritten as `text`, in the table cell `rect`.
+struct Cell<'a> {
+    rect: [f64; 4],
+    page: usize,
+    k: usize,
+    block: &'a pdfcraft_edit::TextBlock,
+    /// The page's paragraphs before the rewrite.
+    blocks: &'a [pdfcraft_edit::TextBlock],
+    text: &'a str,
+}
+
+impl Cell<'_> {
+    /// Where the paragraph is as `doc` has it. `None` when, run together with the next cell's text,
+    /// it is no longer a paragraph of its own.
+    fn place(&self, doc: &pdfcraft_cos::Document) -> Option<[f64; 4]> {
+        let squeezed = |s: &str| s.split_whitespace().collect::<String>();
+        let now = pdfcraft_edit::text_blocks(doc, self.page).ok()?;
+        now.get(self.k).filter(|b| squeezed(&b.editor_text) == squeezed(self.text)).map(|b| b.rect)
+    }
+
+    /// Whether the paragraph as `doc` has it lies in the cell, on no other text it wasn't on.
+    fn holds(&self, doc: &pdfcraft_cos::Document) -> bool {
+        const SLACK: f64 = 0.5;
+        let Some(new) = self.place(doc) else { return false };
+        let ([x0, y0, x1, y1], old) = (new, self.block.rect);
+        // A rule the text touched before (a tight row) may still be touched.
+        let inside = x0 >= self.rect[0].min(old[0]) - SLACK
+            && y0 >= self.rect[1].min(old[1]) - SLACK
+            && x1 <= self.rect[2].max(old[2]) + SLACK
+            && y1 <= self.rect[3].max(old[3]) + SLACK;
+        let on = |a: [f64; 4], b: [f64; 4]| a[0].max(b[0]) + SLACK < a[2].min(b[2]) && a[1].max(b[1]) + SLACK < a[3].min(b[3]);
+        inside && !self.blocks.iter().enumerate().any(|(i, other)| i != self.k && on(new, other.rect) && !on(old, other.rect))
+    }
+
+    /// The paragraph wrapped in the cell at the largest size that fits, from its own down to
+    /// [`smallest_size`], and the document with it: at its left edge, or centred or against the
+    /// right side when that is how it sat. `None` when it doesn't fit, or its runs differ in size.
+    fn fit(&self, work: &pdfcraft_cos::Document, style: &pdfcraft_edit::BlockStyle) -> Option<(pdfcraft_edit::BlockStyle, pdfcraft_cos::Document)> {
+        use pdfcraft_edit::Align;
+        let own = self.block.size;
+        let old = self.block.rect;
+        let (left, right) = ((old[0] - self.rect[0]).max(0.0), (self.rect[2] - old[2]).max(0.0));
+        let pad = left.min(right).min(4.0);
+        let align = if (left - right).abs() <= 2.0 && left > 6.0 {
+            Some(Align::Center)
+        } else if right + 2.0 < left {
+            Some(Align::Right)
+        } else {
+            None
+        };
+        let start = if align.is_some() { self.rect[0] + pad } else { old[0] };
+        let width = self.rect[2] - pad - start;
+        let lines = pdfcraft_edit::text_lines(work, self.page).ok()?;
+        let mut sizes = self.block.lines.iter().filter_map(|l| lines.get(*l)).map(|l| l.size);
+        let first = sizes.next()?;
+        let uniform = sizes.all(|s| (s - first).abs() < 0.01);
+        let steps = (0..=8u8).map(|step| 1.0 - 0.05 * f64::from(step)).map(|k| own * k).filter(|size| *size >= smallest_size(own) - 1e-6);
+        for size in steps {
+            let shrunk = size < own;
+            if shrunk && !uniform {
+                break;
+            }
+            let at = |up: f64| {
+                let dx = start - old[0];
+                let fitted = pdfcraft_edit::BlockStyle {
+                    size: shrunk.then_some(size),
+                    width: Some(width),
+                    align,
+                    offset: (dx != 0.0 || up != 0.0).then_some([dx, up]),
+                    ..style.clone()
+                };
+                let mut doc = work.clone();
+                let done = matches!(guard(|| pdfcraft_edit::rewrite_block(&mut doc, self.page, self.k, Some(self.text), &fitted)), Ok(Ok(_)));
+                done.then_some((fitted, doc))
+            };
+            let Some((fitted, doc)) = at(0.0) else { continue };
+            // More lines than before reach down to the cell's lower rule: they move up into the room
+            // above, as far as the middle or to the space there was below.
+            let up = self.place(&doc).map_or(0.0, |new| {
+                let (below, above) = (new[1] - self.rect[1], self.rect[3] - new[3]);
+                ((above - below) / 2.0).min(old[1] - self.rect[1] - below)
+            });
+            if up > 0.5
+                && let Some((fitted, doc)) = at(up).filter(|(_, doc)| self.holds(doc))
+            {
+                return Some((fitted, doc));
+            }
+            if self.holds(&doc) {
+                return Some((fitted, doc));
+            }
+        }
+        None
     }
 }
 

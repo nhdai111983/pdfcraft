@@ -452,6 +452,9 @@ const ROWS: &[(&str, &str)] = &[
     ("IBAN Numbers", "Số IBAN"),
     // Replace: characters the paragraph's font lacks were drawn in another font.
     ("{n} drawn partly in a stand-in font ({fonts})", "{n} chỗ có chữ vẽ bằng phông thay thế ({fonts})"),
+    // Replace in a table cell (`find_replace::Skip::TooLong`).
+    ("too long for its table cell", "quá dài so với ô bảng"),
+    ("{n} set smaller to fit its table cell", "{n} chỗ thu nhỏ chữ cho vừa ô bảng"),
     // Labels the click sweep of 2026-12-23 found in English (#59; #61 dropped them by mistake).
     ("Has comments", "Có bình luận"),
     ("Has bookmarks", "Có dấu trang"),
