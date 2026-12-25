@@ -517,7 +517,7 @@ fn type3_font(clusters: &[&ShapedCluster], outlines: &HashMap<(ShapedScript, u32
 /// resources is four deep (`/Font` → font → `/CharProcs` → glyph).
 const STREAM_DEPTH: usize = 8;
 
-/// Move the streams written into `d` (the fonts [`ShapedFonts::new`] built for an appearance not
+/// Move the Type 3 fonts and the streams written into `d` (the fonts [`ShapedFonts::new`] built for an appearance not
 /// yet in a document) into `doc` as objects of their own, leaving references: a stream is never a
 /// direct object (ISO 32000-2 §7.3.8).
 pub fn store_streams(doc: &mut Document, d: &mut Dict) {
@@ -595,7 +595,10 @@ mod tests {
         let mut res = Dict::new();
         res.set(b"Font".to_vec(), Object::Dict(fonts));
         store_streams(&mut doc, &mut res);
-        let font = res.get(b"Font").and_then(Object::as_dict).and_then(|f| f.get(b"PCTh1")).and_then(Object::as_dict).unwrap();
+        // The font is an object of its own as well: redaction cleans no other.
+        let font = res.get(b"Font").and_then(Object::as_dict).and_then(|f| f.get(b"PCTh1")).and_then(Object::as_ref).unwrap();
+        let font = doc.get(font);
+        let font = font.as_dict().unwrap();
         assert!(matches!(font.get(b"ToUnicode"), Some(Object::Ref(_))));
         let procs = font.get(b"CharProcs").and_then(Object::as_dict).unwrap();
         assert!(procs.iter().count() == 2 && procs.iter().all(|(_, v)| matches!(v, Object::Ref(_))));
