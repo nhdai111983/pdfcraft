@@ -5517,6 +5517,31 @@ fn thai_in_fill_sign_text_and_text_boxes_is_drawn_from_the_thai_face() {
     assert!(ys[0] + hi * 24.0 <= r[3] + 1e-3 && ys[ys.len() - 1] + lo * 24.0 >= r[1] - 1e-3, "{ys:?} in {r:?}");
 }
 
+/// NexusOffice: the two marks of a Vietnamese capital on a text box's first line (Ế, Ẫ) and
+/// the dot below its last (ỵ) are inside a box made for one line of other text, which grows for them; a
+/// box that was too small for its lines grows no further than that, and one for other text not at all.
+#[test]
+fn a_text_box_keeps_the_marks_of_vietnamese_capitals_inside() {
+    use pdfcraft_fonts::shaped_text::reach_in;
+    let size = 72.0;
+    let placed = |given: [f64; 4], words: &str| {
+        let mut doc = fixture();
+        let shape = Shape::TextBox { rect: given, font_size: size };
+        let item = NewAnnotation { page: 0, style: Style::default_for(&shape), shape, contents: words.into(), author: "Ada".into() };
+        let t = add_annotation(&mut doc, &item, &meta("t")).unwrap();
+        let d = &list(&doc, 0)[t];
+        assert_eq!(pdfcraft_fonts::undrawn_mark(d), None);
+        (rect(d), baselines(&ap_content(&doc, d)))
+    };
+    let one_line = [100.0, 400.0, 400.0, 400.0 + 1.2 * size + 6.0];
+    let [lo, hi] = reach_in(pdfcraft_fonts::Std14::Helvetica, "Ế Ẫ ỵ").unwrap();
+    let (r, ys) = placed(one_line, "Ế Ẫ ỵ");
+    assert!(ys[0] + hi * size <= r[3] + 1e-3 && ys[0] + lo * size >= r[1] - 1e-3, "{ys:?} in {r:?}, reach {lo}..{hi}");
+    assert_eq!(placed(one_line, "Eh").0, one_line, "other text keeps its box");
+    let grown = |lines: &str| one_line[1] - placed(one_line, lines).0[1];
+    assert!(grown("Ế\nẾ\nẾ\nẾ") < size, "a box too small for its lines stays one");
+}
+
 const QUAD: [f64; 8] = [20.0, 110.0, 40.0, 110.0, 20.0, 95.0, 40.0, 95.0];
 
 fn reals(v: &[f64]) -> Vec<Object> {

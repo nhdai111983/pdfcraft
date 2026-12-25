@@ -1,4 +1,4 @@
-use super::{Dict, Object, PartOpacity, PdfString, Rgb, Stream, color, ext_gstate, form, literal, n, nums, rg, rg_stroke, text_width, win_ansi};
+use super::{Dict, Object, PartOpacity, PdfString, Rgb, Stream, color, ext_gstate, form, n, nums, rg, rg_stroke, text_width};
 
 /// The label and colour of a standard rubber stamp name (ISO 32000-2 Table 184), for a stamp
 /// another program wrote without an appearance. Names are matched byte for byte, as PDF names
@@ -358,12 +358,10 @@ pub(super) fn stamp(label: &str, sign_here: bool, rect: [f64; 4], col: Rgb, by: 
     let text_col = if sign_here { [1.0, 1.0, 1.0] } else { col };
     let ty = if by.is_some() { y0 + h * 0.48 } else { y0 + (h - size * 0.72) / 2.0 };
     let mut out = c.into_bytes();
-    out.extend(
-        format!("BT\n{}/HelvB {} Tf\n1 0 0 1 {} {} Tm ", rg(text_col), n(size), n(text_area.0 + (text_area.1 - text_area.0 - tw) / 2.0), n(ty))
-            .bytes(),
-    );
-    out.extend(literal(&win_ansi(label)));
-    out.extend_from_slice(b" Tj\n");
+    let mut fonts = Dict::new();
+    let tx = text_area.0 + (text_area.1 - text_area.0 - tw) / 2.0;
+    out.extend(format!("BT\n{}/HelvB {} Tf\n", rg(text_col), n(size)).bytes());
+    out.extend(super::show_line(&mut fonts, pdfcraft_fonts::Std14::HelveticaBold, "HelvB", label, [tx, ty], size));
     if let Some(b) = by {
         let mut s = by_h;
         let bw = text_width(b, s);
@@ -371,11 +369,9 @@ pub(super) fn stamp(label: &str, sign_here: bool, rect: [f64; 4], col: Rgb, by: 
             s *= (text_area.1 - text_area.0 - 4.0) / bw;
         }
         let bw = text_width(b, s);
-        out.extend(
-            format!("/Helv {} Tf\n1 0 0 1 {} {} Tm ", n(s), n(text_area.0 + (text_area.1 - text_area.0 - bw) / 2.0), n(y0 + h * 0.18)).bytes(),
-        );
-        out.extend(literal(&win_ansi(b)));
-        out.extend_from_slice(b" Tj\n");
+        let x = text_area.0 + (text_area.1 - text_area.0 - bw) / 2.0;
+        out.extend(format!("/Helv {} Tf\n", n(s)).bytes());
+        out.extend(super::show_line(&mut fonts, pdfcraft_fonts::Std14::Helvetica, "Helv", b, [x, y0 + h * 0.18], s));
     }
     out.extend_from_slice(b"ET\n");
     let font = |base: &str| {
@@ -386,7 +382,6 @@ pub(super) fn stamp(label: &str, sign_here: bool, rect: [f64; 4], col: Rgb, by: 
         f.set(b"Encoding".to_vec(), Object::name("WinAnsiEncoding"));
         Object::Dict(f)
     };
-    let mut fonts = Dict::new();
     fonts.set(b"HelvB".to_vec(), font("Helvetica-Bold"));
     fonts.set(b"Helv".to_vec(), font("Helvetica"));
     res.set(b"Font".to_vec(), Object::Dict(fonts));

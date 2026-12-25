@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use pdfcraft_cos::{Dict, Document, Object, PdfString, Stream};
 
-use crate::{GlyphError, GlyphOutline, ShapedCluster, ShapedScript, literal, shape_thai, shaped_glyph};
+use crate::{GlyphError, GlyphOutline, ShapedCluster, ShapedScript, Std14, latin_has, literal, shape_latin, shape_thai, shaped_glyph};
 
 /// Most glyphs in one Type 3 font: its codes are single bytes, 1–240. Text gets one such font per
 /// 240 distinct clusters it needs.
@@ -34,6 +34,15 @@ pub fn thai_message(e: GlyphError, text: &str) -> String {
             .into(),
         GlyphError::Missing => format!("the Thai font can't show \"{text}\""),
         GlyphError::TooComplex => "the Thai glyphs are too complex; use shorter text".into(),
+    }
+}
+
+/// Why text can't be drawn in a Latin face ([`crate::latin_face`]), for the same kind of message.
+pub fn latin_message(e: GlyphError, text: &str) -> String {
+    match e {
+        GlyphError::NoFont => "this build has no font for these letters".into(),
+        GlyphError::Missing => format!("the text font can't show \"{text}\""),
+        GlyphError::TooComplex => "the glyphs are too complex; use shorter text".into(),
     }
 }
 
@@ -252,15 +261,125 @@ pub fn appearance_lines(lines: &[String], fonts: &mut Dict) -> (Vec<Vec<Piece>>,
     }
 }
 
+// ── NexusOffice: Vietnamese beside the standard fonts ───────────────────────────────────────
+//
+// The standard fonts are written in WinAnsiEncoding, which has no ế, ơ, ư or đ: text boxes, Fill &
+// Sign text, captions, stamps and form fields came out as "Nguy?n V?n An". A line with such a
+// letter is drawn whole in the matching Liberation face (the same widths and look), as Type 3
+// glyphs like Thai, so copy and search get every letter back.
+
+/// Whether a line of `text` needs more than the standard fonts: Thai, or a letter WinAnsi lacks.
+pub fn needs_shaping(text: &str) -> bool {
+    text.chars().any(|c| !matches!(c, '\n' | '\r') && !crate::win_ansi_encodable(c))
+}
+
+/// Whether `line` (composed) goes to [`crate::latin_face`] of `face` whole: it has a letter the
+/// standard font can't encode that the face draws.
+pub fn wants_latin(face: Std14, line: &str) -> bool {
+    line.chars().any(|c| !crate::win_ansi_encodable(c) && !is_thai(c) && latin_has(face, c))
+}
+
+/// `line` (composed) with everything [`crate::latin_face`] of `face` has drawn in it and, with
+/// `thai`, its Thai in the Thai face. What neither draws is left to the text's own font, whose
+/// encoder writes `?` for that alone: one such character never costs the others their marks.
+pub fn latin_pieces(face: Std14, line: &str, thai: bool) -> Vec<Piece> {
+    #[derive(PartialEq, Clone, Copy)]
+    enum Run {
+        Thai,
+        Latin,
+        Other,
+    }
+    let mut runs: Vec<(Run, String)> = Vec::new();
+    for c in line.chars() {
+        let kind = if thai && is_thai(c) {
+            Run::Thai
+        } else if latin_has(face, c) {
+            Run::Latin
+        } else {
+            Run::Other
+        };
+        match runs.last_mut() {
+            Some((run, s)) if *run == kind => s.push(c),
+            _ => runs.push((kind, c.to_string())),
+        }
+    }
+    runs.into_iter()
+        .map(|(run, s)| {
+            let shaped = match run {
+                Run::Thai => shape_thai(&s),
+                Run::Latin => shape_latin(&s, face),
+                Run::Other => return Piece::Latin(s),
+            };
+            shaped.map_or(Piece::Latin(s), Piece::Shaped)
+        })
+        .collect()
+}
+
+/// [`thai_pieces`] for a line whose other text is in the standard `face`: a line with a letter
+/// that font can't encode is shaped whole ([`latin_pieces`]).
+pub fn pieces_in(face: Std14, line: &str) -> Result<Vec<Piece>, GlyphError> {
+    let line = crate::unicode_face::compose(line);
+    if wants_latin(face, &line) { Ok(latin_pieces(face, &line, true)) } else { thai_pieces(&line) }
+}
+
+/// [`thai_width`] as [`pieces_in`] draws `text`.
+pub fn width_in(face: Std14, text: &str, size: f64, latin: impl Fn(&str, f64) -> f64) -> f64 {
+    if !needs_shaping(text) {
+        return latin(text, size);
+    }
+    match pieces_in(face, text) {
+        Ok(pieces) => pieces_width(&pieces, size, 0.0, latin),
+        Err(_) => latin(text, size),
+    }
+}
+
+/// [`appearance_lines`] as [`pieces_in`] splits the lines.
+pub fn appearance_lines_in(face: Std14, lines: &[String], fonts: &mut Dict) -> (Vec<Vec<Piece>>, ShapedFonts) {
+    let plain = |l: &String| vec![Piece::Latin(l.clone())];
+    let pieces = lines.iter().map(|l| if needs_shaping(l) { pieces_in(face, l).unwrap_or_else(|_| plain(l)) } else { plain(l) }).collect();
+    appearance_pieces(lines, pieces, fonts)
+}
+
+/// The fonts for the `pieces` of `lines`, built into `fonts` as [`appearance_lines`] does; every
+/// line whole in its own font when a glyph can't be read.
+pub fn appearance_pieces(lines: &[String], pieces: Vec<Vec<Piece>>, fonts: &mut Dict) -> (Vec<Vec<Piece>>, ShapedFonts) {
+    match ShapedFonts::new(clusters(pieces.iter().map(Vec::as_slice)), shaped_glyph, &Dict::new(), fonts, "PCTh", &mut |o| o) {
+        Ok(shaped) => (pieces, shaped),
+        Err(_) => (lines.iter().map(|l| vec![Piece::Latin(l.clone())]).collect(), ShapedFonts::default()),
+    }
+}
+
+/// [`first_undrawable`] for text drawn by [`appearance_lines_in`].
+pub fn first_undrawable_in(face: Std14, s: &str) -> Option<char> {
+    crate::unicode_face::compose(s).split(['\n', '\r']).find_map(|line| {
+        let thai_fails = line.chars().any(is_thai) && thai_pieces(line).is_err();
+        line.chars().find(|c| if is_thai(*c) { thai_fails } else { !crate::win_ansi_encodable(*c) && !latin_has(face, *c) })
+    })
+}
+
+/// [`thai_reach`] for a line [`pieces_in`] shapes: Vietnamese capitals carry two marks (Ế, Ẫ), which
+/// reach above a line's usual ascent.
+pub fn reach_in(face: Std14, line: &str) -> Option<[f64; 2]> {
+    if !needs_shaping(line) {
+        return None;
+    }
+    pieces_reach(&pieces_in(face, line).ok()?)
+}
+
 /// How far the Thai glyphs of `line` reach below and above its baseline, in em units; `None`
 /// without Thai, or with Thai the face can't draw.
 pub fn thai_reach(line: &str) -> Option<[f64; 2]> {
     if !line.chars().any(is_thai) {
         return None;
     }
-    let pieces = thai_pieces(line).ok()?;
+    pieces_reach(&thai_pieces(line).ok()?)
+}
+
+/// How far the shaped glyphs of `pieces` reach below and above the baseline, in em units; `None`
+/// when nothing shaped has ink.
+pub fn pieces_reach(pieces: &[Piece]) -> Option<[f64; 2]> {
     let mut reach: Option<[f64; 2]> = None;
-    for c in clusters([pieces.as_slice()]) {
+    for c in clusters([pieces]) {
         for (id, [_, dy]) in &c.glyphs {
             let g = shaped_glyph(c.script, *id).ok()?;
             if !g.contours.is_empty() {
@@ -361,6 +480,7 @@ fn type3_font(clusters: &[&ShapedCluster], outlines: &HashMap<(ShapedScript, u32
                 ShapedScript::Arabic => "Arabic",
                 ShapedScript::Hebrew => "Hebrew",
                 ShapedScript::Thai => "Thai",
+                ShapedScript::Latin(_) => "Latin",
             },
             |f| f.family,
         ),
