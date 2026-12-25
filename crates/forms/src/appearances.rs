@@ -105,6 +105,29 @@ pub fn with_field_appearances_cached(doc: &Document, cache: &mut FieldAppearance
     copy
 }
 
+/// Gives the push buttons of `doc` that have no appearance to draw the one a viewer makes for them
+/// from their `/MK` and `/BS` ([`with_field_appearances`]), so flattening the form, which draws
+/// stored appearances only, leaves their picture on the page. The other fields are not touched.
+pub fn draw_missing_buttons(doc: &mut Document) {
+    for f in fields(doc).iter().filter(|f| f.kind == FieldKind::PushButton) {
+        for w in &f.widgets {
+            let widget = doc.get(w.obj);
+            let ap = widget.as_dict().and_then(|d| d.get(b"AP")).map(|ap| doc.resolve(ap));
+            let normal = ap.as_deref().and_then(Object::as_dict).and_then(|ap| ap.get(b"N")).map(|n| doc.resolve(n));
+            if shows_stream(doc, normal.as_deref(), w.state.as_deref()) {
+                continue;
+            }
+            let mut stream = appearance::push_button_shown(doc, f, w);
+            pdfcraft_fonts::shaped_text::store_streams(doc, &mut stream.dict);
+            let mut fresh = Dict::new();
+            fresh.set(b"N".to_vec(), Object::Ref(doc.add(Object::Stream(stream))));
+            let apd = merged_appearance(doc, w.obj, &fresh);
+            // Fails only when the widget isn't a dictionary, and then there is nothing to draw.
+            doc.update_dict(w.obj, |d| d.set(b"AP".to_vec(), Object::Dict(apd))).ok();
+        }
+    }
+}
+
 /// Whether a widget's normal appearance `normal` (`/AP /N`, resolved) gives a stream to draw: the
 /// entry itself when it is a stream, or the stream it names for the appearance state `state`
 /// (`/AS`) when it is a subdictionary of states (ISO 32000-2 12.5.5, Table 170), as the renderer
