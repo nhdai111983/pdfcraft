@@ -5497,7 +5497,8 @@ fn thai_in_fill_sign_text_and_text_boxes_is_drawn_from_the_thai_face() {
         let n = d.get(b"AP").and_then(|a| a.as_dict()).and_then(|a| a.reference(b"N")).unwrap();
         let ap = doc.get(n);
         let fonts = ap.as_dict().and_then(|s| s.get(b"Resources")).and_then(|r| r.as_dict()).and_then(|r| r.get(b"Font")).and_then(|f| f.as_dict());
-        let font = fonts.and_then(|f| f.get(b"PCTh1")).and_then(|f| f.as_dict()).unwrap().clone();
+        let font = fonts.and_then(|f| f.get(b"PCTh1")).map(|f| doc.resolve(f)).and_then(|f| f.as_dict().cloned()).unwrap();
+        assert!(matches!(fonts.and_then(|f| f.get(b"PCTh1")), Some(Object::Ref(_))), "the font is an object of its own");
         assert_eq!(font.name(b"Subtype"), Some(&b"Type3"[..]));
         let cmap = doc.get(font.reference(b"ToUnicode").unwrap());
         let Object::Stream(cmap) = &*cmap else { panic!("ToUnicode is a stream object") };
