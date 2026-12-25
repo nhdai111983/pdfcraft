@@ -15,6 +15,23 @@ use std::sync::LazyLock;
 
 /// (English key, Vietnamese).
 const ROWS: &[(&str, &str)] = &[
+    // "Chứng thư số" is what Vietnamese law and the certificate providers call a digital ID.
+    ("Choose a digital ID.", "Chọn một chứng thư số."),
+    ("Choose the digital ID that you want to use for signing:", "Chọn chứng thư số mà bạn muốn dùng để ký:"),
+    ("Configure a Digital ID for Signing", "Cấu hình chứng thư số để ký"),
+    ("Configure New Digital ID", "Cấu hình chứng thư số mới"),
+    (
+        "Create a new Digital ID (self-signed, saved to a password-protected file)",
+        "Tạo chứng thư số mới (tự ký, lưu vào tệp được bảo vệ bằng mật khẩu)",
+    ),
+    ("Digital ID", "Chứng thư số"),
+    ("Digital ID password", "Mật khẩu chứng thư số"),
+    ("No digital IDs yet.", "Chưa có chứng thư số nào."),
+    ("Sign with a Digital ID", "Ký bằng chứng thư số"),
+    ("The Keychain's digital IDs couldn't be listed: {e}", "Không thể liệt kê các chứng thư số của Keychain: {e}"),
+    ("The Windows store's digital IDs couldn't be listed: {e}", "Không thể liệt kê các chứng thư số của kho Windows: {e}"),
+    ("There is no folder to save the digital ID in.", "Không có thư mục nào để lưu chứng thư số."),
+    ("Use a Digital ID from a file", "Dùng chứng thư số từ một tệp"),
     // QC 2026-12-23. Redaction is "che" (to cover) everywhere, as the strip's "Tìm và che" says:
     // craft-i18n's "Xóa nội dung nhạy cảm" and "đánh dấu xóa" read as deleting.
     ("Redact", "Che nội dung"),
