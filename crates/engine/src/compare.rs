@@ -203,6 +203,10 @@ pub struct OfficeExport {
     /// may decode: export stops reading there to stay bounded on hostile files, so the text and images of those forms, or
     /// those pictures, are missing from `bytes`.
     pub truncated_pages: Vec<usize>,
+    /// NexusOffice: pages (0-based) that are scanned pictures with no text of their own (pictures
+    /// cover most of the page): the export has no words for them until their text is recognized
+    /// (Scan & OCR ▸ Recognize text). Export never recognizes text itself.
+    pub scanned_pages: Vec<usize>,
 }
 
 /// An image object prepared for Office export: its file extension and encoded bytes, or why it is
@@ -409,6 +413,11 @@ impl crate::Document {
             OfficeFormat::Rtf => pdfcraft_export::rtf(&pages).into_bytes(),
             OfficeFormat::Markdown => pdfcraft_export::markdown(&pages).into_bytes(),
         };
-        OfficeExport { bytes, truncated_pages }
+        // A page with no text that is a picture of a page: said, not silently exported empty.
+        let scanned_pages = (self.info.pages.iter().zip(&pages).enumerate())
+            .filter(|(i, (info, page))| page.blocks.is_empty() && crate::scan_fields::is_scan(self, *i, info))
+            .map(|(i, _)| i)
+            .collect();
+        OfficeExport { bytes, truncated_pages, scanned_pages }
     }
 }

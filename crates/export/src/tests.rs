@@ -1545,3 +1545,119 @@ fn excel_export_keeps_the_table_grid_with_numbers_and_a_sheet_per_page() {
     assert!(sheet.contains("<col "), "the columns take the table's widths: {sheet}");
     assert!(part(&x, "xl/worksheets/sheet2.xml").contains(">Second page<"));
 }
+
+/// The page of a Vietnamese letter (NexusOffices QC 2026-12-23): a paragraph, a ruled table of
+/// five columns and four rows whose number columns are right-aligned, and a heading under it. The
+/// text beside the table shares the first column's left edge.
+fn ruled_letter_page() -> Page {
+    let xs = [79.7, 173.2, 266.8, 360.3, 453.9, 547.4];
+    let ys = [519.5, 504.0, 488.6, 473.1, 457.7];
+    let mut rules: Vec<[f64; 4]> = ys.iter().map(|y| [79.95, *y, 547.15, *y]).collect();
+    rules.extend(xs.iter().map(|x| [*x, 457.99, *x, 519.29]));
+    // An underline elsewhere on the page is no part of the grid.
+    rules.push([85.0, 560.0, 300.0, 560.0]);
+    let line = |row: usize| (ys[row + 1] + 1.0, ys[row + 1] + 14.4);
+    let cell = |text: &str, x0: f64, x1: f64, row: usize| block(text, x0, line(row).0, x1, line(row).1);
+    let blocks = vec![
+        block("Kính gửi: Ban Giám đốc. Đề nghị thanh toán theo bảng kê dưới đây.", 85.15, 530.0, 540.0, 575.0),
+        cell("STT", 85.15, 109.69, 0),
+        cell("Tên hàng", 178.7, 231.05, 0),
+        cell("ĐVT", 272.25, 299.68, 0),
+        cell("Số lượng", 365.8, 415.1, 0),
+        cell("Thành tiền (₫)", 459.35, 538.92, 0),
+        cell("1", 85.15, 91.65, 1),
+        cell("Gạo ST25", 178.7, 231.75, 1),
+        cell("kg", 272.25, 285.25, 1),
+        cell("1.200", 419.35, 448.6, 1),
+        cell("42.000.000", 483.65, 542.15, 1),
+        cell("2", 85.15, 91.65, 2),
+        cell("Nước mắm", 178.7, 236.95, 2),
+        cell("chai", 272.25, 293.87, 2),
+        cell("350", 429.1, 448.6, 2),
+        cell("15.750.000", 483.65, 542.15, 2),
+        cell("3", 85.15, 91.65, 3),
+        cell("Đường trắng", 178.7, 244.92, 3),
+        cell("kg", 272.25, 285.25, 3),
+        cell("800", 429.1, 448.6, 3),
+        cell("17.600.000", 483.65, 542.15, 3),
+        block("2. Hình thức thanh toán", 85.15, 416.0, 224.17, 433.0),
+    ];
+    Page { width: 595.0, height: 842.0, blocks, rules, ..Page::default() }
+}
+
+/// A table drawn as a closed grid of ruled lines is read by that grid: text in a cell belongs to
+/// it wherever it is aligned, and text outside the frame stays out, though it shares a column's
+/// left edge.
+#[test]
+fn a_closed_ruled_grid_decides_its_cells() {
+    let p = ruled_letter_page();
+    let (found, consumed) = tables(&p.blocks, &p.rules);
+    assert_eq!(found.len(), 1, "{found:?}");
+    let rows: Vec<Vec<&str>> = found[0].rows.iter().map(|r| r.iter().map(|c| c.text.as_str()).collect()).collect();
+    assert_eq!(
+        rows,
+        [
+            ["STT", "Tên hàng", "ĐVT", "Số lượng", "Thành tiền (₫)"],
+            ["1", "Gạo ST25", "kg", "1.200", "42.000.000"],
+            ["2", "Nước mắm", "chai", "350", "15.750.000"],
+            ["3", "Đường trắng", "kg", "800", "17.600.000"],
+        ]
+    );
+    assert!(found[0].rows.iter().flatten().all(|c| c.span == 1));
+    assert_eq!(found[0].ruled, Some([true; 4]));
+    assert_eq!(found[0].cols.len(), 5);
+    let outside: Vec<bool> =
+        consumed.iter().zip(&p.blocks).filter(|(_, b)| b.text.contains("Kính gửi") || b.text.starts_with("2. ")).map(|(c, _)| *c).collect();
+    assert_eq!(outside, [false, false], "the text above and below the frame stays in the flow");
+    assert_eq!(consumed.iter().filter(|c| **c).count(), 20);
+
+    // Every format has the one table, between the paragraph and the heading.
+    let md = markdown(std::slice::from_ref(&p));
+    let table_lines: Vec<&str> = md.lines().filter(|l| l.starts_with('|')).collect();
+    assert_eq!(table_lines.len(), 5, "a header, its rule and three rows: {md}");
+    assert!(table_lines[0].contains("Số lượng") && table_lines[0].contains("Thành tiền (₫)"), "{md}");
+    assert!(table_lines[2].contains("1\\.200") || table_lines[2].contains("1.200"), "{md}");
+    assert!(md.find("Kính gửi") < md.find("| ") && md.find("| ") < md.find("Hình thức"), "{md}");
+    let word = part(&docx(std::slice::from_ref(&p), "Letter"), "word/document.xml");
+    assert_eq!((word.matches("<w:tbl>").count(), word.matches("<w:tr>").count() + word.matches("<w:tr ").count()), (1, 4), "{word}");
+    // The workbook: a quantity grouped with points is a number where the table shows that points
+    // group (15.750.000 can be read no other way).
+    let sheet = part(&xlsx(std::slice::from_ref(&p), "Letter"), "xl/worksheets/sheet1.xml");
+    assert!(sheet.contains("<v>1200</v>") && sheet.contains("<v>15750000</v>") && sheet.contains("<v>350</v>"), "{sheet}");
+}
+
+/// A grid cell that reaches over columns or rows (an inside line stops short) is one cell, and a
+/// frame with nothing written in it is no table.
+#[test]
+fn a_ruled_grid_keeps_merged_cells_and_ignores_empty_frames() {
+    // Three columns, three rows; the first row has no inside lines, and the line under "A" stops
+    // at the first column, so "A" reaches over two rows.
+    let rules = vec![
+        [20.0, 300.0, 320.0, 300.0],
+        [20.0, 270.0, 320.0, 270.0],
+        [120.0, 240.0, 320.0, 240.0],
+        [20.0, 210.0, 320.0, 210.0],
+        [20.0, 210.0, 20.0, 300.0],
+        [120.0, 210.0, 120.0, 270.0],
+        [220.0, 210.0, 220.0, 270.0],
+        [320.0, 210.0, 320.0, 300.0],
+    ];
+    let blocks = vec![
+        block("Bảng kê", 140.0, 278.0, 200.0, 292.0),
+        block("A", 60.0, 233.0, 70.0, 247.0),
+        block("b1", 125.0, 248.0, 140.0, 262.0),
+        block("c1", 290.0, 248.0, 315.0, 262.0),
+        block("b2", 125.0, 218.0, 140.0, 232.0),
+        block("c2", 290.0, 218.0, 315.0, 232.0),
+    ];
+    let (found, consumed) = tables(&blocks, &rules);
+    assert_eq!(found.len(), 1, "{found:?}");
+    let rows: Vec<Vec<(&str, usize)>> = found[0].rows.iter().map(|r| r.iter().map(|c| (c.text.as_str(), c.span)).collect()).collect();
+    assert_eq!(rows, [vec![("Bảng kê", 3)], vec![("A", 1), ("b1", 1), ("c1", 1)], vec![("", 1), ("b2", 1), ("c2", 1)]]);
+    assert!(consumed.iter().all(|c| *c));
+    // The same lines around no text, or with all the text outside: no table.
+    assert!(tables(&[], &rules).0.is_empty());
+    let beside = [block("Ghi chú", 340.0, 250.0, 400.0, 262.0), block("Xem bảng", 340.0, 220.0, 400.0, 232.0)];
+    let (found, consumed) = tables(&beside, &rules);
+    assert!(found.is_empty() && consumed.iter().all(|c| !*c), "{found:?}");
+}

@@ -36,22 +36,19 @@ const ROWS: &[(&str, &str)] = &[
     ("RECEIVED", "ĐÃ NHẬN"),
     ("REVIEWED", "ĐÃ XEM XÉT"),
     ("REVISED", "ĐÃ SỬA ĐỔI"),
-    // Labels the click sweep of 2026-12-23 found in English.
-    ("Has comments", "Có bình luận"),
-    ("Has bookmarks", "Có dấu trang"),
-    ("Has form fields", "Có trường biểu mẫu"),
-    ("Has layers", "Có lớp"),
-    ("Has attachments", "Có tệp đính kèm"),
-    ("Signed", "Đã ký"),
-    ("The file no longer exists", "Tệp không còn ở đó nữa"),
-    ("The file has no parent directory", "Tệp không nằm trong thư mục nào"),
-    ("Could not reveal the file in the system file manager", "Không mở được thư mục chứa tệp"),
-    ("File reveal is not available on this platform", "Máy này không hỗ trợ mở thư mục chứa tệp"),
-    ("By name at time, date", "Người đóng, giờ, ngày"),
-    ("This document lists no layers to show.", "Tài liệu này không có lớp nào để hiện."),
-    ("Remove \"{name}\" from this list? The file itself is not deleted.", "Bỏ \"{name}\" khỏi danh sách này? Tệp không bị xóa."),
-    ("1,234.01 (red)", "1,234.01 (đỏ)"),
-    ("(1,234.01) (red)", "(1,234.01) (đỏ)"),
+    // QC 2026-12-23. Redaction is "che" (to cover) everywhere, as the strip's "Tìm và che" says:
+    // craft-i18n's "Xóa nội dung nhạy cảm" and "đánh dấu xóa" read as deleting.
+    ("Redact", "Che nội dung"),
+    ("Redact pages", "Che cả trang"),
+    ("Redact a PDF", "Che nội dung trong PDF"),
+    ("Find text and redact", "Tìm và đánh dấu che"),
+    ("Mark for redaction", "Đánh dấu để che"),
+    // The search's ready-made patterns (phone numbers, e-mail addresses, dates): craft-i18n's
+    // "Họa tiết" is an ornament.
+    ("Patterns", "Mẫu có sẵn"),
+    // Cutting pages (to paste them) and cropping them both read "Cắt trang".
+    ("Cut pages", "Cắt để dán"),
+    ("Crop pages", "Xén lề trang"),
     // Nexus wording (nx `vi.tsv`, 2026-10): "Lưu thay đổi", not "Lưu các thay đổi" (the save
     // prompt reads shorter and as the other Nexus apps word it).
     ("Save changes?", "Lưu thay đổi?"),
@@ -210,7 +207,12 @@ const ROWS: &[(&str, &str)] = &[
     ("Skip", "Bỏ qua"),
     (
         "Text can't be recognized yet: PdfCraft's recognition data is missing. Reinstall PdfCraft to add it.",
-        "Chưa thể nhận dạng văn bản vì thiếu dữ liệu nhận dạng. Hãy cài đặt lại Nexus PDF để bổ sung.",
+        // The suite has no "Nexus PDF" installer of its own to run again (QC 2026-12-23).
+        "Chưa nhận dạng được vì máy chưa có dữ liệu nhận dạng chữ. Cài Tesseract kèm gói tiếng Việt, rồi mở lại hộp này.",
+    ),
+    (
+        "Exported to {path}. Pages {pages} are scans whose text has not been recognized, so their words are missing: run Recognize text first.",
+        "Đã xuất ra {path}. Trang {pages} là ảnh quét chưa nhận dạng chữ nên tệp xuất không có chữ của các trang này: hãy chạy Nhận dạng văn bản trước.",
     ),
     ("Skip pages that already have text", "Bỏ qua trang đã có chữ"),
     ("Pages with renderable text are left alone and reported as skipped", "Trang đã có chữ hiển thị được thì để nguyên và báo là đã bỏ qua"),
@@ -386,7 +388,7 @@ const ROWS: &[(&str, &str)] = &[
     ("Fixed 1 hairline on 1 page", "Đã sửa 1 đường siêu mảnh trên 1 trang"),
     ("Fixed {n} hairlines on 1 page", "Đã sửa {n} đường siêu mảnh trên 1 trang"),
     ("{font}, {size} pt", "{font}, {size} pt"),
-    ("The image is marked for redaction. Apply it with Redact a PDF", "Ảnh đã được đánh dấu xóa. Hãy áp dụng bằng Xóa nội dung nhạy cảm trong PDF"),
+    ("The image is marked for redaction. Apply it with Redact a PDF", "Ảnh đã được đánh dấu che. Hãy áp dụng bằng Che nội dung trong PDF"),
     (
         "Signed and saved, but the form's postSign script couldn't finish: {e}",
         "Đã ký và lưu, nhưng mã lệnh sau khi ký của biểu mẫu chưa chạy xong: {e}",
@@ -427,6 +429,12 @@ const ROWS: &[(&str, &str)] = &[
     // craft-i18n's Vietnamese catalog.
     ("Recent files to keep", "Số tệp gần đây được giữ"),
     ("Lowering this forgets the oldest files. At 0 there is no list.", "Giảm số này thì các tệp cũ nhất bị quên. Đặt 0 thì không giữ danh sách."),
+    // Find & redact ▸ Patterns: the Vietnamese patterns, and the one the catalog lacks.
+    ("Vietnamese ID Numbers", "Số CCCD/CMND"),
+    ("Vietnamese Tax Codes", "Mã số thuế"),
+    ("IBAN Numbers", "Số IBAN"),
+    // Replace: characters the paragraph's font lacks were drawn in another font.
+    ("{n} drawn partly in a stand-in font ({fonts})", "{n} chỗ có chữ vẽ bằng phông thay thế ({fonts})"),
 ];
 
 /// Plural messages (`trn`) the Vietnamese catalog lacks: (English one, English other,
@@ -520,6 +528,30 @@ mod tests {
         assert!(welcome.contains("Nexus PDF") && !welcome.contains("PdfCraft"), "{welcome}");
         assert_eq!(tr(vi, "Export to Word…"), "Xuất ra DOCX…");
         assert_eq!(tr(Lang::EN, "About PdfCraft"), "About Nexus PDF");
+    }
+
+    /// Words the QC of 2026-12-23 found wrong or said three ways: redaction says "che" (cover),
+    /// the search's ready-made patterns are not "Họa tiết" (ornament), cropping is not cutting,
+    /// and missing recognition data doesn't ask for a "Nexus PDF" installer the suite hasn't got.
+    #[test]
+    fn redaction_patterns_cropping_and_recognition_are_said_plainly() {
+        if !crate::i18n::needs_catalogs() {
+            return;
+        }
+        let Some(vi) = Lang::from_code("vi") else { panic!("the Vietnamese catalog is embedded") };
+        for (en, want) in [
+            ("Patterns", "Mẫu có sẵn"),
+            ("Find text and redact", "Tìm và đánh dấu che"),
+            ("Mark all", "Đánh dấu tất cả"),
+            ("Redact", "Che nội dung"),
+            ("Redact pages", "Che cả trang"),
+            ("Cut pages", "Cắt để dán"),
+            ("Crop pages", "Xén lề trang"),
+        ] {
+            assert_eq!(tr(vi, en), want, "{en:?}");
+        }
+        let missing = tr(vi, "Text can't be recognized yet: PdfCraft's recognition data is missing. Reinstall PdfCraft to add it.");
+        assert!(missing.contains("Tesseract") && !missing.contains("Nexus PDF") && !missing.contains("cài đặt lại"), "{missing}");
     }
 
     /// Each plural row keeps the `{placeholders}` of its English forms, and `trn` says it.

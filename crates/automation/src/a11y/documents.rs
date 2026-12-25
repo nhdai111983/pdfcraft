@@ -17,13 +17,25 @@ impl Automation {
         write_atomic(&path, &export.bytes)?;
         // Text left out to keep a hostile page bounded is said, not silent (#3120).
         let truncated: Vec<usize> = export.truncated_pages.iter().map(|p| p.saturating_add(1)).collect();
+        // NexusOffice: scanned pages have no words to export until their text is recognized.
+        let scanned: Vec<usize> = export.scanned_pages.iter().map(|p| p.saturating_add(1)).collect();
         let mut out = json!({ "path": path.to_string_lossy(), "bytes": export.bytes.len(), "format": format.extension(),
-            "truncated": !truncated.is_empty(), "truncated_pages": truncated });
+            "truncated": !truncated.is_empty(), "truncated_pages": truncated, "scanned_pages": scanned });
+        let mut warnings = Vec::new();
         if !export.truncated_pages.is_empty() {
             use pdfcraft_engine::compare::{MAX_FORM_DEPTH, MAX_FORM_VISITS};
-            out["warnings"] = json!([format!(
+            warnings.push(format!(
                 "pictures past what one export may hold or decode, or forms nested more than {MAX_FORM_DEPTH} deep, or past the first {MAX_FORM_VISITS} forms of a page (forms the page draws itself count too), were left out on the pages in truncated_pages: their text and images are missing from the export, although the viewer may still show them"
-            )]);
+            ));
+        }
+        if !export.scanned_pages.is_empty() {
+            warnings.push(
+                "the pages in scanned_pages are scanned pictures whose text has not been recognized: the export has no text for them (their picture only, in the formats that keep pictures); run ocr_recognize first, then export again"
+                    .to_string(),
+            );
+        }
+        if !warnings.is_empty() {
+            out["warnings"] = json!(warnings);
         }
         Ok(out)
     }

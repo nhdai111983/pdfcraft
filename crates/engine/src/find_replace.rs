@@ -16,7 +16,10 @@
 //! A match is left alone, and counted, when it runs from one paragraph into the next, lies in
 //! invisible text over a scan, would need another font (the paragraph's own can't draw the new
 //! text, see [`pdfcraft_edit::LineEdit::substituted`]) or is not page text the paragraphs hold
-//! (a form field, a comment, text drawn inside a form XObject). Each paragraph is rewritten on a
+//! (a form field, a comment, text drawn inside a form XObject). With [`Replace::stand_in_fonts`]
+//! (NexusOffice: what the window and the `text_replace` tool ask for) a missing character is
+//! drawn in a stand-in font instead, as Edit text does for a paragraph typed over, and the match
+//! is counted in [`Replacement::substituted`]; it is still left alone when no font can draw it. Each paragraph is rewritten on a
 //! copy first, so the edit returned is exactly what will apply: [`Edit::Batch`] for Replace all,
 //! one undo step.
 
@@ -34,6 +37,9 @@ pub struct Replace {
     pub with: String,
     pub case_sensitive: bool,
     pub whole_words: bool,
+    /// NexusOffice: characters the paragraph's font can't draw are drawn in a stand-in font, as
+    /// Edit text draws them, instead of leaving the match alone ([`Skip::MissingGlyphs`]).
+    pub stand_in_fonts: bool,
 }
 
 /// Which matches to replace.
@@ -117,6 +123,11 @@ pub struct Replacement {
     pub skipped: BTreeMap<Skip, usize>,
     /// What the engine said about the paragraphs it refused (at most [`MAX_REFUSALS`]).
     pub refusals: Vec<String>,
+    /// Of `replaced`, the matches whose paragraph is now drawn partly in a stand-in font
+    /// ([`Replace::stand_in_fonts`]).
+    pub substituted: usize,
+    /// The stand-in fonts, by name, each once.
+    pub stand_ins: Vec<String>,
 }
 
 /// Refusal messages kept in a [`Replacement`].
@@ -236,7 +247,13 @@ impl Document {
                 let style = pdfcraft_edit::BlockStyle { sources, ..Default::default() };
                 let mut trial = work.clone();
                 match guard(|| pdfcraft_edit::rewrite_block(&mut trial, page, k, Some(&text), &style)) {
-                    Ok(Ok(pdfcraft_edit::LineEdit { substituted: None })) => {
+                    Ok(Ok(pdfcraft_edit::LineEdit { substituted })) if substituted.is_none() || query.stand_in_fonts => {
+                        if let Some(font) = substituted {
+                            out.substituted = out.substituted.saturating_add(count);
+                            if !out.stand_ins.contains(&font) {
+                                out.stand_ins.push(font);
+                            }
+                        }
                         work = trial;
                         rewrote = true;
                         edits.push(Edit::EditTextBlock { page, block: k, text, style });
@@ -245,13 +262,14 @@ impl Document {
                             out.pages.push(page);
                         }
                     }
-                    Ok(Ok(pdfcraft_edit::LineEdit { substituted: Some(_) })) => out.skip(Skip::MissingGlyphs, count),
+                    Ok(Ok(_)) => out.skip(Skip::MissingGlyphs, count),
                     Ok(Err(e)) => refused(&mut out, count, page, e.to_string()),
                     Err(panic) => refused(&mut out, count, page, panic),
                 }
             }
         }
         out.pages.sort_unstable();
+        out.stand_ins.sort();
         out.edit = match (which, edits.len()) {
             (_, 0) => None,
             (Which::All, _) => Some(Edit::Batch { label: REPLACE_ALL.into(), edits }),

@@ -22,6 +22,9 @@ impl PdfCraftApp {
             with: find.replacement.clone(),
             case_sensitive: find.case_sensitive,
             whole_words: find.whole_words,
+            // NexusOffice: a character the paragraph's font lacks is drawn in a stand-in font, as
+            // when the paragraph is typed over, and said in the outcome.
+            stand_in_fonts: true,
         };
         let Some(doc) = self.session.get(view.id) else { return };
         let (pages, which, found) = if all {
@@ -73,8 +76,13 @@ fn outcome(plan: &Replacement, all: bool) -> Option<String> {
         .map(|(reason, n)| crate::i18n::fmt(tl!("{why} ({n})"), &[("why", crate::i18n::t(reason.wording())), ("n", &n.to_string())]))
         .collect::<Vec<_>>()
         .join(", ");
+    // NexusOffice: characters the paragraph's font lacks were drawn in another font; say which.
+    let stand_in = (plan.substituted > 0).then(|| {
+        let fonts = plan.stand_ins.join(", ");
+        crate::i18n::fmt(tl!("{n} drawn partly in a stand-in font ({fonts})"), &[("n", &plan.substituted.to_string()), ("fonts", &fonts)])
+    });
     if !all {
-        return (skipped > 0).then(|| crate::i18n::fmt(tl!("Not replaced: {why}"), &[("why", &why)]));
+        return if skipped > 0 { Some(crate::i18n::fmt(tl!("Not replaced: {why}"), &[("why", &why)])) } else { stand_in };
     }
     let lang = crate::i18n::current();
     let pages = crate::i18n::trn(lang, plan.pages.len() as u64, "{n} page", "{n} pages");
@@ -83,6 +91,10 @@ fn outcome(plan: &Replacement, all: bool) -> Option<String> {
     } else {
         crate::i18n::fmt(tl!("Replaced {n} on {pages}"), &[("n", &plan.replaced.to_string()), ("pages", &pages)])
     };
+    if let Some(stand_in) = stand_in {
+        message.push_str(". ");
+        message.push_str(&stand_in);
+    }
     if skipped > 0 {
         message.push_str(". ");
         message.push_str(&crate::i18n::fmt(tl!("{k} skipped: {why}"), &[("k", &skipped.to_string()), ("why", &why)]));

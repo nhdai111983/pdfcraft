@@ -227,10 +227,11 @@ pub(crate) const NEXUS_VI: &[(&str, &str)] = &[
     ("Bookmarks from structure", "Dấu trang theo cấu trúc"),
     ("Camera image", "Ảnh chụp"),
     ("Choose a PDF on this computer", "Chọn một tệp PDF trên máy này"),
-    ("Clear marks", "Xóa dấu"),
+    ("Clear marks", "Bỏ dấu che"),
     ("Continuous", "Cuộn liên tục"),
     ("Cover page", "Trang bìa"),
-    ("Crop", "Cắt trang"),
+    // Not "Cắt trang", which Cut pages said too (QC 2026-12-23).
+    ("Crop", "Xén lề trang"),
     ("Detect fields", "Nhận diện trường"),
     ("Drop-down", "Danh sách thả xuống"),
     ("Edit the text in Nexus Docs or Word", "Sửa chữ trong Nexus Docs hoặc trình soạn thảo khác"),
@@ -283,7 +284,9 @@ pub(crate) const NEXUS_VI: &[(&str, &str)] = &[
     ("Rich Text Format…", "Định dạng RTF…"),
     ("Rotate left", "Xoay trái"),
     ("Rotate right", "Xoay phải"),
-    ("Rotate…", "Xoay…"),
+    // No "…" on the strip, where it reads as a label cut short (QC 2026-12-23).
+    ("Rotate…", "Xoay nhiều trang"),
+    ("PDF/A…", "Chuẩn PDF/A"),
     ("Saved", "Đã lưu"),
     ("Scale", "Tỉ lệ"),
     ("Select", "Chọn"),
@@ -406,13 +409,20 @@ pub fn groups(tab: WpsTab) -> &'static [&'static [Item]] {
                 &[big("edit.edit_text", "Edit text"), big("comment.highlight", "Highlight"), big("comment.note", "Note")],
                 &[big("page.organize", "Organize"), small("page.rotate", "Rotate"), small("page.delete", "Delete")],
                 &[big("export.docx", "To Word"), big("ocr.recognize", "OCR")],
-                &[big("edit.find", "Find"), big("sign.fill.signature", "Sign")],
+                &[big("edit.find", "Find"), small("edit.replace", "Replace"), big("sign.fill.signature", "Sign")],
             ];
             G
         }
         WpsTab::Edit => {
             const G: &[&[Item]] = &[
-                &[big("edit.edit_text", "Edit text"), big("edit.text", "Add text"), big("edit.image", "Add image"), big("edit.link", "Link")],
+                &[
+                    big("edit.edit_text", "Edit text"),
+                    // Find and replace had no button: only the menu and its shortcut led to it.
+                    small("edit.replace", "Replace"),
+                    big("edit.text", "Add text"),
+                    big("edit.image", "Add image"),
+                    big("edit.link", "Link"),
+                ],
                 &[
                     small("edit.header_footer", "Header & footer"),
                     small("edit.watermark", "Watermark"),
@@ -2847,6 +2857,52 @@ pub(crate) mod tests {
             assert_eq!(vi.trim(), *vi);
         }
         crate::i18n::set_current(crate::i18n::Lang::EN);
+    }
+
+    /// In a Vietnamese interface (QC 2026-12-23): no two buttons of a tab read the same (Cut
+    /// pages and Crop both read "Cắt trang"), none ends in "…" (on the strip it reads as a label
+    /// cut short: "Xoay…", "PDF/A…"), the redaction buttons all say "che", and Replace has a
+    /// button on Home and on Edit that runs the registry's command.
+    #[test]
+    fn vietnamese_strip_labels_are_distinct_whole_and_offer_replace() {
+        if !crate::i18n::needs_catalogs() {
+            return;
+        }
+        crate::i18n::set_current(crate::i18n::Lang::from_code("vi").unwrap());
+        for tab in WpsTab::ALL {
+            let labels: Vec<&str> = groups(tab).iter().flat_map(|g| g.iter().map(|i| tx(i.label))).collect();
+            for (k, label) in labels.iter().enumerate() {
+                assert!(!labels.iter().skip(k + 1).any(|other| other == label), "{tab:?} has two buttons reading {label:?}");
+                assert!(!label.ends_with('…'), "{tab:?}: {label:?} reads as cut short");
+            }
+        }
+        let said = |tab: WpsTab, id: &str| groups(tab).iter().flat_map(|g| g.iter()).find(|i| i.id == id).map(|i| tx(i.label));
+        assert_eq!(said(WpsTab::Pages, "page.cut"), Some("Cắt để dán"));
+        assert_eq!(said(WpsTab::Pages, "page.crop"), Some("Xén lề trang"));
+        assert_eq!(said(WpsTab::Edit, "page.crop"), Some("Xén lề trang"));
+        assert_eq!(said(WpsTab::Protect, "redact.mark"), Some("Che nội dung"));
+        assert_eq!(said(WpsTab::Protect, "redact.search"), Some("Tìm và che"));
+        assert_eq!(said(WpsTab::Protect, "redact.pages"), Some("Che cả trang"));
+        assert_eq!(said(WpsTab::Protect, "redact.clear"), Some("Bỏ dấu che"));
+        for tab in [WpsTab::Home, WpsTab::Edit] {
+            assert_eq!(said(tab, "edit.replace"), Some("Thay thế"), "{tab:?}");
+        }
+        assert!(pdfcraft_engine::commands::command("edit.replace").is_some());
+        crate::i18n::set_current(crate::i18n::Lang::EN);
+    }
+
+    /// The Replace button of the strip turns Edit text on and shows the find bar's Replace row,
+    /// as the command does from the menu and the keyboard.
+    #[test]
+    fn the_strips_replace_button_opens_find_and_replace() {
+        let mut h = harness((1440.0, 900.0), "en", |_| {});
+        h.state_mut().wps_tab = WpsTab::Edit;
+        h.run_steps(3);
+        assert!(h.state().views[0].find.is_none());
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Replace").click();
+        h.run_steps(3);
+        assert_eq!(h.state().quick_tool, QuickTool::EditText);
+        assert!(h.state().views[0].find.as_ref().is_some_and(|f| f.replacing));
     }
 
     /// "About Nexus PDF" (the ⋯ menu and the File page) names Nexus PDF and still finds the

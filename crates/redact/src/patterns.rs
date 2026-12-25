@@ -1,5 +1,6 @@
 //! Search & Redact patterns (Acrobat's Find Text ▸ Patterns): phone numbers, email addresses,
-//! credit card numbers, US Social Security numbers, dates and IBANs. Each matcher works on a page's
+//! credit card numbers, US Social Security numbers, dates and IBANs, and (NexusOffice) Vietnamese
+//! identity numbers and tax codes. Each matcher works on a page's
 //! text as characters and returns character ranges; callers map them to glyphs and areas.
 
 use std::ops::Range;
@@ -12,9 +13,12 @@ pub enum Pattern {
     Ssn,
     Date,
     Iban,
+    VnId,
+    VnTax,
 }
 
-pub const PATTERNS: [Pattern; 6] = [Pattern::Phone, Pattern::Email, Pattern::CreditCard, Pattern::Ssn, Pattern::Date, Pattern::Iban];
+pub const PATTERNS: [Pattern; 8] =
+    [Pattern::Phone, Pattern::Email, Pattern::CreditCard, Pattern::Ssn, Pattern::Date, Pattern::Iban, Pattern::VnId, Pattern::VnTax];
 
 impl Pattern {
     pub fn label(self) -> &'static str {
@@ -25,6 +29,8 @@ impl Pattern {
             Pattern::Ssn => "Social Security Numbers",
             Pattern::Date => "Dates",
             Pattern::Iban => "IBAN Numbers",
+            Pattern::VnId => "Vietnamese ID Numbers",
+            Pattern::VnTax => "Vietnamese Tax Codes",
         }
     }
 
@@ -36,6 +42,8 @@ impl Pattern {
             Pattern::Ssn => "ssn",
             Pattern::Date => "date",
             Pattern::Iban => "iban",
+            Pattern::VnId => "vn-id",
+            Pattern::VnTax => "vn-tax",
         }
     }
 
@@ -138,6 +146,21 @@ fn labelled(s: &[char], i: usize) -> bool {
     PHONE_LABELS.contains(&label.as_str())
 }
 
+/// NexusOffice: a Vietnamese national number without separators: a mobile number, ten digits
+/// from one of the mobile prefixes (032–039, 052, 055, 056, 058, 059, 070, 076–079, 081–089,
+/// 090–099), or a landline, eleven digits from 02 (area code and number).
+fn vn_phone(digits: &[char]) -> bool {
+    let d: Vec<u32> = digits.iter().filter_map(|c| c.to_digit(10)).collect();
+    if d.len() != digits.len() || d.first() != Some(&0) {
+        return false;
+    }
+    let mobile = matches!(
+        (d.get(1), d.get(2)),
+        (Some(3), Some(2..=9)) | (Some(5), Some(2 | 5 | 6 | 8 | 9)) | (Some(7), Some(0 | 6..=9)) | (Some(8), Some(1..=9)) | (Some(9), Some(_))
+    );
+    d.len() == 10 && mobile || d.len() == 11 && d.get(1) == Some(&2)
+}
+
 fn phone(s: &[char], i: usize) -> Option<usize> {
     const SEPS: [char; 5] = [' ', '-', '.', '(', ')'];
     // A slash joins the area code to the number in Italian and German landlines ("0426/123456").
@@ -158,7 +181,13 @@ fn phone(s: &[char], i: usize) -> Option<usize> {
     let seps = run.iter().filter(|c| !c.is_ascii_digit()).count();
     // Grouped by at least one separator, or labelled ("cell. 3451234567", #3205), so plain
     // numbers never match; nor does the head of a run too long to be a phone number.
-    if seps == 0 && !labelled(s, i) || digit(s.get(end)) || run_continues(s, end.checked_sub(1)?, 1, &SEPS) {
+    // NexusOffice: a Vietnamese number is written without separators as a rule ("0912345678").
+    let vietnamese = seps == 0 && vn_phone(run) && !word(s.get(end));
+    if seps == 0 && !labelled(s, i) && !vietnamese || digit(s.get(end)) || run_continues(s, end.checked_sub(1)?, 1, &SEPS) {
+        return None;
+    }
+    // NexusOffice: the number after a tax label ("MST 0300588569-001") is a tax code.
+    if after_label(s, i, &VN_TAX_LABELS) {
         return None;
     }
     let slash = run.contains(&'/');
@@ -176,6 +205,11 @@ fn phone(s: &[char], i: usize) -> Option<usize> {
     };
     // Only an area code beginning with 0 takes a slash, so "2024/123456" is no phone number;
     // and only one, right after it (not "0426/12/3456" or "0426 12/3456").
+    // NexusOffice: nor is the start of a document number, which goes on after another slash
+    // ("0312/2026/PL-HĐ").
+    if slash && s.get(end) == Some(&'/') {
+        return None;
+    }
     if run.iter().filter(|c| **c == '/').count() > 1
         || slash
             && (slash_run.first() != Some(&'0') || !digit(slash_run.get(1)) || !slash_run.iter().take_while(|c| **c != '/').all(char::is_ascii_digit))
@@ -356,6 +390,28 @@ fn number(s: &[char], i: usize, min: usize, max: usize) -> Option<usize> {
     (n >= min && n <= max).then_some(n)
 }
 
+/// NexusOffice: "ngày", "tháng" and "năm" (day, month, year) as Vietnamese dates are written in
+/// words, each composed, decomposed (as some PDFs store text) and without its marks.
+const VN_DAY: [&str; 3] = ["ngày", "nga\u{300}y", "ngay"];
+const VN_MONTH: [&str; 3] = ["tháng", "tha\u{301}ng", "thang"];
+const VN_YEAR: [&str; 3] = ["năm", "na\u{306}m", "nam"];
+
+/// "22 tháng 12 năm 2026" at `i`: day and month of one or two digits, a year of four.
+fn vn_date(s: &[char], i: usize) -> Option<usize> {
+    let spaces = |k: usize| s[k.min(s.len())..].iter().take_while(|c| **c == ' ' || **c == '\u{a0}').count();
+    // A word of `words` at `k`, with spaces on both sides: where what follows it starts.
+    let after = |k: usize, words: &[&str]| -> Option<usize> {
+        let k = k + Some(spaces(k)).filter(|n| *n > 0)?;
+        let k = k + words.iter().find_map(|w| word_at(s, k, w))?;
+        Some(k + Some(spaces(k)).filter(|n| *n > 0)?)
+    };
+    let day = number(s, i, 1, 2)?;
+    let k = after(i + day, &VN_MONTH)?;
+    let k = after(k + number(s, k, 1, 2)?, &VN_YEAR)?;
+    let end = k + number(s, k, 4, 4)?;
+    Some(end - i)
+}
+
 fn date(s: &[char], i: usize) -> Option<usize> {
     if word(i.checked_sub(1).and_then(|p| s.get(p))) {
         return None;
@@ -385,7 +441,15 @@ fn date(s: &[char], i: usize) -> Option<usize> {
                 return Some(k2 + y - i);
             }
         }
-        return None;
+        return vn_date(s, i);
+    }
+    // NexusOffice: "ngày 22 tháng 12 năm 2026", with the word; "ngày 22/12/2026" is its numbers.
+    if let Some(n) = VN_DAY.iter().find_map(|w| word_at(s, i, w))
+        && let k = i + n + spaces(i + n)
+        && k > i + n
+        && let Some(rest) = vn_date(s, k)
+    {
+        return Some(k + rest - i);
     }
     // "January 5, 2024" / "Jan. 5 2024".
     let m = month(s, i)?;
@@ -567,6 +631,100 @@ fn iban_length(country: &str) -> Option<usize> {
     IBAN_LENGTHS.iter().find(|(code, _)| *code == country).map(|&(_, len)| len)
 }
 
+/// The length of the label of `labels` (lowercase, a whole word in any case) that ends just
+/// before `i`, with up to four spaces, colons or full stops between, and "số" ("no.") allowed
+/// after it: "CMND số: 123456789", "MST 0300588569".
+fn after_label(s: &[char], i: usize, labels: &[&str]) -> bool {
+    let before = |k: usize| k.checked_sub(1).and_then(|p| s.get(p)).copied();
+    let skip = |mut k: usize| {
+        let from = k;
+        while from - k < 4 && before(k).is_some_and(|c| matches!(c, ' ' | ':' | '.' | '\u{a0}')) {
+            k -= 1;
+        }
+        k
+    };
+    let ends_with = |end: usize, word: &str| -> Option<usize> {
+        let n = word.chars().count();
+        let start = end.checked_sub(n)?;
+        (word_at(s, start, word) == Some(n) && !before(start).is_some_and(char::is_alphanumeric)).then_some(start)
+    };
+    let end = skip(i);
+    if end == i {
+        return false;
+    }
+    // "số", composed or decomposed, or without its marks.
+    let end = ["số", "so\u{302}\u{301}", "so"].iter().find_map(|w| ends_with(end, w)).map_or(end, skip);
+    labels.iter().any(|label| ends_with(end, label).is_some())
+}
+
+/// `n` digits at `i` that are a number of their own: no letter or digit touches them, and no
+/// separator joins them to another digit or letter ("0790…-5", "12/2026/HĐ"). The length.
+fn lone_digits(s: &[char], i: usize, n: usize) -> Option<usize> {
+    let joined = |sep: Option<&char>, next: Option<&char>| sep.is_some_and(|c| matches!(c, '-' | '/' | '.' | '_')) && word(next);
+    let before = i.checked_sub(1).and_then(|p| s.get(p));
+    if number(s, i, n, n) != Some(n) || word(before) || word(s.get(i + n)) {
+        return None;
+    }
+    if joined(before, i.checked_sub(2).and_then(|p| s.get(p))) || joined(s.get(i + n), s.get(i + n + 1)) {
+        return None;
+    }
+    Some(n)
+}
+
+/// Words that label the number after them as an old nine-digit identity card ("CMND", "CMT").
+const VN_OLD_ID_LABELS: [&str; 3] = ["cmnd", "cmtnd", "cmt"];
+
+/// A Vietnamese identity number. A citizen identity number (CCCD) is twelve digits standing
+/// alone that begin with a province code (001 to 096) and a century-and-sex digit (0 to 3), so
+/// most other twelve-digit numbers (accounts, order numbers) are left alone. The nine digits of
+/// the old identity card (CMND) are too plain to tell from any other number, and match only
+/// after their label.
+fn vn_id(s: &[char], i: usize) -> Option<usize> {
+    if let Some(n) = lone_digits(s, i, 12) {
+        let province: u32 = s.get(i..i + 3)?.iter().filter_map(|c| c.to_digit(10)).fold(0, |a, d| a * 10 + d);
+        let century = s.get(i + 3)?.to_digit(10)?;
+        return ((1..=96).contains(&province) && century <= 3).then_some(n);
+    }
+    let n = lone_digits(s, i, 9)?;
+    after_label(s, i, &VN_OLD_ID_LABELS).then_some(n)
+}
+
+/// Words that label the number after them as a tax code: "MST", "mã số thuế" (composed,
+/// decomposed, or without marks), "MSDN" (a company's).
+const VN_TAX_LABELS: [&str; 5] = ["mst", "msdn", "mã số thuế", "ma\u{303} so\u{302}\u{301} thue\u{302}\u{301}", "ma so thue"];
+
+/// Whether the tenth digit of a Vietnamese tax code is the check digit of the first nine: ten
+/// minus their weighted sum modulo eleven.
+fn vn_tax_check(digits: &[u32]) -> bool {
+    const WEIGHTS: [u32; 9] = [31, 29, 23, 19, 17, 13, 7, 5, 3];
+    let sum: u32 = digits.iter().zip(WEIGHTS).map(|(d, w)| d * w).sum();
+    digits.len() == 10 && digits.get(9).is_some_and(|check| sum % 11 + check == 10)
+}
+
+/// A Vietnamese tax code (mã số thuế): ten digits, or ten, a hyphen and the three of a branch.
+/// Ten digits alone are also a phone number or an account, so without a label before them they
+/// match only when the check digit holds; after a label they match as written.
+fn vn_tax(s: &[char], i: usize) -> Option<usize> {
+    if word(i.checked_sub(1).and_then(|p| s.get(p))) || number(s, i, 10, 10) != Some(10) {
+        return None;
+    }
+    let before = i.checked_sub(1).and_then(|p| s.get(p));
+    if before.is_some_and(|c| matches!(c, '-' | '/' | '.' | '_')) && word(i.checked_sub(2).and_then(|p| s.get(p))) {
+        return None;
+    }
+    // The branch: "-001", and nothing joined to it.
+    let n = if s.get(i + 10) == Some(&'-') {
+        if number(s, i + 11, 3, 3) != Some(3) || word(s.get(i + 14)) {
+            return None;
+        }
+        14
+    } else {
+        lone_digits(s, i, 10)?
+    };
+    let digits: Vec<u32> = s.get(i..i + 10)?.iter().filter_map(|c| c.to_digit(10)).collect();
+    (after_label(s, i, &VN_TAX_LABELS) || vn_tax_check(&digits)).then_some(n)
+}
+
 /// Character ranges of `text` matching `pattern`.
 pub fn find(pattern: Pattern, text: &[char]) -> Vec<Range<usize>> {
     let f: fn(&[char], usize) -> Option<usize> = match pattern {
@@ -576,6 +734,8 @@ pub fn find(pattern: Pattern, text: &[char]) -> Vec<Range<usize>> {
         Pattern::Ssn => ssn,
         Pattern::Date => date,
         Pattern::Iban => iban,
+        Pattern::VnId => vn_id,
+        Pattern::VnTax => vn_tax,
     };
     let mut out = Vec::new();
     let mut i = 0;
@@ -625,6 +785,114 @@ mod tests {
     fn found(p: Pattern, s: &str) -> Vec<String> {
         let c: Vec<char> = s.chars().collect();
         find(p, &c).into_iter().map(|r| c[r].iter().collect()).collect()
+    }
+
+    // NexusOffice: Vietnamese dates, phone numbers, identity numbers and tax codes.
+
+    #[test]
+    fn vietnamese_dates_written_in_words() {
+        assert_eq!(
+            found(
+                Pattern::Date,
+                "Hà Nội, ngày 22 tháng 12 năm 2026; NGÀY 5 THÁNG 3 NĂM 2025; ký 01 tháng 01 năm 2024. Hạn: ngay 9 thang 10 nam 2023"
+            ),
+            ["ngày 22 tháng 12 năm 2026", "NGÀY 5 THÁNG 3 NĂM 2025", "01 tháng 01 năm 2024", "ngay 9 thang 10 nam 2023"]
+        );
+        // Decomposed letters, as some PDFs store them.
+        let nfd = "nga\u{300}y 22 tha\u{301}ng 12 na\u{306}m 2026";
+        assert_eq!(found(Pattern::Date, &format!("Ký {nfd}.")), [nfd]);
+        // The numeric date after "ngày" is the date; the word stays.
+        assert_eq!(found(Pattern::Date, "ngày 22/12/2026"), ["22/12/2026"]);
+        for not in [
+            "tháng 12 năm 2026",
+            "ngày 22 tháng 12",
+            "122 tháng 12 năm 2026",
+            "22 tháng 123 năm 2026",
+            "22 tháng 12 năm 20261",
+            "trong 3 tháng 6 nămtới 2026",
+        ] {
+            assert!(found(Pattern::Date, not).is_empty(), "{not}");
+        }
+    }
+
+    #[test]
+    fn vietnamese_phone_numbers_without_separators() {
+        assert_eq!(
+            found(Pattern::Phone, "ĐT: 0912345678, 0381234567; bàn 02838221234, 028 3822 1234, (028) 38221234, +84 912 345 678."),
+            ["0912345678", "0381234567", "02838221234", "028 3822 1234", "(028) 38221234", "+84 912 345 678"]
+        );
+        // Not the start, middle or end of a longer number, nor other ten-digit numbers.
+        // A tax code is none either, by its first digits or by its label.
+        for not in [
+            "09123456789",
+            "10912345678",
+            "0112345678",
+            "0612345678",
+            "0283822123",
+            "028382212345",
+            "A0912345678",
+            "0912345678B",
+            "0300588569",
+            "MST 0912345678",
+            "Mã số thuế: 0381234567-001",
+        ] {
+            assert!(found(Pattern::Phone, not).is_empty(), "{not}");
+        }
+    }
+
+    #[test]
+    fn vietnamese_identity_numbers() {
+        assert_eq!(
+            found(Pattern::VnId, "CCCD 079082001234, số 001199012345. CMND: 123456789; CMT số 023456789, Chứng minh nhân dân 301234567"),
+            ["079082001234", "001199012345", "123456789", "023456789"]
+        );
+        // Nine digits without the label, twelve that are no citizen number (province 000 or
+        // above 096, a century digit above 3), and numbers inside longer ones.
+        for not in [
+            "123456789",
+            "số 987654321",
+            "000082001234",
+            "097082001234",
+            "079482001234",
+            "0790820012345",
+            "1079082001234",
+            "079082001234-5",
+            "HĐ079082001234",
+            "CMND 1234567890",
+        ] {
+            assert!(found(Pattern::VnId, not).is_empty(), "{not}");
+        }
+    }
+
+    #[test]
+    fn vietnamese_tax_codes() {
+        // Two public company codes, whose check digit holds; a branch code; and any ten digits
+        // after the label.
+        assert_eq!(
+            found(Pattern::VnTax, "0300588569 và 0100109106-001; MST 0312345678, Mã số thuế: 0312345678-002, MST: 0100109106"),
+            ["0300588569", "0100109106-001", "0312345678", "0312345678-002", "0100109106"]
+        );
+        for not in ["0312345678", "0300588568", "03005885690", "10300588569", "0300588569-01", "0300588569-0012", "MST 031234567", "X0300588569"] {
+            assert!(found(Pattern::VnTax, not).is_empty(), "{not}");
+        }
+    }
+
+    /// Amounts, month/year and contract numbers are none of these.
+    #[test]
+    fn amounts_and_contract_numbers_are_not_matched() {
+        let text = "Thanh toán 15.750.000 ₫ (75.350.000 đồng) theo hợp đồng số 12/2026/HĐMB ký tháng 12/2026, \
+                    công văn 25/CV-KT, phụ lục 0312/2026/PL-HĐ, mã HĐ-000001, 1.200 kg, 3,5 %, tài khoản 1234 5678 9012.";
+        for p in PATTERNS {
+            assert_eq!(found(p, text), Vec::<String>::new(), "{}", p.id());
+        }
+    }
+
+    #[test]
+    fn every_pattern_has_its_own_id_and_label() {
+        for p in PATTERNS {
+            assert_eq!(Pattern::from_id(p.id()), Some(p));
+            assert_eq!(PATTERNS.iter().filter(|q| q.label() == p.label()).count(), 1, "{}", p.label());
+        }
     }
 
     #[test]
