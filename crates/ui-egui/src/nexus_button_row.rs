@@ -37,7 +37,9 @@ pub fn show<R>(ui: &mut Ui, rtl: bool, add: impl FnOnce(&mut Ui) -> R) -> R {
     let lead = last.map_or(0.0, |w| ((room - w) / 2.0).max(0.0).floor());
     let layout = if rtl { Layout::right_to_left(Align::Center) } else { Layout::left_to_right(Align::Center) };
     let height = ui.spacing().interact_size.y;
-    let at = Rect::from_min_size(ui.next_widget_position(), vec2(room, height));
+    // From the top of what is left: inside a horizontal row the next widget's own place is that
+    // row's middle line, which stood the buttons half a button lower.
+    let at = Rect::from_min_size(ui.available_rect_before_wrap().min, vec2(room, height));
     let place = UiBuilder::new().scope_id(id).max_rect(at).layout(layout);
     let row = ui.scope_builder(place, |ui| {
         ui.spacing_mut().item_spacing.x = GAP;

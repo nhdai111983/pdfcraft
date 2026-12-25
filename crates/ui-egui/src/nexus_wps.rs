@@ -960,6 +960,13 @@ impl PdfCraftApp {
         static APPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         self.wps = true;
         self.embedded = true;
+        // With no printer to say otherwise, on the paper the region uses (a new page is that size
+        // too), not on US Letter, the first of the list.
+        if !self.print_draft.paper_overridden
+            && let Some(paper) = self.print_draft.matching_paper(self.blank_paper.points())
+        {
+            self.print_draft.paper = paper;
+        }
         let n = APPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed).saturating_add(1);
         if let Err(e) = self.session.reserve_ids_from(n.saturating_mul(1 << 32)) {
             log::warn!("{e}");
@@ -1474,7 +1481,7 @@ fn more_menu(ui: &mut Ui, app: &mut PdfCraftApp, t: &Tokens) {
     let resp = resp.on_hover_text(tip);
     egui::Popup::menu(&resp).show(|ui| {
         ui.set_min_width(220.0);
-        for (command, label) in [("view.theme.light", "Light gray"), ("view.theme.dark", "Dark gray"), ("view.theme.system", "Use system setting")] {
+        for (command, label) in [("view.theme.light", "Light Mode"), ("view.theme.dark", "Dark Mode"), ("view.theme.system", "Use system setting")] {
             if ui.button(tx(label)).clicked() {
                 ui.close();
                 app.execute(command);

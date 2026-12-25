@@ -647,6 +647,8 @@ pub fn fmt(template: &str, args: &[(&str, &str)]) -> String {
             return out;
         };
         match args.iter().find(|(key, _)| *key == name) {
+            // NexusOffice: a reason (`{e}`) is said in the interface language wherever it is shown.
+            Some((_, value)) if name == "e" => out.push_str(&crate::nexus_errors::say_once(value)),
             Some((_, value)) => out.push_str(value),
             None => {
                 out.push('{');

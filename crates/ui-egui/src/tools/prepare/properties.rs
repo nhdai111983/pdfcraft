@@ -1,6 +1,6 @@
 use super::draft::{FieldDraft, FieldTab};
 use super::tabs::{actions_tab, calculate_tab, format_tab, validate_tab};
-use super::{BorderStyle, FieldFont, FormFieldKind, theme, widgets};
+use super::{BorderStyle, FieldFont, FormFieldKind, widgets};
 
 /// A check box for a `/Ff` bit (`inverted`: checked when the bit is clear).
 fn flag_box(ui: &mut egui::Ui, flags: &mut u32, bit: u32, inverted: bool, label: &str) {
@@ -34,7 +34,7 @@ fn alignment(ui: &mut egui::Ui, quadding: &mut i64) {
 pub(crate) fn body(ui: &mut egui::Ui, d: &mut FieldDraft, t: &crate::theme::Tokens) -> (bool, bool) {
     use crate::widgets;
     ui.set_width(600.0);
-    ui.label(egui::RichText::new(tl!(d.title())).font(theme::semibold(18.0)));
+    crate::nexus_title::show(ui, tl!(d.title()));
     ui.add_space(6.0);
     ui.horizontal_wrapped(|ui| {
         for (tab, label) in d.tabs() {

@@ -92,7 +92,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
         };
         d.seeded = Some((current, d.which));
     }
-    ui.label(egui::RichText::new(tl!("Set Page Boxes")).font(theme::semibold(18.0)));
+    crate::nexus_title::show(ui, tl!("Set Page Boxes"));
     ui.add_space(8.0);
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {

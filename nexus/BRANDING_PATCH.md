@@ -133,6 +133,9 @@ Cơ chế chính:
 | `apps/pdfcraft-cli/tests/it/text.rs` | Tiền tố lỗi `nexus-pdf-cli:` | Đi cùng `main.rs` |
 | `apps/pdfcraft-cli/tests/it/version_resource.rs` | Giá trị VERSIONINFO mới (chỉ chạy trên Windows) | Đi cùng `build.rs` |
 | `apps/pdfcraft-cli/tests/it/check.rs` | Tiền tố lỗi `nexus-pdf-cli:` (test mới của upstream) | Đi cùng `main.rs` |
+| `crates/ui-egui/src/platform/macos_association.rs` | Mã gói macOS `vn.sonnytech.nexus.pdf` thay mã của upstream | Có — `BUNDLE_ID` |
+| `crates/ui-egui/src/tools/comments/state.rs` | Tên tác giả mặc định của bình luận là `nexus::DEFAULT_AUTHOR` | Có — `DEFAULT_AUTHOR` |
+| `apps/pdfcraft-cli/tests/it/cpu_override.rs` | Tên lệnh `nexus-pdf-cli` trong test | Đi cùng `main.rs` |
 | `apps/pdfcraft-cli/tests/it/render.rs` | Tiền tố lỗi `nexus-pdf-cli:` (test mới của upstream) | Đi cùng `main.rs` |
 | `apps/pdfcraft-cli/tests/it/split.rs` | Tiền tố lỗi `nexus-pdf-cli:` (test mới của upstream) | Đi cùng `main.rs` |
 | `apps/pdfcraft/tests/help.rs` | `-h`/`--help` in `Usage: nexus-pdf …`, gợi ý `nexus-pdf-cli`; `--version` in `nexus-pdf …` | Đi cùng `apps/pdfcraft/src/main.rs` |

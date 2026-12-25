@@ -545,7 +545,7 @@ fn panel_body(app: &mut PdfCraftApp, ui: &mut egui::Ui, _t: &Tokens) {
             ui.add(widgets::checkbox(&mut state.snaps.intersections, tl!("Intersections")));
             ui.add(widgets::checkbox(&mut state.snaps.paths, tl!("Paths")));
         });
-        ui.add(egui::Slider::new(&mut state.sensitivity, 1.0..=20.0).text(tl!("Sensitivity")));
+        ui.add(crate::nexus_vi::slider(egui::Slider::new(&mut state.sensitivity, 1.0..=20.0).text(tl!("Sensitivity"))));
     }
     ui.separator();
     // "1:N" fills the fields below and applies at once, as does picking a common scale.
@@ -636,7 +636,9 @@ fn panel_body(app: &mut PdfCraftApp, ui: &mut egui::Ui, _t: &Tokens) {
             ui.colored_label(Color32::from_rgb(190, 50, 50), e);
         }
     }
-    let export = ui.button(tl!("Export measurements as CSV")).clicked();
+    // Nothing measured, nothing to export.
+    let measured = matches!(&state.listing, Some((_, Ok(l))) if !l.measurements.is_empty());
+    let export = ui.add_enabled(measured, egui::Button::new(tl!("Export measurements as CSV"))).clicked();
     if let Some(n) = chosen
         && set_ratio(state, n)
     {

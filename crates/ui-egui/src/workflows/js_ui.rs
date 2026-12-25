@@ -4,7 +4,7 @@
 use pdfcraft_engine::js::{JsOutput, Message, MessageIcon, Panel, Request};
 use pdfcraft_engine::{DocId, Edit};
 
-use crate::theme::{self, Tokens};
+use crate::theme::Tokens;
 use crate::{PdfCraftApp, widgets};
 
 /// The JavaScript console: the input and the output so far.
@@ -443,7 +443,7 @@ fn js_off_note() -> String {
 
 /// The JavaScript console. Returns `true` to close.
 pub(crate) fn console_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
-    ui.label(egui::RichText::new(tl!("JavaScript Console")).font(theme::semibold(18.0)));
+    crate::nexus_title::show(ui, tl!("JavaScript Console"));
     ui.add_space(6.0);
     if !app.session.javascript() {
         ui.label(egui::RichText::new(js_off_note()).small().color(t.text_muted));
@@ -472,7 +472,7 @@ pub(crate) fn console_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens)
     );
     let run_key = input.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.command);
     ui.add_space(8.0);
-    match buttons(ui, "Run", &["Close", "Clear"]).as_deref() {
+    match buttons(ui, "Run", &["Clear", "Close"]).as_deref() {
         Some("Run") => app.run_console(),
         Some("Clear") => app.js_console.log.clear(),
         Some("Close") => return true,
@@ -484,7 +484,7 @@ pub(crate) fn console_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens)
 
 /// Document JavaScripts: list, edit, add and delete. Returns `true` to close.
 pub(crate) fn document_js_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
-    ui.label(egui::RichText::new(tl!("Document JavaScripts")).font(theme::semibold(18.0)));
+    crate::nexus_title::show(ui, tl!("Document JavaScripts"));
     ui.add_space(6.0);
     let scripts = app.active_ids().and_then(|(_, id)| app.session.get(id)).map(|d| d.document_scripts()).unwrap_or_default();
     let mut edit: Option<Edit> = None;
@@ -511,7 +511,7 @@ pub(crate) fn document_js_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tok
     ui.add(crate::widgets::block(&mut app.doc_js.script).code_editor().desired_rows(8).desired_width(f32::INFINITY).id_salt("doc-js-script"));
     ui.add_space(8.0);
     let name = app.doc_js.name.trim().to_string();
-    let close = match buttons(ui, "Save", &["Close", "Delete"]).as_deref() {
+    let close = match buttons(ui, "Save", &["Delete", "Close"]).as_deref() {
         Some("Save") if !name.is_empty() => {
             edit = Some(Edit::SetDocumentScript { name, script: Some(app.doc_js.script.clone()) });
             false

@@ -193,7 +193,7 @@ pub(crate) fn panel(app: &mut PdfCraftApp, ui: &mut egui::Ui, t: &Tokens) {
 /// Returns (OK, Cancel).
 pub(crate) fn page_props_body(ui: &mut egui::Ui, d: &mut crate::PagePropsDraft) -> (bool, bool) {
     use pdfcraft_engine::TabOrder;
-    ui.label(egui::RichText::new(tl!("Page Properties")).font(theme::semibold(18.0)));
+    crate::nexus_title::show(ui, tl!("Page Properties"));
     widgets::section_title(ui, tl!("Tab Order"));
     for (order, label) in [
         (TabOrder::Row, tl!("Use Row Order")),
