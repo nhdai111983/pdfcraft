@@ -527,6 +527,8 @@ fn a_refusal_is_forgotten_on_another_choice_or_reopening() {
     assert!(h.query_by_label(REFUSAL).is_none());
     assert_eq!(script_box_description(&h), None);
     assert_eq!(script_boxes(&h), [js], "the field's own script, not the edit left behind");
+    // The dialog settles at the height of the tab's contents before it is clicked again.
+    h.run_steps(2);
     paste_script(&mut h, &"x".repeat(300 * 1024));
     assert!(h.query_by_label(REFUSAL).is_some());
     press(&mut h, "Cancel");
@@ -1104,7 +1106,8 @@ fn preview_fills_the_form_and_locked_fields_keep_their_properties() {
     h.run_steps(2);
     h.get_by_label_contains("This field is locked");
     h.get_by_label("Locked").click();
-    h.run_steps(1);
+    // The notice goes and the dialog is as tall as what is left: OK has moved.
+    h.run_steps(3);
     h.get_by_label("OK").click();
     h.run_steps(3);
     assert!(!locked(&h));

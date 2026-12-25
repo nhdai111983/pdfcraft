@@ -142,7 +142,9 @@ fn header_and_footer_fields_fill_the_dialog_in_three_equal_columns() {
         assert!((fields[k].width() - fields[0].width()).abs() <= NEAR, "{fields:?}");
     }
     let ok = h.get_by_role_and_label(Role::Button, "OK").rect();
-    assert!((fields[2].right() - ok.right()).abs() <= NEAR, "{:?} ends where {ok:?} does", fields[2]);
+    let cancel = h.get_by_role_and_label(Role::Button, "Hủy").rect();
+    let middle = (fields[0].left() + fields[2].right()) / 2.0;
+    assert!((ok.union(cancel).center().x - middle).abs() <= NEAR, "{ok:?} {cancel:?} in the middle of {fields:?}");
     assert!((fields[0].left() - label(&h, "Font:").left()).abs() <= NEAR);
     // No smaller than the dialog's other labels.
     assert!(label(&h, "Left Header Text").height() >= label(&h, "Font:").height());

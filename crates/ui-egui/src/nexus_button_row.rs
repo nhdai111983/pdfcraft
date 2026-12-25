@@ -8,23 +8,38 @@
 //! A row that also holds something at its near end (a check box, "Reset…") is not such a group: it
 //! goes above, in a row of its own. This file is the same, byte for byte, in the four forks.
 
-use egui::{Align, Layout, Ui, vec2};
+use egui::{Align, Id, Layout, Rect, Ui, UiBuilder, vec2};
 
 /// Space between two buttons (DESIGN_SYSTEM.md §3, the 4 px grid).
 pub const GAP: f32 = 8.0;
+
+/// The id of the next row of answers in `ui`: its own, not counted from what stands above it, so a
+/// line that comes or goes there neither moves the buttons for a frame nor loses a click on them.
+fn row_id(ui: &Ui) -> Id {
+    let box_id = ui.scope_id().with("nexus_button_row");
+    let pass = ui.ctx().cumulative_pass_nr();
+    let nth = ui.data_mut(|d| {
+        let seen = d.get_temp_mut_or_default::<(u64, usize)>(box_id);
+        *seen = if seen.0 == pass { (pass, seen.1 + 1) } else { (pass, 0) };
+        seen.1
+    });
+    box_id.with(nth)
+}
 
 /// Draws a dialog's answers in the middle of `ui`, running from the right when the interface is
 /// mirrored (`rtl`). `add` adds the main button first, Cancel last.
 pub fn show<R>(ui: &mut Ui, rtl: bool, add: impl FnOnce(&mut Ui) -> R) -> R {
     // The row's width is known once it is drawn. A row that is new, or whose labels changed, is
     // laid out again before anyone sees it.
-    let id = ui.next_auto_id().with("nexus_button_row");
+    let id = row_id(ui);
     let last = ui.data(|d| d.get_temp::<f32>(id));
     let room = ui.available_width();
     let lead = last.map_or(0.0, |w| ((room - w) / 2.0).max(0.0).floor());
     let layout = if rtl { Layout::right_to_left(Align::Center) } else { Layout::left_to_right(Align::Center) };
     let height = ui.spacing().interact_size.y;
-    let row = ui.allocate_ui_with_layout(vec2(room, height), layout, |ui| {
+    let at = Rect::from_min_size(ui.next_widget_position(), vec2(room, height));
+    let place = UiBuilder::new().scope_id(id).max_rect(at).layout(layout);
+    let row = ui.scope_builder(place, |ui| {
         ui.spacing_mut().item_spacing.x = GAP;
         let edges = ui.max_rect().x_range();
         ui.add_space(lead);
