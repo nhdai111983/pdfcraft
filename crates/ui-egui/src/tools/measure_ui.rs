@@ -98,7 +98,7 @@ impl Default for MeasureView {
             ratio_text: String::new(),
             ratio_dirty: false,
             precision: 2,
-            name: "Drawing scale".into(),
+            name: tl!("Drawing scale").into(),
             whole_page: true,
             rect: [0.0, 0.0, 100.0, 100.0],
             label: String::new(),

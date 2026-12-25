@@ -363,12 +363,21 @@ impl Automation {
                         .into_iter()
                         .find(|k| k.label().to_ascii_lowercase().replace(' ', "") == want && ((k.group() == StampGroup::Dynamic) == dynamic))
                         .ok_or_else(|| ToolError::InvalidArgs(format!("unknown stamp {want:?} (see the tool description)")))?;
-                    let (w, h) = stamp.size();
+                    let text = a.opt_str("stamp_text")?.map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
+                    if text.as_ref().is_some_and(|t| t.chars().count() > pdfcraft_engine::MAX_STAMP_TEXT) {
+                        return Err(ToolError::InvalidArgs(format!("stamp_text is at most {} characters", pdfcraft_engine::MAX_STAMP_TEXT)));
+                    }
+                    let vietnamese = match a.opt_str("stamp_language")? {
+                        None | Some("en") => false,
+                        Some("vi") => true,
+                        Some(other) => return Err(ToolError::InvalidArgs(format!("unknown stamp_language {other:?} (en, vi)"))),
+                    };
+                    let (w, h) = stamp.size_for(text.as_deref().unwrap_or(stamp.label()));
                     let [x, y] = a.need::<2>("at", "a stamp (its centre)")?;
                     let rect = rect_to_user(&info, [x - w / 2.0, y - h / 2.0, x + w / 2.0, y + h / 2.0]);
                     let author = a.opt_str("author")?.unwrap_or(DEFAULT_AUTHOR).to_string();
-                    let by = dynamic.then(|| self.session.stamp_by_line(&author));
-                    Shape::Stamp { rect, stamp, by }
+                    let by = dynamic.then(|| if vietnamese { self.session.stamp_by_line_vi(&author) } else { self.session.stamp_by_line(&author) });
+                    Shape::Stamp { rect, stamp, by, text }
                 }
                 "rectangle" => Shape::Rectangle { rect: rect_to_user(&info, a.need::<4>("rect", "a rectangle")?) },
                 "oval" => Shape::Oval { rect: rect_to_user(&info, a.need::<4>("rect", "an oval")?) },

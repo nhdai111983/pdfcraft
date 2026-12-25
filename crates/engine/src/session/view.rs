@@ -78,6 +78,17 @@ impl Session {
         format!("{who}at {time}, {date}")
     }
 
+    /// NexusOffice: [`Session::stamp_by_line`] as a Vietnamese stamp has it: "Nguyễn Văn An,
+    /// 14:05 02/10/2026" (local time).
+    pub fn stamp_by_line_vi(&self, author: &str) -> String {
+        let when = self
+            .now()
+            .and_then(|t| chrono::DateTime::from_timestamp(t.saturating_add(self.local_offset()), 0))
+            .map(|t| t.format("%H:%M %d/%m/%Y").to_string());
+        let author = Some(author.trim().to_owned()).filter(|a| !a.is_empty());
+        author.into_iter().chain(when).collect::<Vec<_>>().join(", ")
+    }
+
     /// A custom stamp's text line (#1741): `template` with `{name}` (the author), `{date}`
     /// ("Oct 02, 2026") and `{time}` ("2:14 pm") filled in now, in local time, as the dynamic
     /// stamps' "By" line has them. Cut to [`MAX_STAMP_LINE`](crate::MAX_STAMP_LINE) characters.
