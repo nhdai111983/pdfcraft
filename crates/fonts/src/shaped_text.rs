@@ -531,7 +531,14 @@ pub fn store_streams(doc: &mut Document, d: &mut Dict) {
                 walk_dict(doc, &mut s.dict, depth + 1);
                 *o = Object::Ref(doc.add(Object::Stream(s)));
             }
-            Object::Dict(d) => walk_dict(doc, d, depth + 1),
+            Object::Dict(d) => {
+                walk_dict(doc, d, depth + 1);
+                // The font too: redaction refuses a page whose glyph programs it can't reach by name.
+                if d.name(b"Subtype") == Some(b"Type3") {
+                    let font = Object::Dict(std::mem::take(d));
+                    *o = Object::Ref(doc.add(font));
+                }
+            }
             Object::Array(a) => a.iter_mut().for_each(|o| walk(doc, o, depth + 1)),
             _ => {}
         }

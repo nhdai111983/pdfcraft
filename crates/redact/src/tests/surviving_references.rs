@@ -161,6 +161,40 @@ fn redacted_type3_glyph_and_exclusive_resources_do_not_survive_full_save() {
     assert!(t3_xo.contains(b"ImB"), "Type 3 font resources lost surviving image ImB");
 }
 
+/// NexusOffice: a Type 3 font written directly in a page's or a form's `/Font` dictionary (as
+/// earlier versions saved Vietnamese) is cleaned like one that is an object; one written directly in
+/// a graphics state is still refused, and nothing is taken for redacted.
+#[test]
+fn a_type3_font_written_in_the_resources_is_cleaned_too() {
+    let font = "<< /Type /Font /Subtype /Type3 /FontBBox [0 -200 1000 800] /FontMatrix [0.001 0 0 0.001 0 0] /FirstChar 65 /LastChar 66 \
+                /Widths [500 500] /Encoding << /Differences [65 /A /B] >> /CharProcs << /A 7 0 R /B 8 0 R >> >>";
+    let page = |resources: String, content: &[u8]| {
+        pdf(vec![
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R /Resources 5 0 R >>".to_vec(),
+            stream("", content),
+            resources.into_bytes(),
+            stream(
+                &format!("/Type /XObject /Subtype /Form /BBox [0 0 300 300] /Resources << /Font << /T3 {font} >> >>"),
+                b"BT /T3 10 Tf 10 200 Td (B) Tj ET",
+            ),
+            stream("", b"0 0 500 500 re f % SECRET_GLYPH_A"),
+            stream("", b"0 0 400 400 re f % SURVIVING_GLYPH_B"),
+        ])
+    };
+    let mut doc = page(format!("<< /Font << /T3 {font} >> /XObject << /Fm 6 0 R >> >>"), b"BT /T3 10 Tf 10 100 Td (AB) Tj ET /Fm Do");
+    mark(&mut doc, 0, &[[9.0, 95.0, 14.9, 110.0]], "");
+    assert!(full_save_holds(&doc, b"SECRET_GLYPH_A"));
+    assert_eq!(apply(&mut doc, None).unwrap().glyphs, 1);
+    assert!(!full_save_holds(&doc, b"SECRET_GLYPH_A"), "the redacted glyph is still in the file");
+    assert!(full_save_holds(&doc, b"SURVIVING_GLYPH_B"), "the glyph the page and the form still show was lost");
+
+    let mut doc = page(format!("<< /ExtGState << /G << /Font [{font} 10] >> >> >>"), b"BT /G gs 10 100 Td (AB) Tj ET");
+    mark(&mut doc, 0, &[[9.0, 95.0, 14.9, 110.0]], "");
+    assert!(apply(&mut doc, None).is_err());
+}
+
 /// The surviving glyph B draws a Form whose own resources also name A's image, which the Form
 /// never draws. Pruning only the font's resources left that entry, so the image of the removed
 /// glyph stayed in the file through the Form.
