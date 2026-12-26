@@ -1511,10 +1511,16 @@ fn dialog_preferences(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pendin
     ui.set_width(PREFERENCES_WIDTH);
     let t = Tokens::get(ui.ctx());
     preferences::preferences_header(ui, &t);
-    ui.add_space(10.0);
+    // The smallest window at the largest interface size has room for a sliver of settings only.
+    let tiny = ui.ctx().content_rect().height() < 200.0;
+    ui.add_space(if tiny { 4.0 } else { 10.0 });
     // The settings outgrow a short window: scroll them rather than run off the screen.
     // The OK row stays below the scroll, in reach however far the settings are scrolled.
-    let max = (ui.ctx().content_rect().height() - 120.0 - preferences::PREFERENCES_BUTTON_ROW - 40.0).max(preferences::PREFERENCES_MIN_SCROLL);
+    let max = (ui.ctx().content_rect().height() - 120.0 - preferences::PREFERENCES_BUTTON_ROW - 40.0).max(if tiny {
+        preferences::PREFERENCES_MIN_SCROLL / 2.0
+    } else {
+        preferences::PREFERENCES_MIN_SCROLL
+    });
     // A scroll area starts from the room the dialog offers it, and a modal offers more
     // each frame for the first few, so with OK outside the scroll the dialog would grow
     // over those frames. Asking for the full height as the least it may scroll in

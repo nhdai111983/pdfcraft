@@ -65,7 +65,14 @@ fn document_properties_fields_are_tall_and_inset() {
     let card = card(&h, "dialog");
     let heading = h.get_by_label("Document Properties").rect();
     assert!(heading.left() - card.left() >= 16.0, "heading inset {heading:?} in {card:?}");
-    assert!(heading.top() - card.top() >= 16.0, "heading inset {heading:?} in {card:?}");
+    // NexusOffice: the title stands on a band at the card's top edge, clear of the edge, with the
+    // button that closes the dialog on its centre line.
+    assert!(heading.top() - card.top() >= 4.0, "heading inset {heading:?} in {card:?}");
+    let close = h.get_by_label("Close Window").rect();
+    assert!(
+        (close.center().y - heading.center().y).abs() <= 2.0 && close.left() > heading.right() && card.contains_rect(close),
+        "{close:?} {heading:?}"
+    );
     let field = h.get_by_role_and_label(Role::TextInput, "Title").rect();
     assert!(field.height() >= 30.0, "title field {field:?}");
     assert!(field.left() >= card.left() + 16.0, "title field {field:?} in {card:?}");
