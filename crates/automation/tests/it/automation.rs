@@ -4579,6 +4579,26 @@ fn the_space_after_a_paragraph_is_set_through_tools() {
     assert!(error.to_string().contains("no room"), "{error}");
 }
 
+/// Format text ▸ Numbered list and Bulleted list without the GUI: each line of the paragraph gets
+/// its mark, they stay one paragraph, and the marks come off again.
+#[test]
+fn a_paragraph_is_made_a_list_through_tools() {
+    let dir = workdir("paragraph-list");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_create", json!({ "from": "text", "text": "First item\nSecond item" }))["doc"].as_u64().unwrap();
+    let text = |a: &mut Automation| {
+        let listed = ok(a, "text_paragraphs", json!({ "doc": doc, "page": 1 }));
+        assert_eq!(listed["count"], 1, "{listed}");
+        listed["paragraphs"][0]["editor_text"].as_str().unwrap().to_owned()
+    };
+    let was = text(&mut a);
+    for (list, want) in [("number", "1. First item\n2. Second item"), ("bullet", "• First item\n• Second item"), ("none", was.as_str())] {
+        ok(&mut a, "text_edit", json!({ "doc": doc, "page": 1, "paragraph": 1, "list": list }));
+        assert_eq!(text(&mut a), want, "{list}");
+    }
+    assert!(matches!(a.call("text_edit", &json!({ "doc": doc, "page": 1, "paragraph": 1, "list": "dots" })), Err(ToolError::InvalidArgs(_))));
+}
+
 /// Format text ▸ Superscript and Subscript without the GUI: a range, then back again over a space
 /// (which has no superscript form), each one undo step; refusals change nothing.
 #[test]
