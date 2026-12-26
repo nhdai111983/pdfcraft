@@ -1081,7 +1081,12 @@ pub(crate) fn rewrite_block_from(
     // grows or wraps, rather than being grown to the right up to the page's margin (#2581).
     // Turned text is left alone: its centre lives along its own baseline, not in page space.
     let crop = p.crop(doc);
-    let centred = upright && !rtl && style.width.is_none() && style.align.is_none() && is_centred(&b, &lines, (crop[0] + crop[2]) / 2.0, first.size);
+    let centred = upright
+        && !rtl
+        && !style.hanging
+        && style.width.is_none()
+        && style.align.is_none()
+        && is_centred(&b, &lines, (crop[0] + crop[2]) / 2.0, first.size);
     let geometry = ParaGeometry { rect: b.rect, frame, crop, upright, k, size, dx, single_line: members.len() == 1, anchored_right, centred };
     let width = geometry.width(style.width)?;
     let align = if centred { Some(crate::added::Align::Center) } else { style.align.or(rtl.then_some(crate::added::Align::Right)) };
