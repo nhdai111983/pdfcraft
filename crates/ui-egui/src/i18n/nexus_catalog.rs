@@ -462,13 +462,15 @@ const ROWS: &[(&str, &str)] = &[
     ("IBAN Numbers", "Số IBAN"),
     // Replace: characters the paragraph's font lacks were drawn in another font.
     ("{n} drawn partly in a stand-in font ({fonts})", "{n} chỗ có chữ vẽ bằng phông thay thế ({fonts})"),
-    // Export a PDF with scanned pages (office_export_ui.rs).
+    // Export a PDF with scanned pages (nexus_office_export.rs).
     ("Export to DOCX", "Xuất ra DOCX"),
     ("Export to XLSX", "Xuất ra XLSX"),
     ("Export to PPTX", "Xuất ra PPTX"),
     ("Export to HTML", "Xuất ra HTML"),
     ("Export to RTF", "Xuất ra RTF"),
     ("Check the recognized text", "Soát lại chữ đã nhận dạng"),
+    ("No text was recognized", "Không nhận dạng được chữ nào"),
+    ("No engine on this computer reads this language.", "Máy này chưa có bộ nhận dạng đọc được ngôn ngữ này."),
     ("Vietnamese and English", "Tiếng Việt và tiếng Anh"),
     (
         "The words are exported as text you can edit. The open document is not changed; a page that can't be read is exported as before.",

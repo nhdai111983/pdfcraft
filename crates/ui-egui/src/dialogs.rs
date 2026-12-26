@@ -449,13 +449,13 @@ fn dialog_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, dialog: Dialog, req: &m
             return false;
         }
         Dialog::ExportOffice => {
-            let (go, cancel) = crate::office_export_ui::body(ui, app, &t);
+            let (go, cancel) = crate::nexus_office_export::body(ui, app, &t);
             req.office_now = go;
             req.close = go || cancel;
             return false;
         }
         Dialog::ExportReport => {
-            req.close = crate::office_export_ui::report_body(ui, app, &t);
+            req.close = crate::nexus_office_export::report_body(ui, app, &t);
             return false;
         }
         Dialog::EnhanceScan => {

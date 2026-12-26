@@ -13,7 +13,6 @@ use std::sync::Arc;
 
 use pdfcraft_export::{Block, Page};
 use pdfcraft_forms::detect::raster;
-use pdfcraft_ocr::preprocess::resized;
 use pdfcraft_ocr::{OcrError, RecognizeOptions, Recognizer, Shows};
 
 use crate::compare::{OfficeExport, OfficeFormat};
@@ -425,8 +424,7 @@ fn number_in(image: &OcrImage, rect: [f64; 4], size: f64, engine: &dyn Recognize
     let cell = crate::ocr::crop(image, px(rect[0], w), px(rect[1], h), px(rect[2].ceil(), w), px(rect[3].ceil(), h)).as_ref().and_then(on_white)?;
     let to_size = (REREAD_SIZE / size.max(1.0)).clamp(0.25, 4.0);
     let readings = [(1.0, Shows::Line), (1.5, Shows::Number), (2.0, Shows::Number)].map(|(times, shows)| {
-        let words = resized(&cell, to_size * times)
-            .and_then(|i| framed(&i))
+        let words = enlarged(&cell, to_size * times)
             .and_then(|i| engine.recognize(&i, &RecognizeOptions { language: languages.to_string(), shows }))
             .unwrap_or_default();
         let mut words = words.into_iter().flat_map(|l| l.words);
@@ -467,16 +465,30 @@ fn on_white(image: &OcrImage) -> Option<OcrImage> {
     OcrImage::new(image.width(), image.height(), grey.into_iter().flat_map(|v| [white(v), white(v), white(v), 255]).collect()).ok()
 }
 
-/// `image` with a white margin around it: an engine misses letters at the edge.
-fn framed(image: &OcrImage) -> Result<OcrImage, OcrError> {
-    const MARGIN: usize = 20;
-    let (w, h) = (image.width() as usize, image.height() as usize);
+/// `image` `by` times as large (between its pixels, blended), with a white margin around it: an
+/// engine misses letters at the edge.
+fn enlarged(image: &OcrImage, by: f64) -> Result<OcrImage, OcrError> {
+    const MARGIN: i64 = 20;
+    let side = |v: u32| (f64::from(v) * by).ceil().max(1.0) as i64;
+    let (w, h) = (side(image.width()), side(image.height()));
     let (wide, high) = (w + 2 * MARGIN, h + 2 * MARGIN);
-    let mut out = vec![255; wide.saturating_mul(high).saturating_mul(4)];
-    for (row, line) in image.rgba().chunks_exact(w * 4).enumerate() {
-        let start = ((row + MARGIN) * wide + MARGIN) * 4;
-        if let Some(to) = out.get_mut(start..start + w * 4) {
-            to.copy_from_slice(line);
+    if wide.max(high) > i64::from(pdfcraft_ocr::MAX_SIDE) || wide.saturating_mul(high) > i64::from(pdfcraft_ocr::MAX_PIXELS) {
+        return Err(OcrError::ImageTooLarge);
+    }
+    let at = |x: f64, y: f64| f64::from(image.gray(x as i64, y as i64).unwrap_or(255));
+    let mut out = Vec::with_capacity((wide * high * 4) as usize);
+    for y in -MARGIN..h + MARGIN {
+        for x in -MARGIN..w + MARGIN {
+            let v = if (0..w).contains(&x) && (0..h).contains(&y) {
+                let (sx, sy) = ((x as f64 + 0.5) / by - 0.5, (y as f64 + 0.5) / by - 0.5);
+                let (x0, y0) = (sx.floor(), sy.floor());
+                let (fx, fy) = (sx - x0, sy - y0);
+                let row = |y: f64| at(x0, y) * (1.0 - fx) + at(x0 + 1.0, y) * fx;
+                (row(y0) * (1.0 - fy) + row(y0 + 1.0) * fy).round() as u8
+            } else {
+                255
+            };
+            out.extend_from_slice(&[v, v, v, 255]);
         }
     }
     OcrImage::new(wide as u32, high as u32, out)

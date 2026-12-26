@@ -111,7 +111,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
                 tl!("The words are exported as text you can edit. The open document is not changed; a page that can't be read is exported as before.")
             }
             None if ocr::engine_probe_running() => tl!("still checking whether the tesseract program can run; try again in a moment"),
-            None => tl!("Text can't be recognized yet: PdfCraft's recognition data is missing. Reinstall PdfCraft to add it."),
+            None => tl!("No engine on this computer reads this language."),
         };
         ui.label(egui::RichText::new(hint).small().color(t.text_muted));
     });
@@ -130,6 +130,8 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
 pub struct OfficeExportReport {
     waiting: Option<Vec<String>>,
     shown: Vec<String>,
+    /// Whether any page's text was recognized.
+    read: bool,
 }
 
 /// What an export that read scans says when it is done, a sentence each: how many pages were read and
@@ -159,7 +161,8 @@ pub(crate) fn report(path: &str, export: &OfficeExport) -> Vec<String> {
 /// The box that says it, until the person closes it: a misread price is easily missed. Returns
 /// whether it was closed.
 pub(crate) fn report_body(ui: &mut egui::Ui, app: &PdfCraftApp, t: &Tokens) -> bool {
-    ui.label(egui::RichText::new(tl!("Check the recognized text")).font(theme::semibold(18.0)));
+    let title = if app.office_export_report.read { tl!("Check the recognized text") } else { tl!("No text was recognized") };
+    ui.label(egui::RichText::new(title).font(theme::semibold(18.0)));
     ui.add_space(8.0);
     for (i, said) in app.office_export_report.shown.iter().enumerate() {
         let text = egui::RichText::new(said);
@@ -314,6 +317,7 @@ impl PdfCraftApp {
         match crate::editing::write_atomically(&path.to_string_lossy(), &export.bytes) {
             Ok(()) => {
                 self.office_export_report.waiting = Some(report(&shown, export));
+                self.office_export_report.read = !export.recognized_pages.is_empty();
                 self.show_office_report();
             }
             Err(e) => self.notify_fmt("Couldn't write {name}: {e}", &[("name", &shown), ("e", &e.to_string())]),

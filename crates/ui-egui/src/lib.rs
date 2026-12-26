@@ -43,6 +43,7 @@ pub mod nexus_backstage;
 mod nexus_button_row;
 pub mod nexus_errors;
 mod nexus_installed_font;
+mod nexus_office_export;
 pub mod nexus_save_prompt;
 #[cfg(test)]
 mod nexus_save_prompt_tests;
@@ -216,7 +217,6 @@ use workflows::ocr_ui;
 use workflows::ocr_verify;
 #[cfg(target_arch = "wasm32")]
 use workflows::ocr_web;
-use workflows::office_export_ui;
 use workflows::optimize_ui;
 use workflows::print_paper;
 use workflows::print_ui;
@@ -718,9 +718,9 @@ pub struct PdfCraftApp {
     pub scan_clean_draft: scan_clean_ui::ScanCleanDraft,
     pub scan_clean_run: Option<scan_clean_ui::ScanCleanRun>,
     /// Export a PDF: the dialog about scanned pages, and the export that is reading them.
-    pub office_export: Option<office_export_ui::OfficeExportDraft>,
-    pub office_export_run: Option<office_export_ui::OfficeExportRun>,
-    pub office_export_report: office_export_ui::OfficeExportReport,
+    pub office_export: Option<nexus_office_export::OfficeExportDraft>,
+    pub office_export_run: Option<nexus_office_export::OfficeExportRun>,
+    pub office_export_report: nexus_office_export::OfficeExportReport,
     /// A background job's progress card (see [`widgets::progress_notice`]).
     pub progress_notice: Option<widgets::ProgressNotice>,
     /// Pages copied or cut in Organize Pages, ready to paste (into any document).

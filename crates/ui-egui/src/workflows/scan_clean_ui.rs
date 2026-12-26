@@ -192,8 +192,9 @@ impl PdfCraftApp {
         self.poll_scan_clean();
     }
 
-    /// Stop a running clean-up (nothing changes).
+    /// Stop a running clean-up (nothing changes), or the scan export the progress card may show instead.
     pub fn cancel_scan_clean(&mut self) {
+        self.cancel_office_export();
         if let Some(r) = &self.scan_clean_run
             && let Ok(mut s) = r.progress.lock()
         {

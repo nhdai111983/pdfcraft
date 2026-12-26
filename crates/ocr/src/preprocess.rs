@@ -186,11 +186,6 @@ fn scaled_size(width: u32, height: u32, scale: f64) -> Result<(u32, u32), OcrErr
     Ok((nw, nh))
 }
 
-/// `image` enlarged (or shrunk) by `scale`, inside the size limits.
-pub fn resized(image: &OcrImage, scale: f64) -> Result<OcrImage, OcrError> {
-    resize_bilinear(image, scale)
-}
-
 /// Bilinear resize by `scale`, clamped at the edges; the result stays inside [`scaled_size`]'s
 /// limits (the side cap and the area cap).
 fn resize_bilinear(image: &OcrImage, scale: f64) -> Result<OcrImage, OcrError> {
