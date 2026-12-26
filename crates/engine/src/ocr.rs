@@ -994,7 +994,7 @@ impl OcrSteps {
             info,
             existing,
             strategy: settings.strategy,
-            options: pdfcraft_ocr::RecognizeOptions { language: settings.language.clone() },
+            options: pdfcraft_ocr::RecognizeOptions { language: settings.language.clone(), ..Default::default() },
             output_mode: settings.output_mode,
         })
     }
@@ -1047,6 +1047,11 @@ impl OcrShot {
     /// The lines recognised in `image` ([`Self::image`], or that one cleaned up), in its own pixels.
     pub(crate) fn recognize(&self, recognizers: &Recognizers, image: &OcrImage) -> Result<Vec<Line>, String> {
         self.outcome(recognizers, image).map(|o| o.lines)
+    }
+
+    /// The language codes the page is read in.
+    pub(crate) fn language(&self) -> &str {
+        &self.options.language
     }
 
     /// The pixels of [`Self::image`] per point of the page, and whether preprocessing turned the
@@ -1124,7 +1129,7 @@ fn box_writable(word: &pdfcraft_ocr::Word) -> bool {
 
 /// Crop `[x0, y0, x1, y1]` out of `image` as a new [`OcrImage`] (the sides are already clamped
 /// by [`clamp_region`]).
-fn crop(image: &pdfcraft_ocr::OcrImage, x0: u32, y0: u32, x1: u32, y1: u32) -> Option<pdfcraft_ocr::OcrImage> {
+pub(crate) fn crop(image: &pdfcraft_ocr::OcrImage, x0: u32, y0: u32, x1: u32, y1: u32) -> Option<pdfcraft_ocr::OcrImage> {
     let (w, h) = (x1.checked_sub(x0)?, y1.checked_sub(y0)?);
     let stride = image.width() as usize * 4;
     let mut out = Vec::with_capacity((w as usize).checked_mul(h as usize)?.checked_mul(4)?);

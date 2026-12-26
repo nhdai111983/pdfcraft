@@ -454,6 +454,10 @@ fn dialog_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, dialog: Dialog, req: &m
             req.close = go || cancel;
             return false;
         }
+        Dialog::ExportReport => {
+            req.close = crate::office_export_ui::report_body(ui, app, &t);
+            return false;
+        }
         Dialog::EnhanceScan => {
             let (go, cancel) = crate::scan_clean_ui::body(ui, app, &t);
             req.scan_clean_now = go;

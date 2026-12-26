@@ -125,27 +125,49 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
     (go, cancel)
 }
 
-/// What a finished export says: where it is, how many pages were read, and what was not.
-pub(crate) fn summary(path: &str, export: &OfficeExport) -> String {
-    let lang = crate::i18n::current();
-    let mut out = crate::i18n::fmt(tl!("Exported to {path}"), &[("path", path)]);
-    let mut say = |s: &str| {
-        out.push_str(if out.ends_with('.') { " " } else { ". " });
-        out.push_str(s);
-    };
+/// The report of an export that read scans: the one in the box, and one that waits for the box.
+#[derive(Default)]
+pub struct OfficeExportReport {
+    waiting: Option<Vec<String>>,
+    shown: Vec<String>,
+}
+
+/// What an export that read scans says when it is done, a sentence each: how many pages were read and
+/// that they need checking first, then what was not read, and where the file is.
+pub(crate) fn report(path: &str, export: &OfficeExport) -> Vec<String> {
+    let mut out = Vec::new();
     if !export.recognized_pages.is_empty() {
-        let n = export.recognized_pages.len() as u64;
-        say(&crate::i18n::trn(lang, n, "Text was recognized on {n} page.", "Text was recognized on {n} pages."));
+        out.push(crate::i18n::trn(
+            crate::i18n::current(),
+            export.recognized_pages.len() as u64,
+            "Text was recognized on {n} scanned page. Check it, the numbers above all.",
+            "Text was recognized on {n} scanned pages. Check them, the numbers above all.",
+        ));
     }
     let list = |pages: &[usize]| crate::combine_ui::range_of(pages, 0);
     if !export.unread_pages.is_empty() {
         let pages: Vec<usize> = export.unread_pages.iter().map(|p| p.0).collect();
-        say(&crate::i18n::fmt(tl!("No text could be recognized on pages {pages}: their words are missing."), &[("pages", &list(&pages))]));
+        out.push(crate::i18n::fmt(tl!("No text could be recognized on pages {pages}: their words are missing."), &[("pages", &list(&pages))]));
     }
     if !export.tables_as_text.is_empty() {
-        say(&crate::i18n::fmt(tl!("Tables on pages {pages} were exported as paragraphs."), &[("pages", &list(&export.tables_as_text))]));
+        out.push(crate::i18n::fmt(tl!("Tables on pages {pages} were exported as paragraphs."), &[("pages", &list(&export.tables_as_text))]));
     }
+    out.push(crate::i18n::fmt(tl!("Exported to {path}"), &[("path", path)]));
     out
+}
+
+/// The box that says it, until the person closes it: a misread price is easily missed. Returns
+/// whether it was closed.
+pub(crate) fn report_body(ui: &mut egui::Ui, app: &PdfCraftApp, t: &Tokens) -> bool {
+    ui.label(egui::RichText::new(tl!("Check the recognized text")).font(theme::semibold(18.0)));
+    ui.add_space(8.0);
+    for (i, said) in app.office_export_report.shown.iter().enumerate() {
+        let text = egui::RichText::new(said);
+        ui.add(egui::Label::new(if i == 0 { text.color(t.text) } else { text.color(t.text_muted) }).wrap());
+        ui.add_space(4.0);
+    }
+    ui.add_space(8.0);
+    crate::nexus_button_row::show(ui, false, |ui| widgets::pill_button(ui, tl!("OK"), true).clicked())
 }
 
 impl PdfCraftApp {
@@ -240,6 +262,7 @@ impl PdfCraftApp {
 
     /// Show progress; write the file once the worker is done.
     pub(crate) fn poll_office_export(&mut self) {
+        self.show_office_report();
         let Some(run) = self.office_export_run.as_ref() else { return };
         let (path, progress) = (run.path.clone(), run.progress.clone());
         let Ok(mut s) = progress.lock() else {
@@ -276,10 +299,23 @@ impl PdfCraftApp {
         }
     }
 
+    /// Open the box with a finished export's report, once no other dialog is open.
+    fn show_office_report(&mut self) {
+        if self.dialog.is_none()
+            && let Some(said) = self.office_export_report.waiting.take()
+        {
+            self.office_export_report.shown = said;
+            self.dialog = Some(Dialog::ExportReport);
+        }
+    }
+
     fn write_office_export(&mut self, path: &Path, export: &OfficeExport) {
         let shown = path.display().to_string();
         match crate::editing::write_atomically(&path.to_string_lossy(), &export.bytes) {
-            Ok(()) => self.notify(summary(&shown, export)),
+            Ok(()) => {
+                self.office_export_report.waiting = Some(report(&shown, export));
+                self.show_office_report();
+            }
             Err(e) => self.notify_fmt("Couldn't write {name}: {e}", &[("name", &shown), ("e", &e.to_string())]),
         }
     }
@@ -322,6 +358,24 @@ mod tests {
         app.poll_office_export();
         assert_eq!(std::fs::read(&path).unwrap(), b"words");
         assert!(app.office_export_run.is_none() && app.progress_notice.is_none());
+        assert_eq!(app.dialog, Some(Dialog::ExportReport), "the report stays until it is closed");
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn the_report_waits_for_the_dialog_that_is_open_and_comes_once() {
+        let (mut app, path, progress) = exporting("waits.docx");
+        app.dialog = Some(Dialog::About);
+        progress.lock().unwrap().result = Some(Ok(Some(OfficeExport { recognized_pages: vec![0], ..Default::default() })));
+        app.poll_office_export();
+        assert_eq!(app.dialog, Some(Dialog::About));
+        app.dialog = None;
+        app.poll_office_export();
+        assert_eq!(app.dialog, Some(Dialog::ExportReport));
+        assert!(app.office_export_report.shown[0].contains("the numbers"), "{:?}", app.office_export_report.shown);
+        app.dialog = None;
+        app.poll_office_export();
+        assert_eq!(app.dialog, None);
         std::fs::remove_file(path).unwrap();
     }
 
@@ -339,15 +393,15 @@ mod tests {
     }
 
     #[test]
-    fn the_summary_names_the_pages_that_were_not_read_and_the_tables_that_are_text() {
+    fn the_report_names_the_pages_that_were_not_read_and_the_tables_that_are_text() {
         let export = OfficeExport {
             recognized_pages: vec![0, 1],
             unread_pages: vec![(3, "no text was found".into())],
             tables_as_text: vec![1],
             ..Default::default()
         };
-        let said = summary("a.docx", &export);
-        for want in ["a.docx", "on 2 pages", "pages 4:", "pages 2 "] {
+        let said = report("a.docx", &export).join("\n");
+        for want in ["a.docx", "on 2 scanned pages", "pages 4:", "pages 2 "] {
             assert!(said.contains(want), "{want:?} in {said}");
         }
     }

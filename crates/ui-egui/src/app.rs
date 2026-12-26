@@ -285,6 +285,7 @@ impl PdfCraftApp {
             scan_clean_draft: scan_clean_ui::ScanCleanDraft::default(),
             scan_clean_run: None,
             office_export: None,
+            office_export_report: Default::default(),
             office_export_run: None,
             progress_notice: None,
             page_clipboard: None,

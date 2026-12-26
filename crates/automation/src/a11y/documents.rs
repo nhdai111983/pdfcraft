@@ -45,6 +45,10 @@ impl Automation {
         if let Some(why) = no_engine.filter(|_| !export.scanned_pages.is_empty()) {
             warnings.push(format!("no text recognition engine can run, so no scanned page was read: {why}"));
         }
+        if !export.recognized_pages.is_empty() {
+            warnings
+                .push("the text of the pages in recognized_pages was read from pictures and can be wrong: check it, the numbers above all".into());
+        }
         if !export.tables_as_text.is_empty() {
             warnings.push(
                 "the pages in tables_as_text have printed tables that could not be told apart cell by cell: their text is in paragraphs".into(),

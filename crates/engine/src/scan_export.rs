@@ -13,6 +13,8 @@ use std::sync::Arc;
 
 use pdfcraft_export::{Block, Page};
 use pdfcraft_forms::detect::raster;
+use pdfcraft_ocr::preprocess::resized;
+use pdfcraft_ocr::{OcrError, RecognizeOptions, Recognizer, Shows};
 
 use crate::compare::{OfficeExport, OfficeFormat};
 use crate::ocr::{Line, OcrImage, OcrJob, OcrSettings, OcrShot, Recognizers, SHEET, Word};
@@ -38,6 +40,10 @@ const SAME_SIZE: f64 = 0.2;
 /// can be) is laid out as a sheet: its box is most often the picture's size in pixels, and its
 /// letters would be as many times too large.
 const LARGEST: f64 = 1584.0;
+/// Most table cells of one page that are read again as numbers (three short readings each).
+const MAX_REREAD: usize = 40;
+/// How large the letters of a cell are made for that, in pixels to the font size.
+const REREAD_SIZE: f64 = 46.0;
 
 /// What was recognized for one export.
 #[derive(Default)]
@@ -171,8 +177,11 @@ fn scanned_page(shot: &OcrShot, recognizers: &Recognizers) -> Result<(ScannedPag
     let clear = without_lines(image, &rules, scale);
     let lines = shot.recognize(recognizers, clear.as_ref().unwrap_or(image))?;
     let words = lines.iter().map(|l| l.words.len()).sum();
+    let image = clear.as_ref().unwrap_or(image);
+    let engine = std::iter::once(&recognizers.primary).chain(&recognizers.secondary).find(|r| r.reads_numbers());
+    let reread = |rect: [f64; 4], size: f64| number_in(image, rect, size, engine?.as_ref(), shot.language());
     let shown = [f64::from(image.width()) / scale, f64::from(image.height()) / scale];
-    let page = lay_out(&lines, &rules, scale, shown, if turned { [size[1], size[0]] } else { size }, turned);
+    let page = lay_out(&lines, &rules, scale, shown, if turned { [size[1], size[0]] } else { size }, turned, &reread);
     if page.blocks.is_empty() { Err("no text was found".into()) } else { Ok((page, words)) }
 }
 
@@ -188,8 +197,17 @@ struct Row {
 }
 
 /// The words of `lines` and the ruled lines of a picture of `shown` points, read at `scale` pixels per
-/// point, on a page of `[width, height]` points.
-fn lay_out(lines: &[Line], rules: &[[f64; 4]], scale: f64, shown: [f64; 2], [width, height]: [f64; 2], turned: bool) -> ScannedPage {
+/// point, on a page of `[width, height]` points. `reread` reads the number in a box of the picture
+/// whose letters are of a size, both in pixels.
+fn lay_out(
+    lines: &[Line],
+    rules: &[[f64; 4]],
+    scale: f64,
+    shown: [f64; 2],
+    [width, height]: [f64; 2],
+    turned: bool,
+    reread: &dyn Fn([f64; 4], f64) -> Option<String>,
+) -> ScannedPage {
     // Straightening can grow the picture around the page: both have one centre.
     let (left, top) = ((shown[0] - width) / 2.0, (shown[1] - height) / 2.0);
     let on_page = |[x0, y0, x1, y1]: [f64; 4]| [x0 - left, height - (y1 - top), x1 - left, height - (y0 - top)];
@@ -210,6 +228,13 @@ fn lay_out(lines: &[Line], rules: &[[f64; 4]], scale: f64, shown: [f64; 2], [wid
     }
     let body = level_sizes(&mut rows);
     let zones = drawn_grids(&rules);
+    for (i, [x0, y0, x1, y1]) in number_cells(&rows, &zones, &upright) {
+        let Some(row) = rows.get_mut(i) else { continue };
+        let rect = [x0 + left, height - y1 + top, x1 + left, height - y0 + top].map(|v| v * scale);
+        if let Some(number) = reread(rect, row.size * scale) {
+            row.text = number;
+        }
+    }
     ScannedPage { blocks: paragraphs(rows, &zones, body), rules, width, height, turned }
 }
 
@@ -349,6 +374,96 @@ fn drawn_grids(rules: &[[f64; 4]]) -> Vec<[f64; 4]> {
         }
     }
     out
+}
+
+/// Whether `text` is a number: digits and `. , % -`.
+fn is_number(text: &str) -> bool {
+    text.contains(|c: char| c.is_ascii_digit()) && text.chars().all(|c| c.is_ascii_digit() || ".,%- ".contains(c))
+}
+
+/// The short cells of the drawn tables that were read as letters in a column of numbers ("oo" for
+/// 35), as the row's place in `rows` and the box to read again. An engine reads a digit or two alone
+/// in a cell worse than anything else on a page.
+fn number_cells(rows: &[Row], grids: &[[f64; 4]], upright: &[[f64; 4]]) -> Vec<(usize, [f64; 4])> {
+    let mut out = Vec::new();
+    for g in grids {
+        let mut lines: Vec<f64> = upright.iter().map(|u| (u[0] + u[2]) / 2.0).filter(|x| g[0] - 1.0 <= *x && *x <= g[2] + 1.0).collect();
+        lines.sort_by(f64::total_cmp);
+        let mut columns: BTreeMap<usize, Vec<(usize, &Row)>> = BTreeMap::new();
+        for (i, r) in rows.iter().enumerate() {
+            let (x, y) = ((r.rect[0] + r.rect[2]) / 2.0, (r.rect[1] + r.rect[3]) / 2.0);
+            if g[0] < x && x < g[2] && g[1] < y && y < g[3] {
+                columns.entry(lines.partition_point(|l| *l < x)).or_default().push((i, r));
+            }
+        }
+        for (column, cells) in columns {
+            let numbers = cells.iter().filter(|c| is_number(&c.1.text)).count();
+            // Two at the least, and more than half of the others.
+            if numbers < 2 || numbers * 2 <= cells.len().saturating_sub(1) {
+                continue;
+            }
+            let from = column.checked_sub(1).and_then(|c| lines.get(c)).copied().unwrap_or(g[0]) + 1.5;
+            let to = lines.get(column).copied().unwrap_or(g[2]) - 1.5;
+            let short = cells.into_iter().filter(|c| c.1.text.chars().count() <= 3 && !is_number(&c.1.text));
+            out.extend(short.map(|(i, r)| {
+                let [x0, y0, x1, y1] = r.rect;
+                (i, [(x0 - r.size).max(from).min(x0), y0 - 0.35 * r.size, (x1 + r.size).min(to).max(x1), y1 + 0.35 * r.size])
+            }));
+        }
+    }
+    out.truncate(MAX_REREAD);
+    out
+}
+
+/// The number in the box `rect` of `image`, whose letters are `size` pixels large, when `engine` is
+/// sure of it: read as a line of any letters and twice, larger, as a number.
+fn number_in(image: &OcrImage, rect: [f64; 4], size: f64, engine: &dyn Recognizer, languages: &str) -> Option<String> {
+    let px = |v: f64, most: u32| v.clamp(0.0, f64::from(most)) as u32;
+    let (w, h) = (image.width(), image.height());
+    let cell = crate::ocr::crop(image, px(rect[0], w), px(rect[1], h), px(rect[2].ceil(), w), px(rect[3].ceil(), h))?;
+    let to_size = (REREAD_SIZE / size.max(1.0)).clamp(0.25, 4.0);
+    // Digits look alike in every language; English data is the lightest that has them.
+    let language = languages.split('+').find(|l| *l == "en").unwrap_or(languages).to_string();
+    let readings = [(1.0, Shows::Line), (1.5, Shows::Number), (2.0, Shows::Number)].map(|(times, shows)| {
+        let words = resized(&cell, to_size * times)
+            .and_then(|i| framed(&i))
+            .and_then(|i| engine.recognize(&i, &RecognizeOptions { language: language.clone(), shows }))
+            .unwrap_or_default();
+        let mut words = words.into_iter().flat_map(|l| l.words);
+        match (words.next(), words.next()) {
+            (Some(one), None) => (one.text.trim().to_string(), one.confidence.unwrap_or(0.0)),
+            _ => Default::default(),
+        }
+    });
+    agreed(&readings)
+}
+
+/// The number two of the `readings` (text and confidence) are sure of, with none that is nearly as
+/// sure of something else. A wrong number is worse than letters where one should be.
+fn agreed(readings: &[(String, f32)]) -> Option<String> {
+    const SURE: f32 = 90.0;
+    const DOUBT: f32 = 80.0;
+    let (text, _) = readings.iter().find(|r| r.1 >= SURE && is_number(&r.0))?;
+    let twice = readings.iter().filter(|r| r.1 >= SURE && r.0 == *text).count() >= 2;
+    (twice && !readings.iter().any(|r| r.1 >= DOUBT && r.0 != *text)).then(|| text.clone())
+}
+
+/// `image` with a margin of its paper around it: an engine misses letters at the edge.
+fn framed(image: &OcrImage) -> Result<OcrImage, OcrError> {
+    const MARGIN: usize = 20;
+    let (w, h) = (image.width() as usize, image.height() as usize);
+    let corners = [(0, 0), (w, 0), (0, h), (w, h)];
+    let paper = corners.iter().filter_map(|(x, y)| image.gray(*x as i64, *y as i64)).max().unwrap_or(255);
+    let (wide, high) = (w + 2 * MARGIN, h + 2 * MARGIN);
+    let mut out = vec![paper; wide.saturating_mul(high).saturating_mul(4)];
+    for (row, line) in image.rgba().chunks_exact(w * 4).enumerate() {
+        let start = ((row + MARGIN) * wide + MARGIN) * 4;
+        if let Some(to) = out.get_mut(start..start + w * 4) {
+            to.copy_from_slice(line);
+        }
+    }
+    out.iter_mut().skip(3).step_by(4).for_each(|a| *a = 255);
+    OcrImage::new(wide as u32, high as u32, out)
 }
 
 /// The rows as paragraphs: one that runs on is joined to the row it runs into.

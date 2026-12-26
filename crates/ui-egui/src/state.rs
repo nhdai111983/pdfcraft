@@ -177,6 +177,8 @@ pub enum Dialog {
     AccessibilityOptions,
     /// Export a PDF ▸ Word, Excel… with scanned pages: whether to recognize their text.
     ExportOffice,
+    /// What an export that read scanned pages did, and that its text needs checking.
+    ExportReport,
     /// Scan & OCR ▸ Recognize text.
     RecognizeText,
     /// Scan & OCR ▸ Enhance scanned file.

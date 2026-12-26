@@ -14,7 +14,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
-use super::{Line, OcrError, OcrImage, RecognizeOptions, Recognizer, Word};
+use super::{Line, OcrError, OcrImage, RecognizeOptions, Recognizer, Shows, Word};
 
 /// How long one recognition may run before the process is killed.
 const TIMEOUT: Duration = Duration::from_secs(120);
@@ -517,6 +517,10 @@ impl Recognizer for TesseractCli {
         langs.clone()
     }
 
+    fn reads_numbers(&self) -> bool {
+        true
+    }
+
     /// Write the page as a PNG and read it back as TSV.
     fn recognize(&self, image: &OcrImage, options: &RecognizeOptions) -> Result<Vec<Line>, OcrError> {
         let lang = language_codes(&options.language);
@@ -528,8 +532,16 @@ impl Recognizer for TesseractCli {
             set_private(&mut f);
             f.write_all(&png).map_err(|e| OcrError::Process(format!("writing the image failed: {e}")))?;
         }
-        // Fixed argv, no shell: tesseract <png> stdout -l <lang> tsv.
-        let tsv = self.run(&[&png_path.to_string_lossy(), "stdout", "-l", &lang, "tsv"], self.timeout, self.max_output)?;
+        // Fixed argv, no shell: tesseract <png> stdout -l <lang> [what it shows] tsv.
+        let png_path = png_path.to_string_lossy();
+        let mut args = vec![&*png_path, "stdout", "-l", &lang];
+        args.extend_from_slice(match options.shows {
+            Shows::Page => &[],
+            Shows::Line => &["--psm", "7"],
+            Shows::Number => &["--psm", "7", "-c", "tessedit_char_whitelist=0123456789.,%-"],
+        });
+        args.push("tsv");
+        let tsv = self.run(&args, self.timeout, self.max_output)?;
         let (lines, truncated) = parse_tsv_bounded(&tsv);
         if truncated {
             return Err(OcrError::Recognize(format!("the {MAX_WORDS}-word limit was exceeded; the incomplete reading was rejected")));

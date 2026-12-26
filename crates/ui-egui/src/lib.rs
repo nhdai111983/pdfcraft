@@ -720,6 +720,7 @@ pub struct PdfCraftApp {
     /// Export a PDF: the dialog about scanned pages, and the export that is reading them.
     pub office_export: Option<office_export_ui::OfficeExportDraft>,
     pub office_export_run: Option<office_export_ui::OfficeExportRun>,
+    pub office_export_report: office_export_ui::OfficeExportReport,
     /// A background job's progress card (see [`widgets::progress_notice`]).
     pub progress_notice: Option<widgets::ProgressNotice>,
     /// Pages copied or cut in Organize Pages, ready to paste (into any document).

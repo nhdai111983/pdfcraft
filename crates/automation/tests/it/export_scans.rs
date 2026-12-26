@@ -67,6 +67,7 @@ fn office_export_reads_scanned_pages_when_asked_and_leaves_the_document_alone() 
     if can {
         assert_eq!((&out["recognized_pages"], &out["scanned_pages"], &out["unread_pages"]), (&json!([1]), &json!([]), &json!([])), "{out}");
         assert!(text.contains("Hợp đồng"), "{text}");
+        assert!(out["warnings"].to_string().contains("the numbers"), "{out}");
     } else if out["recognized_pages"] == json!([]) {
         assert_eq!(out["scanned_pages"], json!([1]), "{out}");
         assert!(out["warnings"].to_string().contains("engine") || !out["unread_pages"].as_array().unwrap().is_empty(), "{out}");

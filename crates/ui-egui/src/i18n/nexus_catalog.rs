@@ -468,6 +468,7 @@ const ROWS: &[(&str, &str)] = &[
     ("Export to PPTX", "Xuất ra PPTX"),
     ("Export to HTML", "Xuất ra HTML"),
     ("Export to RTF", "Xuất ra RTF"),
+    ("Check the recognized text", "Soát lại chữ đã nhận dạng"),
     ("Vietnamese and English", "Tiếng Việt và tiếng Anh"),
     (
         "The words are exported as text you can edit. The open document is not changed; a page that can't be read is exported as before.",
@@ -508,7 +509,11 @@ const ROWS: &[(&str, &str)] = &[
 /// audit; drop a row once craft-i18n has it.
 const PLURALS: &[(&str, &str, &str)] = &[
     ("Recognize text on {n} scanned page", "Recognize text on {n} scanned pages", "Nhận dạng chữ ở {n} trang quét"),
-    ("Text was recognized on {n} page.", "Text was recognized on {n} pages.", "Đã nhận dạng chữ ở {n} trang."),
+    (
+        "Text was recognized on {n} scanned page. Check it, the numbers above all.",
+        "Text was recognized on {n} scanned pages. Check them, the numbers above all.",
+        "Đã nhận dạng chữ ở {n} trang quét. Hãy soát lại, nhất là các con số.",
+    ),
     (
         "{n} pasted bookmark points past the last page of this document and has no destination.",
         "{n} pasted bookmarks point past the last page of this document and have no destination.",

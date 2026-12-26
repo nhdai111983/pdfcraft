@@ -1,10 +1,8 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use pdfcraft_ocr::RecognizeOptions;
 use pdfcraft_testkit::Pdf;
 
 use super::*;
-use crate::ocr::{OcrError, Recognizer};
 
 /// The page, in points; its picture has two pixels to the point.
 const W: usize = 300;
@@ -16,6 +14,8 @@ type Words = Vec<Vec<(&'static str, [f32; 4])>>;
 /// Reads `pages` one after the other, whatever the pictures show; a page of `None` is an error.
 struct Fake {
     pages: Vec<Option<Words>>,
+    /// What it reads in one cell, as a line and then twice as a number; `None`: it can't.
+    cell: Option<[(&'static str, f32); 3]>,
     calls: AtomicUsize,
 }
 
@@ -29,7 +29,14 @@ impl Recognizer for Fake {
     fn languages(&self) -> Vec<(String, String)> {
         Vec::new()
     }
-    fn recognize(&self, image: &OcrImage, _: &RecognizeOptions) -> Result<Vec<Line>, OcrError> {
+    fn reads_numbers(&self) -> bool {
+        self.cell.is_some()
+    }
+    fn recognize(&self, image: &OcrImage, options: &RecognizeOptions) -> Result<Vec<Line>, OcrError> {
+        if let (Some(cell), true) = (self.cell, options.shows != Shows::Page) {
+            let (text, sure) = cell[self.calls.fetch_add(1, Ordering::SeqCst) % 3];
+            return Ok(vec![Line { words: vec![Word::new(text, [0.0, 0.0, 9.0, 9.0], "fake").with_confidence(sure)] }]);
+        }
         let page = self.pages.get(self.calls.fetch_add(1, Ordering::SeqCst)).cloned().flatten();
         let scale = image.width() as f32 / W as f32;
         let lines = page.ok_or_else(|| OcrError::Recognize("unreadable".into()))?;
@@ -39,7 +46,7 @@ impl Recognizer for Fake {
 }
 
 fn fake(pages: Vec<Option<Words>>) -> (Arc<Fake>, Recognizers) {
-    let fake = Arc::new(Fake { pages, calls: AtomicUsize::new(0) });
+    let fake = Arc::new(Fake { pages, cell: None, calls: AtomicUsize::new(0) });
     (fake.clone(), Recognizers { primary: fake, secondary: None })
 }
 
@@ -233,4 +240,34 @@ fn a_page_as_large_as_its_pictures_pixels_is_read_onto_a_sheet() {
     };
     assert!(words > 0 && page.height <= LARGEST && page.width < page.height, "{} x {}", page.width, page.height);
     assert!(page.blocks.iter().all(|b| b.rect[2] <= page.width && b.rect[1] >= 0.0 && b.size < page.height / 20.0), "{:?}", page.blocks);
+}
+
+/// A digit or two alone in a cell are read again when they came out as letters in a column of
+/// numbers; the new reading counts only when the engine is sure of it twice and never of another.
+#[test]
+fn letters_in_a_column_of_numbers_are_read_again_and_kept_unless_the_engine_is_sure() {
+    // Four rows, 20 points each.
+    let bars: Vec<[usize; 4]> = (0..5).map(|i| [40, 200 + 20 * i, 261, 201 + 20 * i]).chain([40, 150, 260].map(|x| [x, 200, x + 1, 281])).collect();
+    let cells = |quantity: &'static str, name: &'static str| -> Words {
+        [("Hàng", "SL"), ("Giấy", "120"), (name, quantity), ("Kẹp", "18")]
+            .iter()
+            .enumerate()
+            .map(|(i, (a, b))| [line(45.0, 205.0 + 20.0 * i as f32, a), line(155.0, 205.0 + 20.0 * i as f32, b)].concat())
+            .collect()
+    };
+    let read = |cell, quantity, name| {
+        let (s, id) = document(&bars, "");
+        let engine = Fake { pages: vec![Some(cells(quantity, name)), None], cell: Some(cell), calls: AtomicUsize::new(0) };
+        let r = Recognizers { primary: Arc::new(engine), secondary: None };
+        export(&s, id, OfficeFormat::Markdown, &r).1
+    };
+    // The page takes call 0, so the cell's readings are the fake's second, third and first.
+    let sure = read([("35", 95.0), ("35", 97.0), ("", 0.0)], "oo", "Bút");
+    assert!(sure.contains("| Bút | 35 |") && sure.contains("| Hàng | SL |"), "{sure}");
+    for doubt in [[("35", 95.0), ("30", 97.0), ("", 0.0)], [("35", 60.0), ("35", 70.0), ("35", 80.0)], [("35", 95.0), ("35", 95.0), ("85", 85.0)]] {
+        let kept = read(doubt, "oo", "Bút");
+        assert!(kept.contains("| Bút | oo |"), "{kept}");
+    }
+    let words = read([("35", 95.0), ("35", 97.0), ("35", 97.0)], "60", "oo");
+    assert!(words.contains("| oo | 60 |"), "a column of words is left alone: {words}");
 }
