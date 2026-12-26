@@ -1,5 +1,6 @@
 use super::as_html::language_tag;
 use super::layout::{Align, Image, Item, Page, Table, body_font, body_size, items, paragraph_align, reading_order, text_column};
+use crate::nexus_letterhead::split_head;
 use craft_opc::{PackageOut, RT_BASE, RelOut, RelsOut};
 use craft_xml::{Writer, esc};
 
@@ -92,6 +93,7 @@ pub(crate) fn docx_table(t: &Table) -> String {
         s.push_str(&format!("<w:gridCol w:w=\"{w}\"/>"));
     }
     s.push_str("</w:tblGrid>");
+    let middle = if t.centred { "<w:pPr><w:jc w:val=\"center\"/></w:pPr>" } else { "" };
     for row in &t.rows {
         s.push_str("<w:tr>");
         let mut column = 0usize;
@@ -99,7 +101,7 @@ pub(crate) fn docx_table(t: &Table) -> String {
             let span = if c.span > 1 { format!("<w:gridSpan w:val=\"{}\"/>", c.span) } else { String::new() };
             let w: i64 = widths.iter().skip(column).take(c.span).sum();
             s.push_str(&format!(
-                "<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/>{span}</w:tcPr><w:p>{}</w:p></w:tc>",
+                "<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/>{span}</w:tcPr><w:p>{middle}{}</w:p></w:tc>",
                 run_xml(&c.text, "", c.size, c.bold, c.italic, c.color)
             ));
             column = column.saturating_add(c.span);
@@ -326,7 +328,18 @@ pub fn docx_with_language(pages: &[Page], title: &str, language: Option<&str>) -
             body.push_str(&positioned_page(page, default_font, &mut media, &mut shape_id));
             after_table = false;
         } else {
-            for it in items(std::slice::from_ref(page)) {
+            // The head of a Vietnamese letter stands in two columns, side by side.
+            let head = split_head(page);
+            let parts = match &head {
+                Some((over, table, rest)) => {
+                    let mut parts = items(std::slice::from_ref(over));
+                    parts.push(Item::Table(table.clone()));
+                    parts.extend(items(std::slice::from_ref(rest)));
+                    parts
+                }
+                None => items(std::slice::from_ref(page)),
+            };
+            for it in parts {
                 match &it {
                     Item::Para(runs, lvl) => {
                         let style = match lvl {

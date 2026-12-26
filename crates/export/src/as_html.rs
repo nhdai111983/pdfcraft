@@ -235,6 +235,7 @@ mod tests {
                 Cell { text: "Val".into(), size: 11.0, bold: true, italic: false, color: [0.0; 3], span: 1 },
             ]],
             ruled: None,
+            centred: false,
         };
         assert_eq!(table_html(&table, true), "<table>\n<tr><td></td><td><strong>Val</strong></td></tr>\n</table>\n");
     }

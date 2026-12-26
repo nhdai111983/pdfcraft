@@ -142,6 +142,7 @@ fn word_table_cell_widths_follow_the_columns_they_span() {
             vec![cell("First", 1)],
         ],
         ruled: None,
+        centred: false,
     };
     let xml = docx_table(&table);
     assert!(xml.contains("<w:gridCol w:w=\"1000\"/><w:gridCol w:w=\"2000\"/><w:gridCol w:w=\"3000\"/>"), "{xml}");

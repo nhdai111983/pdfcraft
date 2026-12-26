@@ -75,6 +75,8 @@ pub struct Table {
     /// writers draw the inside borders; it holds which outer edges (top, left, bottom, right) the
     /// lines also draw, as only those get a border.
     pub ruled: Option<[bool; 4]>,
+    /// Whether the text stands in the middle of its cells.
+    pub centred: bool,
 }
 
 /// What goes into the output, in order.
@@ -653,7 +655,7 @@ fn grid_tables(blocks: &[Block], rules: &[[f64; 4]], budget: &mut usize) -> (Vec
             }
             rows.push(row);
         }
-        tables.push(Table { rect: frame, cols: xs.iter().take(ncols).map(|x| x.at).collect(), rows, ruled: Some([true; 4]) });
+        tables.push(Table { rect: frame, cols: xs.iter().take(ncols).map(|x| x.at).collect(), rows, ruled: Some([true; 4]), centred: false });
     }
     // From the top of the page, so the result does not depend on the map's order.
     tables.sort_by(|a, b| b.rect[3].total_cmp(&a.rect[3]).then(a.rect[0].total_cmp(&b.rect[0])));
@@ -819,7 +821,7 @@ pub(crate) fn tables(blocks: &[Block], rules: &[[f64; 4]]) -> (Vec<Table>, Vec<b
             right,
             used.iter().map(|&i| blocks[i].rect[3]).fold(f64::MIN, f64::max),
         ];
-        out.push(Table { rect, cols: edges, rows: rows_out, ruled: frame });
+        out.push(Table { rect, cols: edges, rows: rows_out, ruled: frame, centred: false });
     };
     // Runs of consecutive multi-column rows are tables. Rows on either side of a run that
     // hold a single cell wide enough to span two columns (a header band, a totals row) join
