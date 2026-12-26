@@ -28,7 +28,9 @@ pub(crate) fn extras(at: &ParagraphSpacing) -> Extras {
 /// The paragraph an editor holds, as it stands on its page now.
 pub(crate) fn measure(ed: &mut LineEditor, at: &ParagraphSpacing) {
     let measured = extras(at);
-    ed.extras = Extras { line_spacing: measured.line_spacing, space_before: measured.space_before, space_after: measured.space_after, ..ed.extras };
+    // A single line has none: what was chosen for it stays.
+    let line_spacing = if at.lines.is_some() { measured.line_spacing } else { ed.extras.line_spacing };
+    ed.extras = Extras { line_spacing, space_before: measured.space_before, space_after: measured.space_after, ..ed.extras };
     if at.justified && ed.look.align == TextAlign::Left {
         ed.look.align = TextAlign::Justify;
     }

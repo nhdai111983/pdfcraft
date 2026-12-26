@@ -281,7 +281,7 @@ pub fn rewrite(doc: &mut Document, page: usize, at: usize, text: Option<&str>, s
     let objects = editable_objects(doc, page)?;
     let under = bands(block, at, &objects);
     let room = under.first().map_or(f64::INFINITY, |b| block.rect[1] - b.top);
-    let needed = formatted || (grown > STEP && room - grown < 0.3 * block.size);
+    let needed = formatted || (grown > STEP && room - grown < -0.05 * block.size);
     let crop = pdfcraft_model::pages(doc).get(page).map(|p| p.crop(doc)).ok_or(EditError::NoSuchPage(page))?;
     let rules = page_rules(doc, page).unwrap_or_default();
     let pushed = if needed { push(block, under, &rules, crop, down) } else { Push::Move(Vec::new()) };
