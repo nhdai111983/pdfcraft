@@ -189,3 +189,19 @@ fn a_list_item_that_wraps_hangs_in_one_style_and_in_several() {
         assert!(right[0] < 200.5 && (right[1] - right[0]).abs() < 3.5, "bold {bold}: the rows that wrap end at one edge {right:?}");
     }
 }
+
+/// Another program's lines of nearly one length: each keeps its place in a list, while prose of as
+/// many rows wraps anew.
+#[test]
+fn lines_that_each_start_a_sentence_are_not_taken_for_one_that_wrapped() {
+    let own = [("Name who is on duty and send the list", 50.0, 420.0), ("Check the lights", 50.0, 408.0), ("Back up the data", 50.0, 396.0)];
+    let prose = [("Name who is on duty and send the list", 50.0, 420.0), ("to the head office", 50.0, 408.0), ("before the holiday", 50.0, 396.0)];
+    let soft = |rows: &[(&str, f64, f64)]| {
+        let doc = page(rows, "");
+        let blocks = text_blocks(&doc, 0).unwrap();
+        assert_eq!(blocks.len(), 1, "{blocks:?}");
+        wraps(&blocks[0], &blocks[0].editor_text).len()
+    };
+    assert_eq!(soft(&own), 0);
+    assert!(soft(&prose) > 0);
+}

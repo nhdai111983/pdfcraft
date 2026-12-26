@@ -549,7 +549,7 @@ impl Automation {
                 if a.opt_str("text")?.is_none()
                     && let Some(own) = self.doc(a)?.text_blocks(*page).get(*block)
                 {
-                    text.clone_from(&own.reflow_text);
+                    *text = pdfcraft_engine::paragraph_joined(own, &own.editor_text);
                 }
                 let last = lists::items(text, &[]).len().saturating_sub(1);
                 *text = lists::set(text, &[], 0..=last, kind);
