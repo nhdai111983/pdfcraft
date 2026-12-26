@@ -72,9 +72,15 @@ fn search(h: &mut H, dir: &Dir, text: &str, button: &str) {
         s.folder = Some(dir.0.clone());
     });
     h.run_steps(2);
-    h.get_by_label(button).click();
+    // The strip has a button of that name too; the window is drawn after it.
+    h.query_all_by_label(button).last().unwrap().click();
     h.run_steps(2);
     wait(h, "the search ends", |_| with(|s| s.summary.is_some()));
+}
+
+/// The `n`th result on the last page of `a.pdf`: both read the same, as the words around are shown.
+fn result(h: &H, n: usize) -> egui_kittest::Node<'_> {
+    h.query_all_by_label_contains("Một hóa đơn và hai hóa đơn").nth(n).unwrap()
 }
 
 /// A picture for a person to look at, when a folder is named for them.
@@ -102,7 +108,7 @@ fn a_result_opens_its_file_at_the_match() {
     assert_eq!((files.len(), skipped), (2, 1), "{files:?}");
     assert!(h.query_by_label("3 matches in 2 files").is_some());
     assert!(h.query_by_label_contains("hong.pdf: is damaged").is_some());
-    h.get_by_label_contains("hai hóa đơn").click();
+    result(&h, 1).click();
     wait(&mut h, "the match is shown", |h| h.state().nexus_reveal.is_none() && current(h.state()).is_some());
     assert_eq!(current(h.state()), Some((2, 1)));
     let a = h.state();
@@ -110,7 +116,7 @@ fn a_result_opens_its_file_at_the_match() {
     assert!(WINDOW.with_borrow(Option::is_some), "the list stays for the next result");
     // The other match of the same page, in the file already open.
     let open = h.state().views.len();
-    h.get_by_label_contains("Một hóa đơn").click();
+    result(&h, 0).click();
     wait(&mut h, "the first match is shown", |h| current(h.state()) == Some((2, 0)));
     assert_eq!(h.state().views.len(), open, "no second tab of one file");
 }
@@ -132,7 +138,7 @@ fn a_host_that_opens_the_file_in_a_new_tab_shows_the_match_there() {
     picture(&mut h, "ket-qua.png");
     assert!(h.query_by_label("1 tệp không tìm được").is_some());
     assert!(h.query_by_label_contains("bị hỏng hoặc không phải PDF").is_some());
-    h.get_by_label_contains("hai hóa đơn").click();
+    result(&h, 1).click();
     h.run_steps(3);
     let path = dir.0.join("a.pdf").to_string_lossy().into_owned();
     assert_eq!(*opened.borrow(), std::slice::from_ref(&path));

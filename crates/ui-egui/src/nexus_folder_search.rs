@@ -113,6 +113,7 @@ thread_local! {
 #[derive(Debug)]
 pub(crate) struct Waiting {
     doc: DocId,
+    query: String,
     page: usize,
     nth: usize,
 }
@@ -231,16 +232,17 @@ impl PdfCraftApp {
                     ..Find::default()
                 });
                 view.rerun_find();
-                self.nexus_reveal = Some(Waiting { doc: view.id, page: r.page, nth: r.nth });
+                self.nexus_reveal =
+                    Some(Waiting { doc: view.id, query: view.find.as_ref().map(|f| f.query.clone()).unwrap_or_default(), page: r.page, nth: r.nth });
             }
         }
-        let Some(Waiting { doc, page, nth }) = self.nexus_reveal else { return };
+        let Some(Waiting { doc, ref query, page, nth }) = self.nexus_reveal else { return };
         let Some(view) = self.views.iter_mut().find(|v| v.id == doc) else {
             self.nexus_reveal = None;
             return;
         };
-        // The reader went elsewhere, or searched for something else, before the text came.
-        let still = view.find.as_ref().is_some_and(|f| !f.follow_ended);
+        // Unless the reader searched for something else before the text came.
+        let still = view.find.as_ref().is_some_and(|f| f.query == *query);
         if still && !view.texts.contains_key(&page) && !view.text_failed.contains(&page) {
             return;
         }

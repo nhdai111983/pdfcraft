@@ -262,15 +262,17 @@ fn hit(page: &PageText, number: usize, nth: usize, at: &Range<usize>) -> Hit {
     let context = |range: Range<usize>| page.text_of(range);
     let (before, after) =
         (context(at.start.saturating_sub(CONTEXT)..at.start), context(at.end..at.end.saturating_add(CONTEXT).min(page.glyphs.len())));
-    // A space between the match and its neighbours is said by the text itself.
+    // A space beside the match is a glyph of its own, or a gap the text of a range leaves out.
     let gap =
         |i: usize| page.space_before.get(i).copied().unwrap_or(false) || i.checked_sub(1).is_some_and(|p| page.line_of.get(p) != page.line_of.get(i));
+    let space_before = gap(at.start) || before.ends_with(char::is_whitespace);
+    let space_after = gap(at.end) || after.starts_with(char::is_whitespace);
     let mut before = flat(&before);
     let mut after = flat(&after);
-    if !before.is_empty() && gap(at.start) {
+    if !before.is_empty() && space_before {
         before.push(' ');
     }
-    if !after.is_empty() && gap(at.end) {
+    if !after.is_empty() && space_after {
         after.insert(0, ' ');
     }
     Hit { page: number, nth, before, text: flat(&context(at.clone())), after }
