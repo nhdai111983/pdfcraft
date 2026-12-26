@@ -448,7 +448,7 @@ pub(crate) fn row_break(c: char) -> bool {
 /// many separator characters stood where that wrap fell (0 for a Chinese/Japanese word split,
 /// which has no space of its own; meaningless when the bool is false).
 /// `hang` is how far in, of `width`, a `\n`'s row has the rows it wraps onto.
-pub(super) fn wrap(text: &str, width: f64, advance: impl Fn(&str) -> f64, hang: impl Fn(&str) -> f64) -> Vec<(String, bool, usize)> {
+pub(super) fn wrap_hanging(text: &str, width: f64, advance: impl Fn(&str) -> f64, hang: impl Fn(&str) -> f64) -> Vec<(String, bool, usize)> {
     let mut out = Vec::new();
     for row in text.split('\n') {
         let mut line = String::new();
@@ -489,6 +489,12 @@ pub(super) fn wrap(text: &str, width: f64, advance: impl Fn(&str) -> f64, hang: 
         }
     }
     out
+}
+
+/// [`wrap_hanging`] with every row as wide.
+#[cfg(test)]
+pub(super) fn wrap(text: &str, width: f64, advance: impl Fn(&str) -> f64) -> Vec<(String, bool, usize)> {
+    wrap_hanging(text, width, advance, |_| 0.0)
 }
 
 /// Replace paragraph `block` (an index into [`text_blocks`]) with `text`, rewrapped to the

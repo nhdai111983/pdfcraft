@@ -1,4 +1,4 @@
-use super::blocks::{BlockStyle, TextBlock, paragraph_separator, row_break, wrap};
+use super::blocks::{BlockStyle, TextBlock, paragraph_separator, row_break, wrap_hanging};
 use super::fallback::{
     Encoder, MAX_TYPE3_GLYPHS, Type3Fallback, Type3Run, drop_unused_fallback_fonts, is_variation_selector, needs_type3, no_japanese_font,
     source_character_advance, source_encodes, source_fallback_runs, source_family, source_program_completes, source_runs, source_show, source_space,
@@ -1117,7 +1117,7 @@ pub(crate) fn rewrite_block_from(
     };
     let right_edge = if anchored_right { right_edge } else { width };
     let hang = |row: &str| if style.hanging && !rtl { advance.of(crate::nexus_list::lead(row)) } else { 0.0 };
-    let wrapped = wrap(&text, width + 0.5, |s| advance.of(s), hang);
+    let wrapped = wrap_hanging(&text, width + 0.5, |s| advance.of(s), hang);
     let font = choose_font(
         &FontInputs {
             source: source_metrics,
