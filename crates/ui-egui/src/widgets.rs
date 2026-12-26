@@ -21,13 +21,14 @@ const PILL_SIDES: f32 = 26.0;
 /// Padding inside every modal.
 const DIALOG_PAD_X: i8 = 20;
 const DIALOG_PAD_Y: i8 = 16;
+const DIALOG_CORNER: u8 = 12;
 
 fn dialog_frame(ctx: &egui::Context) -> egui::Frame {
     let t = Tokens::get(ctx);
     egui::Frame::new()
         .fill(t.card)
         .stroke(Stroke::new(1.0, t.border))
-        .corner_radius(CornerRadius::same(12))
+        .corner_radius(CornerRadius::same(DIALOG_CORNER))
         .inner_margin(egui::Margin::symmetric(DIALOG_PAD_X, DIALOG_PAD_Y))
         .shadow(ctx.global_style().visuals.window_shadow)
 }
@@ -66,12 +67,21 @@ pub fn show_modal_sized<R>(ctx: &egui::Context, id: &str, remeasure: bool, conte
     }
     modal(ctx, id).show(ctx, |ui| {
         begin_dialog(ui);
+        // NexusOffice: a title at the top stands on a band that reaches the card's edges.
+        crate::nexus_title::begin(ui, stored, egui::vec2(f32::from(DIALOG_PAD_X), f32::from(DIALOG_PAD_Y)), DIALOG_CORNER);
         let inner = content(ui);
+        crate::nexus_title::end(ui);
         // The frame's stroke sits outside this content rect; the stored card is the fill.
         let card = ui.min_rect().expand2(egui::vec2(f32::from(DIALOG_PAD_X), f32::from(DIALOG_PAD_Y)));
         ui.ctx().data_mut(|d| d.insert_temp(stored.with("card"), card));
         inner
     })
+}
+
+/// NexusOffice: the outline of a field, a list or a second button in a dialog, 3:1 against the card
+/// as in every app of the suite.
+fn outline(t: &Tokens) -> egui::Color32 {
+    if t.dark() { egui::Color32::from_rgb(0x74, 0x84, 0x9C) } else { egui::Color32::from_rgb(0x81, 0x91, 0xA6) }
 }
 
 /// Outlined controls at a shared 30-point height, with a focus stroke and 4-point corners.
@@ -81,7 +91,8 @@ pub fn show_modal_sized<R>(ctx: &egui::Context, id: &str, remeasure: bool, conte
 pub fn begin_dialog(ui: &mut egui::Ui) {
     let t = Tokens::get(ui.ctx());
     let w = &mut ui.visuals_mut().widgets;
-    w.inactive.bg_stroke = Stroke::new(1.0, t.border);
+    // NexusOffice: the outline fields have in every app of the suite, 3:1 against the card.
+    w.inactive.bg_stroke = Stroke::new(1.0, outline(&t));
     w.inactive.weak_bg_fill = t.field;
     // Slider rails use the plain fill (check boxes and radio buttons set their own, `toggle`).
     w.inactive.bg_fill = t.hover;
@@ -293,7 +304,7 @@ pub fn pill_button_marked(ui: &mut egui::Ui, label: &str, primary: bool, marked:
     let (fill, stroke) = if primary {
         (press.fill(t.accent, t.accent_hover, t.accent.lerp_to_gamma(Color32::BLACK, 0.22)), Stroke::NONE)
     } else {
-        (press.fill(t.card, t.hover, t.pressed), Stroke::new(1.0, t.border))
+        (press.fill(t.card, t.hover, t.pressed), Stroke::new(1.0, outline(&t)))
     };
     ui.painter().rect(rect, CornerRadius::same(6), fill, stroke, egui::StrokeKind::Inside);
     if marked {

@@ -73,7 +73,7 @@ impl PageRange {
                 Subset::Even => tl!("Even pages only"),
                 Subset::Odd => tl!("Odd pages only"),
             };
-            craft_ui::ComboBox::from_id_salt("mark-subset").selected_text(label).show_ui(ui, |ui| {
+            craft_ui::ComboBox::from_id_salt("mark-subset").icon(crate::nexus_combo::chevron).selected_text(label).show_ui(ui, |ui| {
                 ui.selectable_value(&mut self.subset, Subset::All, tl!("All pages in range"));
                 ui.selectable_value(&mut self.subset, Subset::Even, tl!("Even pages only"));
                 ui.selectable_value(&mut self.subset, Subset::Odd, tl!("Odd pages only"));
@@ -546,14 +546,14 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, kind: M
             });
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                craft_ui::ComboBox::from_id_salt("hf-page-format").selected_text(PAGE_FORMATS[d.page_format].trim_matches(['<', '>'])).show_ui(
-                    ui,
-                    |ui| {
+                craft_ui::ComboBox::from_id_salt("hf-page-format")
+                    .icon(crate::nexus_combo::chevron)
+                    .selected_text(PAGE_FORMATS[d.page_format].trim_matches(['<', '>']))
+                    .show_ui(ui, |ui| {
                         for (k, f) in PAGE_FORMATS.iter().enumerate() {
                             ui.selectable_value(&mut d.page_format, k, f.trim_matches(['<', '>']));
                         }
-                    },
-                );
+                    });
                 if ui.button(tl!("Insert Page Number")).clicked() {
                     d.hf.text[d.focused_box].push_str(PAGE_FORMATS[d.page_format]);
                 }
@@ -565,11 +565,14 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, kind: M
                     d.date_format = 0;
                 }
                 let shown = dates.get(d.date_format).copied().unwrap_or_default();
-                craft_ui::ComboBox::from_id_salt("hf-date-format").selected_text(shown.trim_matches(['<', '>'])).show_ui(ui, |ui| {
-                    for (k, f) in dates.iter().enumerate() {
-                        ui.selectable_value(&mut d.date_format, k, f.trim_matches(['<', '>']));
-                    }
-                });
+                craft_ui::ComboBox::from_id_salt("hf-date-format")
+                    .icon(crate::nexus_combo::chevron)
+                    .selected_text(shown.trim_matches(['<', '>']))
+                    .show_ui(ui, |ui| {
+                        for (k, f) in dates.iter().enumerate() {
+                            ui.selectable_value(&mut d.date_format, k, f.trim_matches(['<', '>']));
+                        }
+                    });
                 if ui.button(tl!("Insert Date")).clicked()
                     && let Some(f) = dates.get(d.date_format)
                 {

@@ -108,18 +108,25 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
                     (PageBox::Media, crate::nexus_wps::tx("MediaBox")),
                 ];
                 let cur = names.iter().find(|(b, _)| *b == d.which).map_or(crate::nexus_wps::tx("CropBox"), |(_, l)| *l);
-                craft_ui::ComboBox::from_id_salt("boxes-which").width(FIELD_WIDTH).selected_text(cur).show_ui(ui, |ui| {
-                    for (b, l) in names {
-                        ui.selectable_value(&mut d.which, b, l);
-                    }
-                });
+                craft_ui::ComboBox::from_id_salt("boxes-which").icon(crate::nexus_combo::chevron).width(FIELD_WIDTH).selected_text(cur).show_ui(
+                    ui,
+                    |ui| {
+                        for (b, l) in names {
+                            ui.selectable_value(&mut d.which, b, l);
+                        }
+                    },
+                );
                 ui.end_row();
                 ui.label(tl!("Units"));
-                craft_ui::ComboBox::from_id_salt("boxes-unit").width(FIELD_WIDTH).selected_text(d.unit.label()).show_ui(ui, |ui| {
-                    for u in Unit::ALL {
-                        ui.selectable_value(&mut d.unit, u, u.label());
-                    }
-                });
+                craft_ui::ComboBox::from_id_salt("boxes-unit")
+                    .icon(crate::nexus_combo::chevron)
+                    .width(FIELD_WIDTH)
+                    .selected_text(d.unit.label())
+                    .show_ui(ui, |ui| {
+                        for u in Unit::ALL {
+                            ui.selectable_value(&mut d.unit, u, u.label());
+                        }
+                    });
                 ui.end_row();
                 let k = d.unit.per_point();
                 for (label, idx) in [(tl!("Top"), 3), (tl!("Bottom"), 1), (tl!("Left"), 0), (tl!("Right"), 2)] {

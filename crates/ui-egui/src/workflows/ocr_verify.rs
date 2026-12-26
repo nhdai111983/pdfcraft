@@ -1454,11 +1454,15 @@ fn toolbar(app: &mut PdfCraftApp, ui: &mut egui::Ui, n: &mut Intents) {
 
     // Row 1: the settings (each written back into the persisted draft).
     ui.horizontal_wrapped(|ui| {
-        craft_ui::ComboBox::from_id_salt("ocr-verify-language").width(150.0).selected_text(language_name(&d.language)).show_ui(ui, |ui| {
-            for (code, name) in pdfcraft_engine::ocr::LANGUAGES {
-                ui.selectable_value(&mut d.language, (*code).to_string(), *name);
-            }
-        });
+        craft_ui::ComboBox::from_id_salt("ocr-verify-language")
+            .icon(crate::nexus_combo::chevron)
+            .width(150.0)
+            .selected_text(language_name(&d.language))
+            .show_ui(ui, |ui| {
+                for (code, name) in pdfcraft_engine::ocr::LANGUAGES {
+                    ui.selectable_value(&mut d.language, (*code).to_string(), *name);
+                }
+            });
         engine_combo(ui, &mut d.engine, &mut d.strategy);
         strategy_combo(ui, &mut d.strategy);
         output_combo(ui, &mut d.output_mode);
@@ -1560,49 +1564,57 @@ fn strategy_label(strategy: MergeStrategy) -> &'static str {
 /// engine) moves the strategy to Automatic's own default, Confidence weighted.
 fn engine_combo(ui: &mut egui::Ui, engine: &mut EngineChoice, strategy: &mut MergeStrategy) {
     ocr_ui::keep_asking_while_probing(ui.ctx());
-    craft_ui::ComboBox::from_id_salt("ocr-verify-engine").width(120.0).selected_text(engine_label(*engine)).show_ui(ui, |ui| {
-        for (choice, label) in [(EngineChoice::Auto, tl!("Automatic")), (EngineChoice::Ocrs, "ocrs"), (EngineChoice::Tesseract, "Tesseract")] {
-            let why = pdfcraft_engine::ocr::engine_unavailable_reason(choice);
-            let resp = ui.add_enabled(why.is_none(), egui::Button::selectable(*engine == choice, label));
-            let clicked = resp.clicked();
-            match why {
-                Some(reason) => {
-                    resp.on_disabled_hover_text(crate::i18n::t(&reason));
+    craft_ui::ComboBox::from_id_salt("ocr-verify-engine")
+        .icon(crate::nexus_combo::chevron)
+        .width(120.0)
+        .selected_text(engine_label(*engine))
+        .show_ui(ui, |ui| {
+            for (choice, label) in [(EngineChoice::Auto, tl!("Automatic")), (EngineChoice::Ocrs, "ocrs"), (EngineChoice::Tesseract, "Tesseract")] {
+                let why = pdfcraft_engine::ocr::engine_unavailable_reason(choice);
+                let resp = ui.add_enabled(why.is_none(), egui::Button::selectable(*engine == choice, label));
+                let clicked = resp.clicked();
+                match why {
+                    Some(reason) => {
+                        resp.on_disabled_hover_text(crate::i18n::t(&reason));
+                    }
+                    None => {
+                        resp.on_hover_text(match choice {
+                            EngineChoice::Auto => tl!("Both engines, combined as the Strategy says"),
+                            EngineChoice::Ocrs => tl!("The built-in engine (pure Rust)"),
+                            EngineChoice::Tesseract => tl!("The tesseract program, run as an external process"),
+                        });
+                    }
                 }
-                None => {
-                    resp.on_hover_text(match choice {
-                        EngineChoice::Auto => tl!("Both engines, combined as the Strategy says"),
-                        EngineChoice::Ocrs => tl!("The built-in engine (pure Rust)"),
-                        EngineChoice::Tesseract => tl!("The tesseract program, run as an external process"),
-                    });
+                if clicked {
+                    *engine = choice;
+                    if choice == EngineChoice::Auto && *strategy == MergeStrategy::PrimaryOnly {
+                        *strategy = choice.default_strategy();
+                    }
                 }
             }
-            if clicked {
-                *engine = choice;
-                if choice == EngineChoice::Auto && *strategy == MergeStrategy::PrimaryOnly {
-                    *strategy = choice.default_strategy();
-                }
-            }
-        }
-    });
+        });
 }
 
 /// The Strategy dropdown: how two engines' readings combine. With a single named engine the
 /// ensemble strategies still run — they just degrade to the primary reading (the tooltip says
 /// so), because only one engine was asked to read.
 fn strategy_combo(ui: &mut egui::Ui, strategy: &mut MergeStrategy) {
-    craft_ui::ComboBox::from_id_salt("ocr-verify-strategy").width(150.0).selected_text(strategy_label(*strategy)).show_ui(ui, |ui| {
-        for (s, label, hint) in [
-            (MergeStrategy::PrimaryOnly, tl!("Primary only"), tl!("Use the chosen engine's reading alone")),
-            (MergeStrategy::ConfidenceWeighted, tl!("Confidence weighted"), tl!("Add a second engine's reading when the first is unsure")),
-            (MergeStrategy::RoverVote, tl!("ROVER vote"), tl!("Always read with both engines and merge the words")),
-        ] {
-            let resp = ui.add(egui::Button::selectable(*strategy == s, label)).on_hover_text(hint);
-            if resp.clicked() {
-                *strategy = s;
+    craft_ui::ComboBox::from_id_salt("ocr-verify-strategy")
+        .icon(crate::nexus_combo::chevron)
+        .width(150.0)
+        .selected_text(strategy_label(*strategy))
+        .show_ui(ui, |ui| {
+            for (s, label, hint) in [
+                (MergeStrategy::PrimaryOnly, tl!("Primary only"), tl!("Use the chosen engine's reading alone")),
+                (MergeStrategy::ConfidenceWeighted, tl!("Confidence weighted"), tl!("Add a second engine's reading when the first is unsure")),
+                (MergeStrategy::RoverVote, tl!("ROVER vote"), tl!("Always read with both engines and merge the words")),
+            ] {
+                let resp = ui.add(egui::Button::selectable(*strategy == s, label)).on_hover_text(hint);
+                if resp.clicked() {
+                    *strategy = s;
+                }
             }
-        }
-    });
+        });
 }
 
 /// The Output mode dropdown: what Accept produces, with tooltips that say what each mode
@@ -1612,7 +1624,7 @@ fn output_combo(ui: &mut egui::Ui, mode: &mut OutputMode) {
         OutputMode::Searchable => tl!("Searchable Image (Exact)"),
         OutputMode::EditableText => tl!("Editable text"),
     };
-    craft_ui::ComboBox::from_id_salt("ocr-verify-output").width(180.0).selected_text(name).show_ui(ui, |ui| {
+    craft_ui::ComboBox::from_id_salt("ocr-verify-output").icon(crate::nexus_combo::chevron).width(180.0).selected_text(name).show_ui(ui, |ui| {
         let s = ui
             .selectable_label(*mode == OutputMode::Searchable, tl!("Searchable Image (Exact)"))
             .on_hover_text(tl!("Adds invisible text over each word; the page image is not changed"));

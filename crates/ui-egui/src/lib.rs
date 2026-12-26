@@ -41,6 +41,7 @@ mod menus;
 pub mod nexus;
 pub mod nexus_backstage;
 mod nexus_button_row;
+mod nexus_combo;
 pub mod nexus_errors;
 mod nexus_folder_search;
 mod nexus_icons;

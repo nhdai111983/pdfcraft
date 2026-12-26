@@ -89,11 +89,12 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
         let weights = [0.25, 0.5, 1.0].map(|w| (w, format!("{} pt", crate::nexus_vi::number(w, 2..=2))));
         let shown =
             weights.iter().find(|(w, _)| (*w - d.settings.line_weight).abs() < 1e-6).or(weights.first()).map(|(_, l)| l.clone()).unwrap_or_default();
-        let combo = craft_ui::ComboBox::from_id_salt("marks-weight").selected_text(shown).width(100.0).show_ui(ui, |ui| {
-            for (w, l) in &weights {
-                ui.selectable_value(&mut d.settings.line_weight, *w, l);
-            }
-        });
+        let combo =
+            craft_ui::ComboBox::from_id_salt("marks-weight").icon(crate::nexus_combo::chevron).selected_text(shown).width(100.0).show_ui(ui, |ui| {
+                for (w, l) in &weights {
+                    ui.selectable_value(&mut d.settings.line_weight, *w, l);
+                }
+            });
         combo.response.labelled_by(weight_label.id);
     });
     widgets::section_title(ui, tl!("Page"));

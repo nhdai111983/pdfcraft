@@ -64,6 +64,7 @@ fn driver_options_panel(ui: &mut egui::Ui, d: &mut PrintDraft, t: &Tokens) {
                         let mut pick = current.clone();
                         let option_label = ui.label(&o.label);
                         craft_ui::ComboBox::from_id_salt(("driver-option", &o.key))
+                            .icon(crate::nexus_combo::chevron)
                             .selected_text(label_of(&current))
                             .width(200.0)
                             .show_ui(ui, |ui| {
@@ -92,6 +93,7 @@ fn driver_options_panel(ui: &mut egui::Ui, d: &mut PrintDraft, t: &Tokens) {
 fn combo<T: PartialEq + Copy>(ui: &mut egui::Ui, id: &str, name: &str, value: &mut T, choices: &[(T, &str)], width: f32) {
     let shown = choices.iter().find(|c| c.0 == *value).map_or("", |c| c.1);
     craft_ui::ComboBox::from_id_salt(id)
+        .icon(crate::nexus_combo::chevron)
         .selected_text(shown)
         .width(width)
         .show_ui(ui, |ui| {
@@ -151,7 +153,7 @@ pub(crate) fn body(
                         None if still_looking(d) => tl!("Looking for printers…").to_string(),
                         None => tl!("Save as PDF").to_string(),
                     };
-                    craft_ui::ComboBox::from_id_salt("printer").selected_text(shown).width(260.0).show_ui(ui, |ui| {
+                    craft_ui::ComboBox::from_id_salt("printer").icon(crate::nexus_combo::chevron).selected_text(shown).width(260.0).show_ui(ui, |ui| {
                         if d.printers_loading {
                             ui.add_enabled(false, egui::Label::new(tl!("Looking for printers…")));
                         }
@@ -257,7 +259,7 @@ pub(crate) fn body(
                 ui.horizontal(|ui| {
                     // A standard size's name is translated; a custom paper keeps the name it was given.
                     let shown = if d.paper_is_custom() { d.paper_name().to_string() } else { tl!(&d.paper_name()).to_string() };
-                    craft_ui::ComboBox::from_id_salt("paper").selected_text(shown).width(180.0).show_ui(ui, |ui| {
+                    craft_ui::ComboBox::from_id_salt("paper").icon(crate::nexus_combo::chevron).selected_text(shown).width(180.0).show_ui(ui, |ui| {
                         if detecting {
                             ui.add_enabled(false, egui::Label::new(tl!("Detecting paper…")));
                         }

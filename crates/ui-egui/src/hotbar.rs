@@ -418,6 +418,7 @@ fn fill_text_border_controls(ui: &mut egui::Ui, app: &mut PdfCraftApp, picked: O
         r.on_hover_text(tl!("Border:"));
     } else {
         craft_ui::ComboBox::from_id_salt("fill-text-border")
+            .icon(crate::nexus_combo::chevron)
             .selected_text(border_label(was.width))
             .width(72.0)
             .show_ui(ui, |ui| {
@@ -437,6 +438,7 @@ fn fill_text_border_controls(ui: &mut egui::Ui, app: &mut PdfCraftApp, picked: O
     // Its shape: an oval or a circle goes around the text, which keeps its place.
     if was.width > 0.0 {
         craft_ui::ComboBox::from_id_salt("fill-text-border-shape")
+            .icon(crate::nexus_combo::chevron)
             .selected_text(tl!(was.shape.name()))
             .width(96.0)
             .show_ui(ui, |ui| {

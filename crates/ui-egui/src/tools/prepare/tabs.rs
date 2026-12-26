@@ -36,6 +36,7 @@ pub(super) fn format_tab(ui: &mut egui::Ui, d: &mut FieldDraft, t: &crate::theme
     ui.horizontal(|ui| {
         ui.label(tl!("Select format category:"));
         craft_ui::ComboBox::from_id_salt("format-cat")
+            .icon(crate::nexus_combo::chevron)
             .selected_text(tl!(match cat {
                 Category::None => "None",
                 Category::Number => "Number",
@@ -87,15 +88,19 @@ pub(super) fn format_tab(ui: &mut egui::Ui, d: &mut FieldDraft, t: &crate::theme
                 ui.add(egui::DragValue::new(decimals).range(0..=10));
                 ui.end_row();
                 ui.label(tl!("Separator style:"));
-                craft_ui::ComboBox::from_id_salt("fmt-sep").selected_text(SEPARATORS[(*sep).min(4) as usize]).show_ui(ui, |ui| {
-                    for (i, s) in SEPARATORS.iter().enumerate() {
-                        ui.selectable_value(sep, i as u8, *s);
-                    }
-                });
+                craft_ui::ComboBox::from_id_salt("fmt-sep")
+                    .icon(crate::nexus_combo::chevron)
+                    .selected_text(SEPARATORS[(*sep).min(4) as usize])
+                    .show_ui(ui, |ui| {
+                        for (i, s) in SEPARATORS.iter().enumerate() {
+                            ui.selectable_value(sep, i as u8, *s);
+                        }
+                    });
                 ui.end_row();
                 ui.label(tl!("Currency symbol:"));
                 ui.horizontal(|ui| {
                     craft_ui::ComboBox::from_id_salt("fmt-cur")
+                        .icon(crate::nexus_combo::chevron)
                         .selected_text(if currency.is_empty() { tl!("None") } else { currency.as_str() })
                         .width(70.0)
                         .show_ui(ui, |ui| {
@@ -107,11 +112,14 @@ pub(super) fn format_tab(ui: &mut egui::Ui, d: &mut FieldDraft, t: &crate::theme
                 });
                 ui.end_row();
                 ui.label(tl!("Negative number style:"));
-                craft_ui::ComboBox::from_id_salt("fmt-neg").selected_text(tl!(NEGATIVES[(*neg).min(3) as usize])).show_ui(ui, |ui| {
-                    for (i, s) in NEGATIVES.iter().enumerate() {
-                        ui.selectable_value(neg, i as u8, tl!(*s));
-                    }
-                });
+                craft_ui::ComboBox::from_id_salt("fmt-neg")
+                    .icon(crate::nexus_combo::chevron)
+                    .selected_text(tl!(NEGATIVES[(*neg).min(3) as usize]))
+                    .show_ui(ui, |ui| {
+                        for (i, s) in NEGATIVES.iter().enumerate() {
+                            ui.selectable_value(neg, i as u8, tl!(*s));
+                        }
+                    });
                 ui.end_row();
             });
         }
@@ -121,11 +129,14 @@ pub(super) fn format_tab(ui: &mut egui::Ui, d: &mut FieldDraft, t: &crate::theme
                 ui.add(egui::DragValue::new(decimals).range(0..=10));
                 ui.end_row();
                 ui.label(tl!("Separator style:"));
-                craft_ui::ComboBox::from_id_salt("fmt-psep").selected_text(SEPARATORS[(*sep).min(4) as usize]).show_ui(ui, |ui| {
-                    for (i, s) in SEPARATORS.iter().enumerate() {
-                        ui.selectable_value(sep, i as u8, *s);
-                    }
-                });
+                craft_ui::ComboBox::from_id_salt("fmt-psep")
+                    .icon(crate::nexus_combo::chevron)
+                    .selected_text(SEPARATORS[(*sep).min(4) as usize])
+                    .show_ui(ui, |ui| {
+                        for (i, s) in SEPARATORS.iter().enumerate() {
+                            ui.selectable_value(sep, i as u8, *s);
+                        }
+                    });
                 ui.end_row();
             });
         }
@@ -137,22 +148,28 @@ pub(super) fn format_tab(ui: &mut egui::Ui, d: &mut FieldDraft, t: &crate::theme
             };
             ui.horizontal(|ui| {
                 ui.label(tl!("Format:"));
-                craft_ui::ComboBox::from_id_salt("fmt-date").selected_text(p.as_str()).width(170.0).show_ui(ui, |ui| {
-                    for pr in presets {
-                        ui.selectable_value(p, pr.to_string(), pr);
-                    }
-                });
+                craft_ui::ComboBox::from_id_salt("fmt-date").icon(crate::nexus_combo::chevron).selected_text(p.as_str()).width(170.0).show_ui(
+                    ui,
+                    |ui| {
+                        for pr in presets {
+                            ui.selectable_value(p, pr.to_string(), pr);
+                        }
+                    },
+                );
                 let custom = ui.label(tl!("Custom:"));
                 ui.add(crate::widgets::line(p).desired_width(120.0)).labelled_by(custom.id);
             });
         }
         Format::Special(n) => {
             let mut idx = *n as usize;
-            craft_ui::ComboBox::from_id_salt("fmt-special").selected_text(tl!(SPECIALS[idx.min(4)])).show_ui(ui, |ui| {
-                for (i, s) in SPECIALS.iter().enumerate() {
-                    ui.selectable_value(&mut idx, i, tl!(s));
-                }
-            });
+            craft_ui::ComboBox::from_id_salt("fmt-special").icon(crate::nexus_combo::chevron).selected_text(tl!(SPECIALS[idx.min(4)])).show_ui(
+                ui,
+                |ui| {
+                    for (i, s) in SPECIALS.iter().enumerate() {
+                        ui.selectable_value(&mut idx, i, tl!(s));
+                    }
+                },
+            );
             if idx == 4 {
                 d.format = Format::Mask("999-999".into());
             } else {
@@ -161,7 +178,7 @@ pub(super) fn format_tab(ui: &mut egui::Ui, d: &mut FieldDraft, t: &crate::theme
         }
         Format::Mask(m) => {
             let mut idx = 4usize;
-            craft_ui::ComboBox::from_id_salt("fmt-special").selected_text(tl!(SPECIALS[4])).show_ui(ui, |ui| {
+            craft_ui::ComboBox::from_id_salt("fmt-special").icon(crate::nexus_combo::chevron).selected_text(tl!(SPECIALS[4])).show_ui(ui, |ui| {
                 for (i, s) in SPECIALS.iter().enumerate() {
                     ui.selectable_value(&mut idx, i, tl!(s));
                 }
@@ -220,20 +237,28 @@ pub(super) fn actions_tab(ui: &mut egui::Ui, d: &mut FieldDraft, t: &crate::them
         ui.label(tl!("Select Trigger:"));
         // Editing changes the script of one trigger's action: its trigger and kind stay.
         ui.add_enabled_ui(!editing, |ui| {
-            craft_ui::ComboBox::from_id_salt("action-trigger").selected_text(tl!(a.trigger.label())).width(220.0).show_ui(ui, |ui| {
-                for tr in T::ALL {
-                    ui.selectable_value(&mut a.trigger, tr, tl!(tr.label()));
-                }
-            });
+            craft_ui::ComboBox::from_id_salt("action-trigger")
+                .icon(crate::nexus_combo::chevron)
+                .selected_text(tl!(a.trigger.label()))
+                .width(220.0)
+                .show_ui(ui, |ui| {
+                    for tr in T::ALL {
+                        ui.selectable_value(&mut a.trigger, tr, tl!(tr.label()));
+                    }
+                });
         });
         ui.end_row();
         ui.label(tl!("Select Action:"));
         ui.add_enabled_ui(!editing, |ui| {
-            craft_ui::ComboBox::from_id_salt("action-kind").selected_text(tl!(ACTION_KINDS[a.kind])).width(220.0).show_ui(ui, |ui| {
-                for (i, k) in ACTION_KINDS.iter().enumerate() {
-                    ui.selectable_value(&mut a.kind, i, tl!(k));
-                }
-            });
+            craft_ui::ComboBox::from_id_salt("action-kind")
+                .icon(crate::nexus_combo::chevron)
+                .selected_text(tl!(ACTION_KINDS[a.kind]))
+                .width(220.0)
+                .show_ui(ui, |ui| {
+                    for (i, k) in ACTION_KINDS.iter().enumerate() {
+                        ui.selectable_value(&mut a.kind, i, tl!(k));
+                    }
+                });
         });
         ui.end_row();
         let hint = match a.kind {
@@ -364,7 +389,7 @@ pub(super) fn calculate_tab(ui: &mut egui::Ui, d: &mut FieldDraft, t: &crate::th
     if let Calculate::Simple { op, fields } = &mut d.calculate {
         ui.horizontal(|ui| {
             ui.add_space(24.0);
-            craft_ui::ComboBox::from_id_salt("calc-op").selected_text(tl!(op.label())).show_ui(ui, |ui| {
+            craft_ui::ComboBox::from_id_salt("calc-op").icon(crate::nexus_combo::chevron).selected_text(tl!(op.label())).show_ui(ui, |ui| {
                 for o in CalcOp::ALL {
                     ui.selectable_value(op, o, tl!(o.label()));
                 }

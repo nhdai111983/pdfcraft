@@ -52,7 +52,7 @@ pub(crate) fn label(f: FontFamily) -> String {
 /// A font-family picker; returns true when the user changed it.
 pub(crate) fn picker(ui: &mut egui::Ui, id: &str, family: &mut FontFamily, unicode: bool, width: f32) -> bool {
     let before = *family;
-    craft_ui::ComboBox::from_id_salt(id).selected_text(label(*family)).width(width).show_ui(ui, |ui| {
+    craft_ui::ComboBox::from_id_salt(id).icon(crate::nexus_combo::chevron).selected_text(label(*family)).width(width).show_ui(ui, |ui| {
         for f in families(unicode) {
             ui.selectable_value(family, *f, label(*f)).on_hover_text(match f {
                 FontFamily::Inter => crate::nexus_wps::tx("Embedded in the PDF; draws every Vietnamese letter."),
