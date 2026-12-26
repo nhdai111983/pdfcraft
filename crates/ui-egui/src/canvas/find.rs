@@ -24,6 +24,8 @@ pub struct Find {
     /// Find options (Acrobat's: case-sensitive, whole words only).
     pub case_sensitive: bool,
     pub whole_words: bool,
+    /// NexusOffice: letters match whatever marks they carry ("hoa don" finds "hóa đơn").
+    pub ignore_marks: bool,
     /// Shown in the Search panel (Advanced Search) instead of the find bar.
     pub in_panel: bool,
     /// Find and replace (in Edit text mode): the Replace row shows, with what replaces a match.
@@ -45,6 +47,21 @@ pub(super) enum Follow {
 }
 
 impl Find {
+    /// NexusOffice: the matches on a page, however its accented letters are written. Those to be
+    /// replaced are the ones Replace itself finds.
+    fn matches_on(&self, text: &pdfcraft_render::PageText) -> Vec<Range<usize>> {
+        if self.replacing {
+            return text.find_opts(&self.case_query, self.case_sensitive, self.whole_words);
+        }
+        let query = pdfcraft_engine::nexus_folder_search::Query {
+            text: self.case_query.clone(),
+            case_sensitive: self.case_sensitive,
+            whole_words: self.whole_words,
+            ignore_marks: self.ignore_marks,
+        };
+        pdfcraft_engine::nexus_folder_search::find(text, &query, usize::MAX)
+    }
+
     /// The first match at or after `page`, or the first match when none follows (the search
     /// wraps round the document).
     pub(super) fn first_at_or_after(&self, page: usize) -> Option<usize> {
@@ -91,6 +108,9 @@ impl DocView {
         let f = self.find.get_or_insert_with(Find::default);
         f.in_panel = false;
         f.replacing = true;
+        if std::mem::take(&mut f.ignore_marks) {
+            f.case_query.clear();
+        }
         if f.query.trim().is_empty() {
             f.focus = true;
         } else {
@@ -121,7 +141,7 @@ impl DocView {
         pages.sort();
         for &p in &pages {
             if let Some(text) = self.texts.get(&p) {
-                f.matches.extend(text.find_opts(&f.case_query, f.case_sensitive, f.whole_words).into_iter().map(|r| (p, r)));
+                f.matches.extend(f.matches_on(text).into_iter().map(|r| (p, r)));
             }
         }
         f.matches.sort_by_key(|(p, r)| (*p, r.start));
@@ -146,7 +166,7 @@ impl DocView {
         // this arrival must not pull them back; the choice then becomes theirs to keep.
         let follow = f.follow_page(self.current);
         f.matches.retain(|(p, _)| *p != page);
-        f.matches.extend(text.find_opts(&f.case_query, f.case_sensitive, f.whole_words).into_iter().map(|r| (page, r)));
+        f.matches.extend(f.matches_on(text).into_iter().map(|r| (page, r)));
         f.matches.sort_by_key(|(p, r)| (*p, r.start));
         if let Follow::Active(from) = follow {
             f.current = f.first_at_or_after(from);
@@ -350,15 +370,23 @@ pub(super) fn find_bar(view: &mut DocView, pages: usize, area: Rect, editing: bo
                             if icons::button(ui, "replace", 26.0, find.replacing, &tip).clicked() {
                                 find.replacing = !find.replacing;
                                 find.focus_replace = find.replacing;
+                                // Replace changes only what is written as asked.
+                                if find.replacing && std::mem::take(&mut find.ignore_marks) {
+                                    find.case_query.clear();
+                                }
                             }
                         }
-                        let opts = icons::button(ui, "settings-2", 26.0, find.case_sensitive || find.whole_words, tl!("Find options"));
+                        let opts =
+                            icons::button(ui, "settings-2", 26.0, find.case_sensitive || find.whole_words || find.ignore_marks, tl!("Find options"));
                         egui::Popup::menu(&opts).show(|ui| {
                             let a = ui.add(widgets::checkbox(&mut find.whole_words, tl!("Whole words only"))).changed();
                             let b = ui.add(widgets::checkbox(&mut find.case_sensitive, tl!("Case-sensitive"))).changed();
                             if a || b {
                                 // Search again with the new options.
                                 find.case_query.clear();
+                            }
+                            if !find.replacing {
+                                crate::nexus_folder_search::find_options(ui, find);
                             }
                         });
                         if icons::button(ui, "x", 26.0, false, tl!("Close (Esc)")).clicked() {

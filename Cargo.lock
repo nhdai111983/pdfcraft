@@ -4813,6 +4813,7 @@ dependencies = [
  "craft-image-codecs",
  "craft-tiff",
  "getrandom 0.4.3",
+ "icu_normalizer",
  "icu_properties",
  "idna",
  "image",

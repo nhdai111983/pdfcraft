@@ -277,6 +277,10 @@ impl Automation {
     /// `stop_at_limit` drops that lookahead: the search ends at the `limit`th match, so a lone match
     /// never sends it to the end of the document, and `next` is only where to resume (#5328).
     pub(crate) fn text_find(&mut self, a: &Args) -> Result<Value> {
+        // NexusOffice: a folder's PDFs instead of an open document.
+        if a.opt_str("folder")?.is_some() {
+            return self.nexus_folder_find(a);
+        }
         self.text_find_with(a, &mut extract_parallel)
     }
 
@@ -288,6 +292,7 @@ impl Automation {
         let doc = self.doc(a)?;
         let (id, n) = (doc.id, doc.info.pages.len());
         let query = a.str("query")?;
+        let wanted = crate::nexus_folder_find::query(a)?;
         let limit = usize::try_from(a.opt_int("limit")?.unwrap_or(500).max(1)).unwrap_or(usize::MAX);
         let start = match a.opt_int("start_page")? {
             None => 0,
@@ -326,7 +331,7 @@ impl Automation {
                 // One extra match proves that the caller needs a continuation. Include skipped
                 // matches on the starting page when bounding the temporary per-page result.
                 let needed = limit.saturating_sub(matches.len()).saturating_add(skip_here).saturating_add(usize::from(!stop_at_limit));
-                for (k, r) in text.find_opts_limited(query, false, false, needed).into_iter().enumerate().skip(skip_here) {
+                for (k, r) in pdfcraft_engine::nexus_folder_search::find(&text, &wanted, needed).into_iter().enumerate().skip(skip_here) {
                     if matches.len() == limit {
                         next = Some(json!({ "start_page": p + 1, "skip": k }));
                         break 'search;

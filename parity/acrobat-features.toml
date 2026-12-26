@@ -1479,7 +1479,7 @@ status = "partial"
 commands = ["edit.advanced_search"]
 tools = ["text_find"]
 evidence = ["crates/ui-egui/tests/it/viewer.rs::advanced_search_lists_results_with_context"]
-notes = "in the current document, as a side panel; searching other open documents, folders and indexes is still to come"
+notes = "in the current document, as a side panel, and in a folder (view.search-folder); searching other open documents and indexes is still to come"
 
 [[feature]]
 id = "view.search-folder"
@@ -1487,11 +1487,11 @@ title = "Search all PDFs in a folder"
 area = "B"
 tier = "P1"
 milestone = "M12"
-status = "planned"
-commands = []
-tools = []
-evidence = []
-notes = ""
+status = "shipped"
+commands = ["edit.find_in_folder"]
+tools = ["text_find"]
+evidence = ["crates/engine/src/nexus_folder_search/tests.rs::matches_are_listed_by_file_with_their_page_and_words_around", "crates/automation/tests/it/nexus_folder_find.rs::a_folder_is_searched_and_what_was_left_out_is_said", "crates/ui-egui/src/nexus_folder_search_tests.rs::a_result_opens_its_file_at_the_match"]
+notes = "Edit ▸ Search in a folder… (also from the find bar and Search panel): matches by file with page and context as they are found, progress and Stop; files not searched are listed with the reason. No index is kept."
 
 [[feature]]
 id = "view.search-boolean"
