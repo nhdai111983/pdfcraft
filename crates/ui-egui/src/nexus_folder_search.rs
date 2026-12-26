@@ -647,7 +647,8 @@ fn options(ui: &mut egui::Ui, boxes: &mut [(&mut bool, &str)]) -> bool {
             used += side + widgets::text_width(ui, label, &font) + gap;
             used - gap <= room
         });
-        let (line, others) = std::mem::take(&mut rest).split_at_mut(fit.count().max(1));
+        let fit = fit.count().max(1);
+        let (line, others) = std::mem::take(&mut rest).split_at_mut(fit);
         ui.horizontal(|ui| {
             for (on, label) in line {
                 changed |= ui.add(widgets::checkbox(on, *label)).changed();
