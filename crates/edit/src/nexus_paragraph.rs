@@ -266,11 +266,29 @@ fn shift(doc: &mut Document, page: usize, objects: &[EditableObject], down: f64)
     Ok(())
 }
 
+/// The width of paragraph `at` when `text` makes a list of it and none of its rows wrapped: its box
+/// is as wide as its widest row, which has to stay whole beside its mark where there is room.
+fn list_width(blocks: &[TextBlock], at: usize, text: &str, style: &BlockStyle, crop: [f64; 4]) -> Option<f64> {
+    let block = blocks.get(at).filter(|b| upright(b) && style.hanging)?;
+    let marks = |text: &str| text.split('\n').map(|row| crate::nexus_list::lead(row).chars().count()).max().unwrap_or(0);
+    let more = marks(text).saturating_sub(marks(&block.editor_text));
+    if more == 0 || joins(block).iter().any(Option::is_some) {
+        return None;
+    }
+    // Digits, dots, bullets and spaces are all narrower than this.
+    let mark = more as f64 * 0.65 * style.size.unwrap_or(block.size);
+    let beside = |b: &&TextBlock| b.rect[0] >= block.rect[2] && b.rect[1] < block.rect[3] && block.rect[1] < b.rect[3];
+    let edge = blocks.iter().filter(beside).map(|b| b.rect[0]).fold(crop[2], f64::min) - block.size;
+    let own = block.rect[2] - block.rect[0];
+    let width = (own + mark).min(edge - block.rect[0]);
+    (width > own).then_some(width)
+}
+
 /// Rewrites paragraph `at` as [`rewrite_block`] does, with [`BlockStyle::space_before`] and
 /// [`BlockStyle::space_after`], and with what stands under it moved to keep its distance
 /// ([`BlockStyle::push`]). All or nothing.
 pub fn rewrite(doc: &mut Document, page: usize, at: usize, text: Option<&str>, style: &BlockStyle) -> Result<(), EditError> {
-    let plain = style.of_the_text();
+    let mut plain = style.of_the_text();
     let lines = text_lines(doc, page)?;
     let blocks = text_blocks(doc, page)?;
     let block =
@@ -286,6 +304,8 @@ pub fn rewrite(doc: &mut Document, page: usize, at: usize, text: Option<&str>, s
     let unchanged =
         plain == BlockStyle::default() && text.is_none_or(|t| [&block.editor_text, &block.text, &block.reflow_text].iter().any(|own| *own == t));
     let text = rows.as_deref().or(text);
+    let crop = pdfcraft_model::pages(doc).get(page).map(|p| p.crop(doc)).ok_or(EditError::NoSuchPage(page))?;
+    plain.width = plain.width.or_else(|| list_width(&blocks, at, text?, style, crop));
     if !upright(block) || style.offset.is_some_and(|[_, dy]| dy != 0.0) {
         if asked {
             return Err(EditError::Invalid("the space around turned or moved text can't be set".into()));
@@ -304,7 +324,6 @@ pub fn rewrite(doc: &mut Document, page: usize, at: usize, text: Option<&str>, s
     let under = bands(block, at, &objects);
     let room = under.first().map_or(f64::INFINITY, |b| block.rect[1] - b.top);
     let needed = formatted || (grown > STEP && room - grown < -0.05 * block.size);
-    let crop = pdfcraft_model::pages(doc).get(page).map(|p| p.crop(doc)).ok_or(EditError::NoSuchPage(page))?;
     let rules = page_rules(doc, page).unwrap_or_default();
     let pushed = if needed { push(block, under, &rules, crop, down) } else { Push::Move(Vec::new()) };
     let moving = match pushed {
