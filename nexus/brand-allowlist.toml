@@ -108,7 +108,7 @@ reason = "Khoá catalog trong tl!/notify_fmt/notify_tr: tra qua i18n::tr() nên 
 
 [[allow]]
 path = "crates/engine/src/nexus.rs"
-pattern = '("NexusOffice (is developed from|được phát triển dựa trên)[^"]*"|"Copyright \(c\) the PdfCraft contributors\. MIT OR Apache-2\.0\.")'
+pattern = '("Nexus Offices (is developed from|được phát triển dựa trên)[^"]*"|"Copyright \(c\) the PdfCraft contributors\. MIT OR Apache-2\.0\.")'
 reason = "Câu ghi công ArtCraft/PdfCraft (en/vi) và thông báo bản quyền upstream trong About"
 
 [[allow]]
