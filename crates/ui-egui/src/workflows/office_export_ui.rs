@@ -158,7 +158,7 @@ impl PdfCraftApp {
             return picked;
         }
         let interface = crate::i18n::Lang::from_pref(&self.language).code().to_string();
-        first_language(Some(self.ocr_draft.language.as_str()).filter(|_| !self.ocr_draft.language_auto), &interface, &offered())
+        first_language((!self.ocr_draft.language_auto).then_some(self.ocr_draft.language.as_str()), &interface, &offered())
     }
 
     /// Ask about the scanned pages of `id` before exporting it, when it has any and an engine may
