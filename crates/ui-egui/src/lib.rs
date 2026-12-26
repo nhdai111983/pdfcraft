@@ -39,6 +39,7 @@ mod commands;
 pub mod control;
 mod menus;
 pub mod nexus;
+mod nexus_align_ui;
 pub mod nexus_backstage;
 mod nexus_button_row;
 mod nexus_combo;

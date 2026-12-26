@@ -1367,6 +1367,18 @@ pub(crate) fn paragraph_ops(doc: &Document, page: usize, indexes: &[usize], edit
     }
     let lines = text_lines(doc, page)?;
     let blocks = group_blocks(&lines);
+    add_paragraph_ops(&mut selected, &lines, &blocks, indexes, editable)?;
+    Ok(selected)
+}
+
+/// [`paragraph_ops`] among the page's `lines` and `blocks`, added to `selected`.
+fn add_paragraph_ops(
+    selected: &mut std::collections::BTreeSet<usize>,
+    lines: &[TextLine],
+    blocks: &[TextBlock],
+    indexes: &[usize],
+    editable: bool,
+) -> Result<(), EditError> {
     for index in indexes {
         let b = blocks.get(*index).ok_or_else(|| EditError::Invalid("a selected paragraph no longer exists".into()))?;
         for line in &b.lines {
@@ -1377,7 +1389,7 @@ pub(crate) fn paragraph_ops(doc: &Document, page: usize, indexes: &[usize], edit
             selected.extend(l.ops.iter().copied());
         }
     }
-    Ok(selected)
+    Ok(())
 }
 
 /// Where each text-showing operator of `ops` (a page's joined operators, drawn with `resources`)
@@ -1392,86 +1404,106 @@ pub(crate) fn show_starts(doc: &Document, ops: &[Op], resources: &Dict) -> Resul
 /// restore both advances and rise. The PDF reader advances the original glyph bytes itself:
 /// no approximate font metrics are used to position following, unselected text (§9.4.4).
 pub(crate) fn translate_blocks(doc: &mut Document, page: usize, indexes: &[usize], offset: [f64; 2]) -> Result<(), EditError> {
-    if indexes.is_empty() {
-        return Ok(());
-    }
-    let p = page_dict(doc, page)?;
-    let streams = content_streams(doc, &p.dict)?;
-    let selected = paragraph_ops(doc, page, indexes, true)?;
-    let res = p.dict.get(b"Resources").map(|r| doc.resolve(r)).and_then(|r| r.as_dict().cloned()).unwrap_or_default();
-    let fonts = res.get(b"Font").map(|r| doc.resolve(r)).and_then(|r| r.as_dict().cloned()).unwrap_or_default();
-    let pieces = joined(&streams);
-    let ops = pieces.parse().ops;
-    let shown = interpret(doc, &ops, &res, &mut HashMap::new(), &mut Carry::new(), None, None)?;
-    let mut patches = HashMap::new();
-    // Keep full precision: a tiny rounded text-space change can be magnified by a CTM,
-    // and restoring rise/spacing must not alter following unselected text.
-    let n = Object::Real;
-    for s in shown.into_iter().filter(|s| selected.contains(&s.op)) {
-        if !(0..=3).contains(&s.state.render_mode) {
-            return Err(EditError::Invalid("text used as a clipping path cannot be moved in a group".into()));
+    TextBlock::translate_each(doc, page, &[(indexes.to_vec(), offset)])
+}
+
+impl TextBlock {
+    /// [`translate_blocks`], each group of paragraphs by an offset of its own, at once: the paragraphs
+    /// are found on the page as it is, which moving one of them could make read differently.
+    pub(crate) fn translate_each(doc: &mut Document, page: usize, groups: &[(Vec<usize>, [f64; 2])]) -> Result<(), EditError> {
+        if groups.iter().all(|(indexes, _)| indexes.is_empty()) {
+            return Ok(());
         }
-        let font = fonts
-            .get(&s.font)
-            .map(|f| doc.resolve(f))
-            .and_then(|f| f.as_dict().cloned())
-            .ok_or_else(|| EditError::Invalid("a selected paragraph has no font".into()))?;
-        if vertical_encoding(doc, &font)? {
-            return Err(EditError::Invalid("vertical text cannot be moved in a group".into()));
-        }
-        let inverse = s.tm.then(&s.state.ctm).invert().ok_or_else(|| EditError::Invalid("a selected paragraph has no area".into()))?;
-        let [a, b, c, d, _, _] = inverse.0;
-        let (dx, dy) = (a * offset[0] + c * offset[1], b * offset[0] + d * offset[1]);
-        let denominator = s.state.size * s.state.scale;
-        let shift = if dx == 0.0 {
-            0.0
-        } else if denominator.abs() > 1e-12 {
-            -1000.0 * dx / denominator
-        } else {
-            return Err(EditError::Invalid("a selected paragraph has no horizontal advance".into()));
-        };
-        let rise = s.state.rise + dy;
-        if ![shift, rise, dx, dy].iter().all(|v| v.is_finite() && v.abs() <= 1e12) {
-            return Err(EditError::Invalid("the paragraph move is too large".into()));
-        }
-        let original = ops.get(s.op).ok_or_else(|| EditError::Invalid("a selected text operation is missing".into()))?;
-        let mut replacement = Vec::new();
-        let show = if original.is("'") || original.is("\"") {
-            if original.is("\"") {
-                let spacing = original
-                    .operands
-                    .get(..2)
-                    .filter(|a| a.iter().all(|o| o.as_f64().is_some()))
-                    .ok_or_else(|| EditError::Invalid("a text operation has invalid spacing".into()))?;
-                for (operator, operand) in ["Tw", "Tc"].into_iter().zip(spacing) {
-                    replacement.push(Op::new(operator, vec![operand.clone()]));
+        let p = page_dict(doc, page)?;
+        let streams = content_streams(doc, &p.dict)?;
+        let lines = text_lines(doc, page)?;
+        let blocks = group_blocks(&lines);
+        let mut selected = HashMap::new();
+        for (indexes, offset) in groups {
+            let mut of_group = std::collections::BTreeSet::new();
+            add_paragraph_ops(&mut of_group, &lines, &blocks, indexes, true)?;
+            for op in of_group {
+                if selected.insert(op, *offset).is_some_and(|other| other != *offset) {
+                    return Err(EditError::Invalid("texts drawn as one cannot be moved apart".into()));
                 }
             }
-            replacement.push(Op::new("T*", vec![]));
-            Op::new("Tj", vec![original.operands.last().cloned().ok_or_else(|| EditError::Invalid("a text operation has no string".into()))?])
-        } else {
-            original.clone()
-        };
-        if dy != 0.0 {
-            replacement.push(Op::new("Ts", vec![n(rise)]));
         }
-        if shift != 0.0 {
-            replacement.push(Op::new("TJ", vec![Object::Array(vec![n(shift)])]));
+        let res = p.dict.get(b"Resources").map(|r| doc.resolve(r)).and_then(|r| r.as_dict().cloned()).unwrap_or_default();
+        let fonts = res.get(b"Font").map(|r| doc.resolve(r)).and_then(|r| r.as_dict().cloned()).unwrap_or_default();
+        let pieces = joined(&streams);
+        let ops = pieces.parse().ops;
+        let shown = interpret(doc, &ops, &res, &mut HashMap::new(), &mut Carry::new(), None, None)?;
+        let mut patches = HashMap::new();
+        // Keep full precision: a tiny rounded text-space change can be magnified by a CTM,
+        // and restoring rise/spacing must not alter following unselected text.
+        let n = Object::Real;
+        for s in shown {
+            let Some(offset) = selected.get(&s.op) else { continue };
+            if !(0..=3).contains(&s.state.render_mode) {
+                return Err(EditError::Invalid("text used as a clipping path cannot be moved in a group".into()));
+            }
+            let font = fonts
+                .get(&s.font)
+                .map(|f| doc.resolve(f))
+                .and_then(|f| f.as_dict().cloned())
+                .ok_or_else(|| EditError::Invalid("a selected paragraph has no font".into()))?;
+            if vertical_encoding(doc, &font)? {
+                return Err(EditError::Invalid("vertical text cannot be moved in a group".into()));
+            }
+            let inverse = s.tm.then(&s.state.ctm).invert().ok_or_else(|| EditError::Invalid("a selected paragraph has no area".into()))?;
+            let [a, b, c, d, _, _] = inverse.0;
+            let (dx, dy) = (a * offset[0] + c * offset[1], b * offset[0] + d * offset[1]);
+            let denominator = s.state.size * s.state.scale;
+            let shift = if dx == 0.0 {
+                0.0
+            } else if denominator.abs() > 1e-12 {
+                -1000.0 * dx / denominator
+            } else {
+                return Err(EditError::Invalid("a selected paragraph has no horizontal advance".into()));
+            };
+            let rise = s.state.rise + dy;
+            if ![shift, rise, dx, dy].iter().all(|v| v.is_finite() && v.abs() <= 1e12) {
+                return Err(EditError::Invalid("the paragraph move is too large".into()));
+            }
+            let original = ops.get(s.op).ok_or_else(|| EditError::Invalid("a selected text operation is missing".into()))?;
+            let mut replacement = Vec::new();
+            let show = if original.is("'") || original.is("\"") {
+                if original.is("\"") {
+                    let spacing = original
+                        .operands
+                        .get(..2)
+                        .filter(|a| a.iter().all(|o| o.as_f64().is_some()))
+                        .ok_or_else(|| EditError::Invalid("a text operation has invalid spacing".into()))?;
+                    for (operator, operand) in ["Tw", "Tc"].into_iter().zip(spacing) {
+                        replacement.push(Op::new(operator, vec![operand.clone()]));
+                    }
+                }
+                replacement.push(Op::new("T*", vec![]));
+                Op::new("Tj", vec![original.operands.last().cloned().ok_or_else(|| EditError::Invalid("a text operation has no string".into()))?])
+            } else {
+                original.clone()
+            };
+            if dy != 0.0 {
+                replacement.push(Op::new("Ts", vec![n(rise)]));
+            }
+            if shift != 0.0 {
+                replacement.push(Op::new("TJ", vec![Object::Array(vec![n(shift)])]));
+            }
+            replacement.push(show);
+            if shift != 0.0 {
+                replacement.push(Op::new("TJ", vec![Object::Array(vec![n(-shift)])]));
+            }
+            if dy != 0.0 {
+                replacement.push(Op::new("Ts", vec![n(s.state.rise)]));
+            }
+            patches.insert(s.op, replacement);
         }
-        replacement.push(show);
-        if shift != 0.0 {
-            replacement.push(Op::new("TJ", vec![Object::Array(vec![n(-shift)])]));
+        if patches.len() != selected.len() {
+            return Err(EditError::Invalid("a selected text operation cannot be moved".into()));
         }
-        if dy != 0.0 {
-            replacement.push(Op::new("Ts", vec![n(s.state.rise)]));
-        }
-        patches.insert(s.op, replacement);
+        let data = splice(&pieces, &ops, |i| patches.remove(&i).map_or((Vec::new(), true), |v| (v, false)));
+        let contents = rewritten_contents(doc, &streams, data)?;
+        doc.update_dict(p.obj, |d| d.set(b"Contents".to_vec(), contents))?;
+        Ok(())
     }
-    if patches.len() != selected.len() {
-        return Err(EditError::Invalid("a selected text operation cannot be moved".into()));
-    }
-    let data = splice(&pieces, &ops, |i| patches.remove(&i).map_or((Vec::new(), true), |v| (v, false)));
-    let contents = rewritten_contents(doc, &streams, data)?;
-    doc.update_dict(p.obj, |d| d.set(b"Contents".to_vec(), contents))?;
-    Ok(())
 }

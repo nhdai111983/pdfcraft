@@ -11809,6 +11809,44 @@ fn mixed_objects_move_through_tools_with_generation_and_one_undo() {
     assert!(page_text(&mut a, reopened)[0].contains("Added label"));
 }
 
+/// Edit a PDF ▸ Align and distribute headlessly: text and added content line up as one step, even
+/// gaps keep the outermost, and what can't be arranged changes nothing.
+#[test]
+fn objects_align_and_distribute_through_tools() {
+    let dir = workdir("object-arrange");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_open", json!({"path":"a.pdf"}))["doc"].as_u64().unwrap();
+    for rect in [[20, 20, 130, 45], [60, 100, 200, 125], [90, 300, 150, 325]] {
+        ok(&mut a, "page_add_text", json!({"doc":doc,"page":1,"text":"Nhãn đã thêm","rect":rect}));
+    }
+    let rects = |a: &mut Automation| -> Vec<Vec<f64>> {
+        let listed = ok(a, "object_list", json!({"doc":doc,"page":1}));
+        listed["objects"].as_array().unwrap().iter().map(|o| o["rect"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect()).collect()
+    };
+    let before = rects(&mut a);
+    ok(&mut a, "object_move", json!({"doc":doc,"page":1,"all":true,"arrange":"right"}));
+    let after = rects(&mut a);
+    let edge = before.iter().map(|r| r[2]).fold(f64::MIN, f64::max);
+    assert!(after.iter().all(|r| (r[2] - edge).abs() < 0.05), "{after:?}");
+    assert!(before.iter().zip(&after).all(|(b, a)| (b[1] - a[1]).abs() < 0.05), "only sideways: {after:?}");
+    assert_eq!(ok(&mut a, "object_move", json!({"doc":doc,"page":1,"all":true,"arrange":"right"}))["moved"], 0);
+    ok(&mut a, "edit_undo", json!({"doc":doc}));
+    assert_eq!(rects(&mut a), before, "one step");
+
+    ok(&mut a, "object_move", json!({"doc":doc,"page":1,"all":true,"arrange":"distribute_vertical"}));
+    let mut spread = rects(&mut a);
+    spread.sort_by(|x, y| x[1].total_cmp(&y[1]));
+    let gaps: Vec<f64> = spread.windows(2).map(|w| w[1][1] - w[0][3]).collect();
+    assert!(gaps.iter().all(|g| (g - gaps[0]).abs() < 0.05), "{gaps:?}");
+    for args in [
+        json!({"doc":doc,"page":1,"all":true,"arrange":"diagonal"}),
+        json!({"doc":doc,"page":1,"all":true,"arrange":"left","offset":[1,1]}),
+        json!({"doc":doc,"page":1,"objects":[{"kind":"added","index":1}],"arrange":"left"}),
+    ] {
+        assert!(a.call("object_move", &args).is_err(), "{args}");
+    }
+}
+
 /// Edit a PDF's ⌘A, ⌘C / ⌘X and ⌘V headlessly: every object of a page copied, pasted into
 /// another document and onto its own page (stepped down and right), and cut as one undo step.
 #[test]

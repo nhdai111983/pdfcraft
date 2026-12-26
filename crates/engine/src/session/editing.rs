@@ -759,11 +759,15 @@ fn edit_notices(edit: &Edit, prev: &pdfcraft_cos::Document, next: &pdfcraft_cos:
             notices.push(EditNotice::BackdropsLeftOff { pages });
         }
     }
-    if let Edit::EditTextBlock { page, style, .. } = edit
-        && style.push
-        && guard(|| pdfcraft_edit::nexus_paragraph::covers(prev, next, *page)).unwrap_or_default()
+    let covering = match edit {
+        Edit::EditTextBlock { page, style, .. } if style.push => Some(*page),
+        Edit::Batch { edits, .. } => crate::nexus_align::moved_page(edits),
+        _ => None,
+    };
+    if let Some(page) = covering
+        && guard(|| pdfcraft_edit::nexus_paragraph::covers(prev, next, page)).unwrap_or_default()
     {
-        notices.push(EditNotice::TextCovers { page: *page });
+        notices.push(EditNotice::TextCovers { page });
     }
     notices
 }
