@@ -42,6 +42,7 @@ pub mod nexus;
 pub mod nexus_backstage;
 mod nexus_button_row;
 pub mod nexus_errors;
+mod nexus_icons;
 mod nexus_installed_font;
 mod nexus_office_export;
 pub mod nexus_save_prompt;
