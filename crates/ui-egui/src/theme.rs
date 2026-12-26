@@ -92,7 +92,7 @@ impl Tokens {
                 titlebar: Color32::from_rgb(0xE9, 0xED, 0xF2),
                 chrome: Color32::from_rgb(0xF8, 0xFA, 0xFC),
                 panel: Color32::from_rgb(0xF8, 0xFA, 0xFC),
-                pasteboard: Color32::from_rgb(0xF1, 0xF5, 0xF9),
+                pasteboard: Color32::from_rgb(0xE9, 0xED, 0xF2),
                 card: Color32::from_rgb(0xFF, 0xFF, 0xFF),
                 border: Color32::from_rgb(0xCB, 0xD5, 0xE1),
                 divider: Color32::from_rgb(0xE2, 0xE8, 0xF0),
@@ -689,6 +689,9 @@ pub fn apply(ctx: &egui::Context, kind: ThemeKind) {
         s.spacing.item_spacing = egui::vec2(8.0, 6.0);
         s.spacing.button_padding = egui::vec2(10.0, 5.0);
         s.spacing.menu_margin = egui::Margin::same(6);
+        // NexusOffice: a thin rail and a round handle, as in every NexusOffice app.
+        s.visuals.handle_shape = egui::style::HandleShape::Circle;
+        s.spacing.slider_rail_height = 4.0;
         s.spacing.scroll.bar_width = 8.0;
         s.spacing.scroll.floating = true;
         s.spacing.scroll.floating_width = 3.0;
