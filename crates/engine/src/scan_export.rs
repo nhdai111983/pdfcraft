@@ -422,12 +422,10 @@ fn number_in(image: &OcrImage, rect: [f64; 4], size: f64, engine: &dyn Recognize
     let (w, h) = (image.width(), image.height());
     let cell = crate::ocr::crop(image, px(rect[0], w), px(rect[1], h), px(rect[2].ceil(), w), px(rect[3].ceil(), h))?;
     let to_size = (REREAD_SIZE / size.max(1.0)).clamp(0.25, 4.0);
-    // Digits look alike in every language; English data is the lightest that has them.
-    let language = languages.split('+').find(|l| *l == "en").unwrap_or(languages).to_string();
     let readings = [(1.0, Shows::Line), (1.5, Shows::Number), (2.0, Shows::Number)].map(|(times, shows)| {
         let words = resized(&cell, to_size * times)
             .and_then(|i| framed(&i))
-            .and_then(|i| engine.recognize(&i, &RecognizeOptions { language: language.clone(), shows }))
+            .and_then(|i| engine.recognize(&i, &RecognizeOptions { language: languages.to_string(), shows }))
             .unwrap_or_default();
         let mut words = words.into_iter().flat_map(|l| l.words);
         match (words.next(), words.next()) {
