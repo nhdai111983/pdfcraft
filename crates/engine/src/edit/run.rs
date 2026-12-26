@@ -1159,7 +1159,7 @@ pub(crate) fn run_edit(doc: &mut pdfcraft_cos::Document, edit: &Edit, cx: &mut E
 fn run_batch(doc: &mut pdfcraft_cos::Document, edits: &[Edit], cx: &mut EditCtx) -> Result<(), EditError> {
     // NexusOffice: objects moved apart or together, all named as the page has them now.
     if let Some(moved) = crate::nexus_align::run_moves(doc, edits) {
-        return moved;
+        return Ok(moved?);
     }
     // A form-script event runs on its own: in a batch, its scripts and those the batch's
     // value edits run afterwards (change, exit) would interleave, an exit running twice.

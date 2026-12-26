@@ -168,7 +168,7 @@ mod tests {
         for turned in [false, true] {
             let mut s = Session::new();
             let bytes = s.create_from_text("Letter", "One.\n\nĐoạn thứ hai.\n\nThe third paragraph.").unwrap();
-            let id = s.open_bytes("a.pdf", None, bytes.as_ref().clone()).unwrap();
+            let id = s.open("a.pdf", None, bytes, None).unwrap();
             if turned {
                 s.apply(id, Edit::RotatePages { pages: vec![0], degrees: 90 }).unwrap();
             }
