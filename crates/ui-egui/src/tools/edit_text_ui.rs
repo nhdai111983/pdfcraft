@@ -227,15 +227,51 @@ pub struct Extras {
     pub line_spacing: f64,
     pub char_spacing: f64,
     pub scale: f64,
+    /// Points between the paragraph and its neighbours, beyond the usual line step.
+    pub space_before: f64,
+    pub space_after: f64,
 }
 
 impl Default for Extras {
     fn default() -> Self {
-        Extras { underline: false, line_spacing: 0.0, char_spacing: 0.0, scale: 100.0 }
+        Extras { underline: false, line_spacing: 0.0, char_spacing: 0.0, scale: 100.0, space_before: 0.0, space_after: 0.0 }
     }
 }
 
 impl LineEditor {
+    /// An editor on paragraph `block` of `page`, as a click there opens it.
+    #[cfg(test)]
+    pub(crate) fn on(doc: &pdfcraft_engine::Document, page: usize, block: usize) -> Option<LineEditor> {
+        let l = doc.text_blocks(page).get(block).cloned()?;
+        let mut ed = LineEditor {
+            selection: None,
+            font_resource: None,
+            page,
+            block,
+            text: l.editor_text.clone(),
+            original: l.editor_text.clone(),
+            rect: Rect::NOTHING,
+            source_rect: l.rect.map(|v| v as f32),
+            multiline: l.rows.len() > 1,
+            fonts: BTreeMap::new(),
+            overflow: false,
+            max_width: 400.0,
+            size: l.size as f32,
+            focus: true,
+            had_focus: false,
+            look: look_of(&l),
+            look0: look_of(&l),
+            source: Some((l, doc.text_lines(page))),
+            family_chosen: false,
+            size_chosen: false,
+            extras: Extras::default(),
+            extras0: Extras::default(),
+            typing_from: None,
+        };
+        ed.measured(&doc.paragraph_spacing(page, block));
+        Some(ed)
+    }
+
     /// What Format text's font list shows: the chosen page font, a standard family picked
     /// instead, or the paragraph's own font (its `/BaseFont` without the subset tag).
     pub(crate) fn font_shown(&self, sources: &[(String, String)]) -> String {
@@ -329,7 +365,16 @@ impl LineEditor {
                 scale: style.scale.take(),
             });
         }
+        let invisible = self.source.as_ref().is_some_and(|(b, _)| b.invisible);
+        crate::nexus_paragraph_ui::complete(self, &self.extras0, &mut style, invisible);
         style
+    }
+
+    /// The spacing the paragraph has on its page now is what the next change starts from.
+    pub(crate) fn measured(&mut self, at: &pdfcraft_engine::ParagraphSpacing) {
+        crate::nexus_paragraph_ui::measure(self, at);
+        self.look0 = self.look.clone();
+        self.extras0 = self.extras;
     }
 
     /// The editor wasn't drawn for a frame (embedded: the window's fonts were being installed
@@ -655,7 +700,7 @@ fn open_editor(cx: PageToolContext<'_>, lines: &[pdfcraft_engine::TextBlock], bo
     // page's right edge, a multi-line paragraph rewraps to its own width.
     let right = xf.rect.right().min(view.viewport_rect().right()) - 6.0;
     let max_width = if l.rows.len() == 1 { (right - b.left()).max(b.width()) } else { b.width() };
-    view.line_editor = Some(LineEditor {
+    let mut ed = LineEditor {
         selection: None,
         font_resource: None,
         page,
@@ -679,7 +724,9 @@ fn open_editor(cx: PageToolContext<'_>, lines: &[pdfcraft_engine::TextBlock], bo
         extras: Extras::default(),
         extras0: Extras::default(),
         typing_from: None,
-    });
+    };
+    ed.measured(&doc.paragraph_spacing(page, block));
+    view.line_editor = Some(ed);
 }
 
 /// What Edit text's paragraphs are told on one page.
@@ -775,7 +822,12 @@ pub(crate) fn page_input(cx: PageToolContext<'_>, lines: &[pdfcraft_engine::Text
                 // edge) moves the paragraph with it.
                 let width = (l.rect[2] - l.rect[0]) + (to[2] - to[0]) - (from[2] - from[0]);
                 let shift = to[0] - from[0];
-                let style = pdfcraft_engine::BlockStyle { width: Some(width), offset: (shift != 0.0).then_some([shift, 0.0]), ..Default::default() };
+                let style = pdfcraft_engine::BlockStyle {
+                    width: Some(width),
+                    offset: (shift != 0.0).then_some([shift, 0.0]),
+                    push: !l.invisible,
+                    ..Default::default()
+                };
                 // `editor_text` has a newline for every visual row, so a wrap would come back as a
                 // hard break and a wider box would not reflow it. `reflow_text` rejoins a wrap
                 // and keeps a newline that was typed.

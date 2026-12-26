@@ -104,6 +104,9 @@ pub enum EditNotice {
     /// said the file conforms to PDF/A or PDF/UA: each claim was written back in a packet of its
     /// own, or lost (see [`RedactionIdentification`](crate::RedactionIdentification)).
     RedactionIdentification(pdfcraft_redact::Identification),
+    /// Text typed in a paragraph on this page (0-based) now covers what stands below it, which had
+    /// nowhere to go, or runs off the page.
+    TextCovers { page: usize },
 }
 
 /// The standards whose identification `id` has as `claim`: "PDF/A", "PDF/UA" or both, joined.
@@ -125,6 +128,9 @@ impl std::fmt::Display for EditNotice {
                 )
             }
             EditNotice::RedactionElsewhere(e) => elsewhere_text(e, f),
+            EditNotice::TextCovers { page } => {
+                write!(f, "the text on page {} now covers what stands below it or runs off the page", page.saturating_add(1))
+            }
             EditNotice::RedactionIdentification(id) => {
                 use pdfcraft_redact::Claim;
                 write!(f, "the document's XMP metadata held the redacted text and was removed")?;
@@ -362,6 +368,12 @@ impl Document {
     /// Edit a PDF ▸ Edit text: the paragraphs on `page` (0-based).
     pub fn text_blocks(&self, page: usize) -> Vec<pdfcraft_edit::TextBlock> {
         self.editor.as_ref().and_then(|e| e.text_blocks(page).ok()).map(|b| b.as_ref().clone()).unwrap_or_default()
+    }
+
+    /// How paragraph `block` on `page` stands among the others: its line spacing and the space
+    /// around it.
+    pub fn paragraph_spacing(&self, page: usize, block: usize) -> pdfcraft_edit::nexus_paragraph::Spacing {
+        pdfcraft_edit::nexus_paragraph::spacing(&self.text_blocks(page), &self.text_lines(page), block)
     }
 
     /// Saved measurement annotations, calculated from their geometry and PDF scales, plus

@@ -449,12 +449,21 @@ impl PdfCraftApp {
     /// Apply the open paragraph's formatting as one change; the paragraph stays open.
     pub(crate) fn apply_line_format(&mut self, index: usize, mut ed: crate::edit_text_ui::LineEditor, ctx: Option<&egui::Context>) {
         let edit = pdfcraft_engine::Edit::EditTextBlock { page: ed.page, block: ed.block, text: ed.text.clone(), style: ed.style() };
+        let words = |t: &str| t.split_whitespace().collect::<String>();
+        let (said, place) = (words(&ed.text), ed.block);
         if self.apply_edit(edit) {
             ed.applied();
+            if let Some(doc) = self.session.get(self.views[index].id) {
+                // What stands around it can have moved, and the page's paragraphs been numbered anew.
+                let blocks = doc.text_blocks(ed.page);
+                let same = |i: &usize| blocks.get(*i).is_some_and(|b| words(&b.text) == said || words(&b.editor_text) == said);
+                ed.block = Some(place).filter(same).or_else(|| (0..blocks.len()).find(same)).unwrap_or(place);
+            }
             if let Some(doc) = self.session.get(self.views[index].id)
                 && let Some(block) = doc.text_blocks(ed.page).get(ed.block)
             {
                 ed.refresh_source(block, doc.text_lines(ed.page));
+                ed.measured(&doc.paragraph_spacing(ed.page, ed.block));
                 if let Some(ctx) = ctx {
                     ed.fonts = crate::edit_text_ui::install_source_fonts(ctx, doc, ed.page);
                 }

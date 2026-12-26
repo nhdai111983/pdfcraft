@@ -505,6 +505,16 @@ const ROWS: &[(&str, &str)] = &[
     ("IBAN Numbers", "Số IBAN"),
     // Replace: characters the paragraph's font lacks were drawn in another font.
     ("{n} drawn partly in a stand-in font ({fonts})", "{n} chỗ có chữ vẽ bằng phông thay thế ({fonts})"),
+    // Format text: spacing of a paragraph (nexus_paragraph_ui.rs).
+    ("Line spacing, × font size", "Giãn dòng, × cỡ chữ"),
+    ("Before", "Trước"),
+    ("After", "Sau"),
+    ("Space before", "Khoảng cách trước đoạn"),
+    ("Space after", "Khoảng cách sau đoạn"),
+    (
+        "The text on page {page} now covers what stands below it or runs off the page. Undo, shorten it or make it smaller.",
+        "Chữ ở trang {page} đang đè lên nội dung bên dưới hoặc chạy ra ngoài trang. Hãy hoàn tác, rút ngắn hoặc giảm cỡ chữ.",
+    ),
     // Export a PDF with scanned pages (nexus_office_export.rs).
     ("Export to DOCX", "Xuất ra DOCX"),
     ("Export to XLSX", "Xuất ra XLSX"),
