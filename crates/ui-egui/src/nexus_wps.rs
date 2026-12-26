@@ -33,13 +33,13 @@ use crate::{LeftPanel, Mode, PdfCraftApp, QuickTool, RightPanel, icons};
 /// Height of the top row (File, Quick Access, tabs, save state, search).
 pub const BAR_H: f32 = 36.0;
 /// Height of the command strip: two rows of small buttons, or a large button.
-pub const STRIP_H: f32 = 56.0;
+pub const STRIP_H: f32 = 64.0;
 /// Height of the status bar.
 pub const STATUS_H: f32 = 28.0;
 /// Height of the top row's buttons and search box.
 const CONTROL_H: f32 = 28.0;
 /// A small button's height: two of them and the gap fill the strip's content.
-pub const SMALL_H: f32 = 24.0;
+pub const SMALL_H: f32 = 28.0;
 /// The strip's content height (two small rows, 2 pt apart).
 const CONTENT_H: f32 = SMALL_H * 2.0 + 2.0;
 // Two rows of small buttons fit the strip, with 3 pt above and below.
@@ -1230,7 +1230,7 @@ fn back_bar(app: &mut PdfCraftApp, ui: &mut Ui, t: &Tokens) {
 
 /// The File button's fill: the accent, faint, over the row (a little stronger under the pointer).
 pub(crate) fn file_fill(t: &Tokens, hovered: bool) -> Color32 {
-    t.titlebar.lerp_to_gamma(t.accent, if hovered { 0.16 } else { 0.08 })
+    band(t).lerp_to_gamma(t.accent, if hovered { 0.16 } else { 0.08 })
 }
 
 /// File's label on `fill`: the accent, darkened toward the body text as far as 4.5:1 needs.
@@ -1256,7 +1256,8 @@ fn text_w(ui: &Ui, text: &str, font: egui::FontId) -> f32 {
 fn bar(app: &mut PdfCraftApp, ui: &mut Ui, t: &Tokens) {
     egui::Panel::top("wps_bar")
         .exact_size(BAR_H)
-        .frame(egui::Frame::NONE.fill(t.titlebar).inner_margin(egui::Margin { left: 10, right: 10, top: 0, bottom: 0 }))
+        .show_separator_line(false)
+        .frame(egui::Frame::NONE.fill(band(t)).inner_margin(egui::Margin { left: 10, right: 10, top: 0, bottom: 0 }))
         .show(ui, |ui| {
             let full = ui.max_rect();
             let narrow = ui.ctx().content_rect().width() < NARROW_W;
@@ -1540,12 +1541,16 @@ pub fn fit_groups(widths: &[f32], room: f32) -> usize {
 }
 
 /// The command strip: the current tab's groups, then "…" with the ones that didn't fit.
+/// The band of tabs and commands: white over the grey desk, as in every NexusOffice app
+/// (DESIGN_SYSTEM.md §5).
+fn band(t: &Tokens) -> Color32 {
+    if t.dark() { t.chrome } else { Color32::WHITE }
+}
+
 fn strip(app: &mut PdfCraftApp, ui: &mut Ui, t: &Tokens) {
     egui::Panel::top("wps_strip")
         .exact_size(STRIP_H)
-        .frame(
-            egui::Frame::NONE.fill(t.chrome).inner_margin(egui::Margin { left: 10, right: 8, top: 3, bottom: 3 }).stroke(Stroke::new(1.0, t.divider)),
-        )
+        .frame(egui::Frame::NONE.fill(band(t)).inner_margin(egui::Margin { left: 10, right: 8, top: 3, bottom: 3 }))
         .show(ui, |ui| {
             let tab_groups = groups(app.wps_tab);
             let widths: Vec<f32> = tab_groups.iter().map(|g| group_width(ui, g)).collect();
@@ -1555,9 +1560,9 @@ fn strip(app: &mut PdfCraftApp, ui: &mut Ui, t: &Tokens) {
             let shown = if all { tab_groups.len() } else { fit_groups(&widths, room).min(tab_groups.len()) };
             let mut x = full.min.x;
             let mut clicked = None;
-            for (g, w) in tab_groups.iter().zip(&widths).take(shown) {
+            for (i, (g, w)) in tab_groups.iter().zip(&widths).take(shown).enumerate() {
                 let rect = Rect::from_min_size(pos2(x, full.min.y), vec2(*w, CONTENT_H));
-                if let Some(id) = draw_group(ui, app, t, g, rect, true) {
+                if let Some(id) = draw_group(ui, app, t, g, rect, i + 1 < shown) {
                     clicked = Some(id);
                 }
                 x += w;
@@ -1616,6 +1621,9 @@ fn draw_group(ui: &mut Ui, app: &PdfCraftApp, t: &Tokens, items: &[Item], rect: 
         for (row, item) in col.iter().enumerate() {
             let r = if item.big {
                 Rect::from_min_size(pos2(x, rect.min.y), vec2(w, CONTENT_H))
+            } else if col.len() == 1 {
+                // Alone in its column: on the strip's centre line, not up against its top edge.
+                Rect::from_min_size(pos2(x, rect.center().y - SMALL_H / 2.0), vec2(w, SMALL_H))
             } else {
                 Rect::from_min_size(pos2(x, rect.min.y + row as f32 * (SMALL_H + 2.0)), vec2(w, SMALL_H))
             };
@@ -1627,7 +1635,7 @@ fn draw_group(ui: &mut Ui, app: &PdfCraftApp, t: &Tokens, items: &[Item], rect: 
     }
     if divider {
         let dx = rect.max.x - 6.0;
-        ui.painter().line_segment([pos2(dx, rect.min.y + 6.0), pos2(dx, rect.max.y - 6.0)], Stroke::new(1.0, t.divider));
+        ui.painter().line_segment([pos2(dx, rect.min.y + 8.0), pos2(dx, rect.max.y - 8.0)], Stroke::new(1.0, t.divider));
     }
     clicked
 }
@@ -1666,11 +1674,12 @@ fn button(ui: &mut Ui, app: &PdfCraftApp, t: &Tokens, item: &Item, r: Rect) -> b
     } else {
         t.icon
     };
+    let accent = if enabled { t.accent } else { icon_ink };
     if item.big {
-        icons::paint(ui, Rect::from_center_size(pos2(r.center().x, r.min.y + 15.0), vec2(20.0, 20.0)), icon, 20.0, icon_ink);
-        ui.painter().with_clip_rect(r).text(pos2(r.center().x, r.max.y - 11.0), Align2::CENTER_CENTER, label, theme::regular(12.0), ink);
+        crate::nexus_icons::paint(ui, Rect::from_center_size(pos2(r.center().x, r.min.y + 18.0), vec2(26.0, 26.0)), icon, 26.0, icon_ink, accent);
+        ui.painter().with_clip_rect(r).text(pos2(r.center().x, r.min.y + 43.0), Align2::CENTER_CENTER, label, theme::regular(12.0), ink);
     } else {
-        icons::paint(ui, Rect::from_center_size(pos2(r.min.x + 14.0, r.center().y), vec2(16.0, 16.0)), icon, 16.0, icon_ink);
+        crate::nexus_icons::paint(ui, Rect::from_center_size(pos2(r.min.x + 14.0, r.center().y), vec2(16.0, 16.0)), icon, 16.0, icon_ink, accent);
         ui.painter().with_clip_rect(r).text(pos2(r.min.x + 28.0, r.center().y), Align2::LEFT_CENTER, label, theme::regular(12.0), ink);
     }
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, on, label));
