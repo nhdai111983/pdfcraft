@@ -260,7 +260,7 @@ fn color(ui: &mut egui::Ui, value: &mut Option<[f64; 3]>) {
 /// Check a property to apply its value to every selected field. No unchecked value is used.
 pub(crate) fn body(ui: &mut egui::Ui, d: &mut Draft, t: &theme::Tokens) -> (bool, bool) {
     ui.set_width(600.0);
-    ui.label(egui::RichText::new(tl!("Shared Field Properties")).font(theme::semibold(18.0)));
+    crate::nexus_title::show(ui, tl!("Shared Field Properties"));
     ui.label(crate::i18n::fmt(tl!("{n} fields selected"), &[("n", &d.names.len().to_string())]));
     ui.label(
         egui::RichText::new(tl!("Only checked properties will change. Mixed means the selected fields have different values."))
@@ -292,7 +292,7 @@ pub(crate) fn body(ui: &mut egui::Ui, d: &mut Draft, t: &theme::Tokens) -> (bool
             Tab::Appearance => {
                 if d.text_appearance {
                     row(ui, "Font Size:", &mut d.font_size, |ui, v| {
-                        ui.add(egui::DragValue::new(v).range(0.0..=100.0).speed(0.25).suffix(" pt"));
+                        ui.add(crate::nexus_vi::drag(egui::DragValue::new(v).range(0.0..=100.0).speed(0.25).suffix(" pt")));
                     });
                     let font_label = if d.font.apply { d.font.value.label().to_string() } else { d.font_label.clone() };
                     row(ui, "Font:", &mut d.font, |ui, v| {
@@ -311,7 +311,7 @@ pub(crate) fn body(ui: &mut egui::Ui, d: &mut Draft, t: &theme::Tokens) -> (bool
                 row(ui, "Border Color:", &mut d.border, color);
                 row(ui, "Fill Color:", &mut d.fill, color);
                 row(ui, "Line Thickness:", &mut d.width, |ui, v| {
-                    ui.add(egui::DragValue::new(v).range(0.0..=12.0).speed(0.25).suffix(" pt"));
+                    ui.add(crate::nexus_vi::drag(egui::DragValue::new(v).range(0.0..=12.0).speed(0.25).suffix(" pt")));
                 });
                 row(ui, "Line Style:", &mut d.style, |ui, v| {
                     craft_ui::ComboBox::from_id_salt("bulk-style").selected_text(tl!(v.label())).show_ui(ui, |ui| {
@@ -371,7 +371,7 @@ pub(crate) fn body(ui: &mut egui::Ui, d: &mut Draft, t: &theme::Tokens) -> (bool
     }
     ui.separator();
     let (mut apply, mut cancel) = (false, false);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    crate::nexus_button_row::show(ui, false, |ui| {
         apply = widgets::pill_button(ui, tl!("OK"), true).clicked();
         cancel = widgets::pill_button(ui, tl!("Cancel"), false).clicked();
     });

@@ -10,7 +10,7 @@ use crate::canvas::{DocView, PageToolContext, PageXform};
 use crate::page_cursor::Layer;
 use crate::page_keys::PageKeys;
 use crate::page_router::{Hit, Owner};
-use crate::theme::{self, Tokens};
+use crate::theme::Tokens;
 use crate::{PdfCraftApp, QuickTool, widgets};
 
 const LINK_BLUE: Color32 = crate::theme::SELECTION;
@@ -315,7 +315,7 @@ impl PdfCraftApp {
 /// Link Properties. Returns (apply, cancel).
 pub(crate) fn body(ui: &mut egui::Ui, d: &mut LinkDraft, pages: usize, t: &Tokens) -> (bool, bool) {
     ui.set_width(460.0);
-    ui.label(egui::RichText::new(if d.index.is_some() { tl!("Link Properties") } else { tl!("Create Link") }).font(theme::semibold(18.0)));
+    crate::nexus_title::show(ui, if d.index.is_some() { tl!("Link Properties") } else { tl!("Create Link") });
     ui.add_space(8.0);
     widgets::section_title(ui, tl!("Link Appearance"));
     egui::Grid::new("link-appearance").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
@@ -409,12 +409,11 @@ pub(crate) fn body(ui: &mut egui::Ui, d: &mut LinkDraft, pages: usize, t: &Token
         });
     }
     let ok = d.preserve_action || !d.web || (d.url.trim().len() > 3 && d.url.trim() != "https://");
-    if !ok {
-        ui.label(egui::RichText::new(tl!("Type the web address.")).small().color(t.text_faint));
-    }
+    // NexusOffice: the line keeps its place once the address is typed, so OK doesn't move.
+    ui.add_visible(!ok, egui::Label::new(egui::RichText::new(tl!("Type the web address.")).small().color(t.text_faint)));
     ui.add_space(12.0);
     let (mut a, mut c) = (false, false);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    crate::nexus_button_row::show(ui, false, |ui| {
         if ui.add_enabled_ui(ok, |ui| widgets::pill_button(ui, tl!("OK"), true)).inner.clicked() {
             a = true;
         }

@@ -7,8 +7,6 @@ use craft_update::updater::{Action, CheckSource, Status, Updater};
 #[cfg(not(target_arch = "wasm32"))]
 use craft_update::{CheckResultDialog, CheckResultResponse};
 
-use egui::{Align, Layout};
-
 use crate::{PdfCraftApp, theme, widgets};
 
 /// Where every release is listed (NexusOffice: the fork's releases, never upstream's).
@@ -217,7 +215,7 @@ fn installer_dialog(app: &mut PdfCraftApp, ctx: &egui::Context) {
         ui.add_space(8.0);
         ui.label(crate::nexus::updates_message(env!("CARGO_PKG_VERSION")));
         ui.add_space(10.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        crate::nexus_button_row::show(ui, false, |ui| {
             if widgets::pill_button(ui, tl!("Close"), true).clicked() {
                 close = true;
             }

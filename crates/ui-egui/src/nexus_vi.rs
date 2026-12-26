@@ -129,9 +129,17 @@ pub(crate) fn drag(d: egui::DragValue<'_>) -> egui::DragValue<'_> {
     if vi() { d.custom_formatter(number).custom_parser(parse) } else { d }
 }
 
-/// A slider that shows and takes the interface's decimal separator.
-pub(crate) fn slider(s: egui::Slider<'_>) -> egui::Slider<'_> {
-    if vi() { s.custom_formatter(number).custom_parser(parse) } else { s }
+/// A slider that shows and takes the interface's decimal separator, on a rail that can be seen: the
+/// fields' own white is lost on a dialog's or a menu's.
+pub(crate) fn slider(s: egui::Slider<'_>) -> impl egui::Widget {
+    let s = if vi() { s.custom_formatter(number).custom_parser(parse) } else { s };
+    move |ui: &mut egui::Ui| {
+        ui.scope(|ui| {
+            ui.visuals_mut().widgets.inactive.bg_fill = crate::theme::Tokens::get(ui.ctx()).border;
+            ui.add(s)
+        })
+        .inner
+    }
 }
 
 #[cfg(test)]

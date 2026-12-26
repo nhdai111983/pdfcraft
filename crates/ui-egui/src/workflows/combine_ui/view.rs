@@ -310,7 +310,7 @@ fn skip_prompt(app: &mut PdfCraftApp, ctx: &egui::Context) {
             ui.label(egui::RichText::new(crate::i18n::fmt(tl!("and {n} more"), &[("n", &more)])).color(t.text_muted));
         }
         ui.add_space(14.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        crate::nexus_button_row::show(ui, false, |ui| {
             if widgets::pill_button(ui, tl!("Combine the rest"), true).clicked() {
                 choice = Some(true);
             }
@@ -384,7 +384,7 @@ fn unlock_prompt(app: &mut PdfCraftApp, ctx: &egui::Context) {
             ui.add_space(6.0);
             ui.label(egui::RichText::new(tl!("The password is only used to read the file; it isn't saved.")).small().color(t.text_faint));
             ui.add_space(8.0);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            crate::nexus_button_row::show(ui, false, |ui| {
                 if ui.add_enabled_ui(!prompt.input.0.is_empty(), |ui| widgets::pill_button(ui, tl!("Unlock"), true)).inner.clicked() {
                     submit = true;
                 }
@@ -567,7 +567,7 @@ fn zoom_controls(app: &mut PdfCraftApp, ui: &mut egui::Ui, t: &Tokens, edge: f32
         }
         let mut value = zoom;
         ui.spacing_mut().slider_width = 96.0;
-        let slider = ui.add(egui::Slider::new(&mut value, ZOOM_RANGE).show_value(false));
+        let slider = ui.add(crate::nexus_vi::slider(egui::Slider::new(&mut value, ZOOM_RANGE).show_value(false)));
         // Read out as a percentage, as shown beside it.
         slider.widget_info(|| egui::WidgetInfo::slider(true, f64::from(value * 100.0).round(), tl!("Page size")));
         app.combine_tab.zoom_slider = Some(slider.id);

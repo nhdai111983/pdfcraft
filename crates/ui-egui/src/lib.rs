@@ -40,12 +40,14 @@ pub mod control;
 mod menus;
 pub mod nexus;
 pub mod nexus_backstage;
+mod nexus_button_row;
 pub mod nexus_errors;
 mod nexus_installed_font;
 pub mod nexus_save_prompt;
 #[cfg(test)]
 mod nexus_save_prompt_tests;
 mod nexus_search;
+mod nexus_title;
 mod nexus_vi;
 pub mod nexus_wps;
 mod properties_session;

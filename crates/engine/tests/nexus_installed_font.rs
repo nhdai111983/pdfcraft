@@ -1,7 +1,12 @@
 //! NexusOffice ("giữ đúng phông"): a font installed on the user's machine can
 //! be loaded into a page so edited text keeps its face, whatever licence the font declares, as
 //! long as the font's own embedding permissions allow it.
-use crate::support;
+//!
+//! Its own test binary, so that upstream's list of tests (`it/main.rs`) stays as upstream has it.
+
+#[path = "it/support/font_fixture.rs"]
+mod font_fixture;
+
 use pdfcraft_cos::{Dict, Document, Object, SaveOptions, Stream};
 use pdfcraft_engine::{BlockStyle, Edit, Session};
 use std::sync::Arc;
@@ -42,7 +47,7 @@ fn document() -> Arc<Vec<u8>> {
 /// The rectangle font with a proprietary licence description, as an installed system font has
 /// ("MIT License" and "Proprietary" are both 11 characters, so the name table keeps its layout).
 fn proprietary_font() -> Vec<u8> {
-    let font = support::font_fixture::cff_font();
+    let font = font_fixture::cff_font();
     let utf16 = |s: &str| s.encode_utf16().flat_map(u16::to_be_bytes).collect::<Vec<u8>>();
     let (from, to) = (utf16("MIT License"), utf16("Proprietary"));
     let at = font.windows(from.len()).position(|w| w == from.as_slice()).expect("the fixture declares its licence");

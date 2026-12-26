@@ -77,6 +77,16 @@ const ROWS: &[(&str, &str)] = &[
     ("This document has no form fields to flatten", "Tài liệu này không có trường biểu mẫu nào"),
     ("This document has no comments to flatten", "Tài liệu này không có bình luận nào"),
     ("Print pages", "In trang"),
+    ("Add 3D model", "Thêm mô hình 3D"),
+    ("Automatically tag text", "Tự gắn thẻ cho chữ"),
+    ("Convert to a static form", "Chuyển thành biểu mẫu tĩnh"),
+    ("Import bookmarks", "Nhập dấu trang"),
+    ("Load installed font", "Nạp phông chữ đã cài"),
+    ("Prepare grouped text", "Chuẩn bị nhóm chữ"),
+    ("Light Mode", "Chế độ sáng"),
+    ("Dark Mode", "Chế độ tối"),
+    ("Light gray", "Sáng"),
+    ("Dark gray", "Tối"),
     // A user can't set an environment variable: say what they can do.
     (
         "Text recognition isn't installed: its model files are missing. Reinstall PdfCraft, or set PDFCRAFT_MODELS to the folder that holds them.",

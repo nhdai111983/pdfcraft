@@ -1,8 +1,8 @@
 //! NexusOffice: the "Lưu thay đổi?" prompt every NexusOffice app shows when it runs as a tab of
 //! the NexusOffice window (`embedded`). Nexus Docs, Sheet, Slide and PDF show the same prompt
 //! (Tech Lead ruling 2026-10-25): the title "Lưu thay đổi?", one sentence naming the document,
-//! and the buttons Lưu (primary, filled with the accent), Không lưu and Hủy, right-aligned in
-//! that order. Enter saves, Escape cancels, the keyboard starts on Lưu, and the prompt is modal
+//! and the buttons Lưu (primary, filled with the accent), Không lưu and Hủy, in that order in the
+//! middle of the card (Henry 2026-12-26; every dialog's buttons are, see `nexus_button_row`). Enter saves, Escape cancels, the keyboard starts on Lưu, and the prompt is modal
 //! over its tab: the tab is dimmed and nothing under the prompt takes a click or a key.
 //!
 //! The metrics are NexusOffices `DESIGN_SYSTEM.md` §3 (dialog corners 12 px, control corners
@@ -199,8 +199,7 @@ pub fn show(ctx: &egui::Context, id: Id, over: Rect, prompt: &Prompt<'_>, look: 
                         ui.add(Label::new(RichText::new(error).size(TEXT_SIZE).color(look.error)).wrap());
                     }
                     ui.add_space(24.0);
-                    // Right-aligned, but laid out left to right so that Tab follows what the eye
-                    // reads: Lưu, Không lưu, Hủy.
+                    // One group in the middle; Tab follows what the eye reads: Lưu, Không lưu, Hủy.
                     let labels = [words.save, words.dont_save, words.cancel];
                     let pad = ui.spacing().button_padding.x * 2.0;
                     let widths = labels.map(|l| {
@@ -210,7 +209,7 @@ pub fn show(ctx: &egui::Context, id: Id, over: Rect, prompt: &Prompt<'_>, look: 
                     let row = widths.iter().sum::<f32>() + 2.0 * BUTTON_GAP;
                     ui.allocate_ui_with_layout(vec2(inner, BUTTON_SIZE.y), Layout::left_to_right(Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = BUTTON_GAP;
-                        let lead = (inner - row).max(0.0);
+                        let lead = ((inner - row) / 2.0).max(0.0).floor();
                         if lead > 0.0 {
                             ui.add_space(lead);
                         }
@@ -322,7 +321,7 @@ fn button(ui: &mut egui::Ui, text: &str, primary: bool, look: &Look, pal: &Palet
         ui.painter().rect_filled(r.rect, radius, Color32::from_black_alpha(18));
     }
     if r.has_focus() {
-        ui.painter().rect_stroke(r.rect.expand(2.0), CornerRadius::same(BUTTON_RADIUS + 2), Stroke::new(2.0, look.accent), StrokeKind::Outside);
+        ui.painter().rect_stroke(r.rect.expand(1.0), CornerRadius::same(BUTTON_RADIUS + 1), Stroke::new(2.0, look.accent), StrokeKind::Outside);
     }
     r
 }

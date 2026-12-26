@@ -39,6 +39,14 @@ pub fn say_error(raw: &str) -> String {
     say(raw.trim(), 0)
 }
 
+/// [`say_error`] for a reason that may have been said already: that one stays as it is.
+pub(crate) fn say_once(raw: &str) -> String {
+    if raw.starts_with(UNKNOWN) { raw.to_owned() } else { say_error(raw) }
+}
+
+/// How an error nothing matches begins.
+const UNKNOWN: &str = "đã xảy ra lỗi";
+
 /// [`say_error`] for a reason shown on its own (a notice): in Vietnamese its first letter
 /// capitalised; in any other language the text as it is.
 pub fn say_error_sentence(raw: &str) -> String {
@@ -79,7 +87,7 @@ fn say(raw: &str, depth: usize) -> String {
         return raw.to_owned();
     }
     log_miss(raw);
-    format!("đã xảy ra lỗi (chi tiết: {raw})")
+    format!("{UNKNOWN} (chi tiết: {raw})")
 }
 
 /// Log an error text without Vietnamese once (labels say it again every frame), for the first
@@ -324,6 +332,9 @@ pub const EXACT: &[(&str, &str)] = &[
     ("the selected image field is no longer available", "trường ảnh đã chọn không còn nữa"),
     ("there is nothing to remove", "không có gì để gỡ bỏ"),
     ("that item is not an image", "mục đó không phải là ảnh"),
+    ("this document has no tagged headings to make bookmarks from", "tài liệu này không có tiêu đề nào được gắn thẻ để tạo dấu trang"),
+    ("the document has no text objects to tag", "tài liệu không có chữ nào để gắn thẻ"),
+    ("the document already has a structure tree; review its existing tags instead", "tài liệu đã có cây cấu trúc; hãy xem lại các thẻ hiện có"),
     ("there are no links to remove", "không có liên kết nào để gỡ bỏ"),
     ("no web addresses were found", "không tìm thấy địa chỉ web nào"),
     ("this document is not an XFA form", "tài liệu này không phải biểu mẫu XFA"),
@@ -763,6 +774,8 @@ mod tests {
         ("engine/src/error.rs", include_str!("../../engine/src/error.rs")),
         ("engine/src/open.rs", include_str!("../../engine/src/open.rs")),
         ("organize/src/lib.rs", include_str!("../../organize/src/lib.rs")),
+        ("organize/src/outline.rs", include_str!("../../organize/src/outline.rs")),
+        ("a11y/src/autotag.rs", include_str!("../../a11y/src/autotag.rs")),
         ("render/src/lib.rs", include_str!("../../render/src/lib.rs")),
         ("render/src/inspect/core.rs", include_str!("../../render/src/inspect/core.rs")),
         ("ui-egui/src/app/files.rs", include_str!("app/files.rs")),

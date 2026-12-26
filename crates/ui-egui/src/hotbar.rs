@@ -206,6 +206,13 @@ fn tool_buttons(ui: &mut egui::Ui, app: &PdfCraftApp, tools: &[String], cell: f3
     }
 }
 
+/// NexusOffice: how wide a flyout is: its longest name whole, with the icon before it and the check
+/// after it ("Thêm một khung văn bản" was cut at upstream's 180).
+fn flyout_width<'a>(ui: &egui::Ui, names: impl Iterator<Item = &'a str>) -> f32 {
+    let font = theme::regular(13.0);
+    names.map(|name| crate::widgets::text_width(ui, name, &font) + 34.0 + 28.0 + 2.0).fold(180.0, f32::max)
+}
+
 /// Render core quick tools: Select, Hand, Comment groups, Edit text, and Fill & Sign.
 fn core_tool_buttons(ui: &mut egui::Ui, app: &mut PdfCraftApp, cell: f32, popup_align: egui::RectAlign, t: &Tokens) {
     if icons::button(ui, "mouse-pointer-2", cell, app.quick_tool == QuickTool::Select, tl!("Select (V)")).clicked() {
@@ -241,9 +248,10 @@ fn core_tool_buttons(ui: &mut egui::Ui, app: &mut PdfCraftApp, cell: f32, popup_
             app.execute(current.command());
         }
         egui::Popup::menu(&resp).open_memory(open.then_some(egui::SetOpenCommand::Toggle)).align(popup_align).gap(6.0).show(|ui| {
+            let width = flyout_width(ui, comments::GROUPS[g].iter().map(|tool| tl!(tool.label())));
             for tool in comments::GROUPS[g] {
                 let on = app.quick_tool == QuickTool::Comment(*tool);
-                let (row, click) = ui.allocate_exact_size(vec2(180.0, 28.0), Sense::click());
+                let (row, click) = ui.allocate_exact_size(vec2(width, 28.0), Sense::click());
                 let press = theme::Press::track(ui, &click);
                 press.wash(ui, row, 4, on);
                 let body = row.translate(press.offset());
@@ -309,12 +317,13 @@ fn core_tool_buttons(ui: &mut egui::Ui, app: &mut PdfCraftApp, cell: f32, popup_
     }
     let open = (resp.clicked() && current_fill.is_some()) || resp.secondary_clicked();
     egui::Popup::menu(&resp).open_memory(open.then_some(egui::SetOpenCommand::Toggle)).align(popup_align).gap(6.0).show(|ui| {
+        let width = flyout_width(ui, crate::fill_sign::FILL_TOOLS.iter().map(|tool| tl!(tool.label())));
         for tool in crate::fill_sign::FILL_TOOLS {
             if matches!(tool, crate::fill_sign::FillTool::Signature | crate::fill_sign::FillTool::Initials) {
                 continue;
             }
             let on = current_fill == Some(tool);
-            let (row, click) = ui.allocate_exact_size(vec2(180.0, 28.0), Sense::click());
+            let (row, click) = ui.allocate_exact_size(vec2(width, 28.0), Sense::click());
             let press = theme::Press::track(ui, &click);
             press.wash(ui, row, 4, on);
             let body = row.translate(press.offset());
@@ -391,25 +400,33 @@ fn fill_text_border_controls(ui: &mut egui::Ui, app: &mut PdfCraftApp, picked: O
     let mut border = was;
     // A border around the text, in its colour; the text keeps its place.
     let border_label = |w: f64| if w > 0.0 { format!("{w} pt") } else { tl!("None").to_string() };
-    let label = vertical.then(|| ui.label(tl!("Border:")));
-    let combo = craft_ui::ComboBox::from_id_salt("fill-text-border")
-        // The upright bar holds a word as short as "None"; "Không có" broke inside, so there no
-        // border shows as its width.
-        .selected_text(if vertical && was.width == 0.0 && tl!("None").chars().count() > 5 { "0 pt".into() } else { border_label(was.width) })
-        .width(72.0)
-        .show_ui(ui, |ui| {
+    // The upright bar is one button wide: there the control is a small button with the border's
+    // width on it (a label and a list, as in the level bar, stuck out of both its sides).
+    if vertical {
+        let shown = format!("{} pt", was.width);
+        let r = ui.add(egui::Button::new(egui::RichText::new(&shown).size(11.0)).min_size(vec2(28.0, 22.0)));
+        r.widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Border:"));
+            info.current_text_value = Some(border_label(was.width));
+            info
+        });
+        egui::Popup::menu(&r).show(|ui| {
             for w in crate::fill_sign::TEXT_BORDERS {
                 ui.selectable_value(&mut border.width, w, border_label(w));
             }
-        })
-        .response;
-    match label {
-        Some(label) => {
-            combo.labelled_by(label.id);
-        }
-        None => {
-            combo.on_hover_text(tl!("Border:"));
-        }
+        });
+        r.on_hover_text(tl!("Border:"));
+    } else {
+        craft_ui::ComboBox::from_id_salt("fill-text-border")
+            .selected_text(border_label(was.width))
+            .width(72.0)
+            .show_ui(ui, |ui| {
+                for w in crate::fill_sign::TEXT_BORDERS {
+                    ui.selectable_value(&mut border.width, w, border_label(w));
+                }
+            })
+            .response
+            .on_hover_text(tl!("Border:"));
     }
     // The border's own colour (the text's unless picked).
     if was.width > 0.0
@@ -484,11 +501,11 @@ fn active_tool_controls(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, ve
             .show(|ui| {
                 ui.set_min_width(180.0);
                 ui.label(egui::RichText::new(tl!("Font size")).font(theme::semibold(12.0)));
-                let size = ui.add(
+                let size = ui.add(crate::nexus_vi::slider(
                     egui::Slider::new(&mut app.fill_text_size, crate::fill_sign::MIN_TEXT_SIZE..=crate::fill_sign::MAX_TEXT_SIZE)
                         .logarithmic(true)
                         .suffix(" pt"),
-                );
+                ));
                 // #1274: the size also applies to the Fill & Sign text that is selected,
                 // once per change (a typed value, or the end of a drag), so a drag adds
                 // one undo step and not one per frame.
@@ -847,7 +864,7 @@ pub(crate) fn show(app: &mut PdfCraftApp, area: Rect, page_left: Option<f32>, ui
                 let slider_width = (ui.available_width() - 55.0).clamp(50.0, 140.0);
                 ui.spacing_mut().slider_width = slider_width;
                 let key_pressed = size_slider_key_pressed(ui);
-                let slider = ui.add(egui::Slider::new(&mut bar.button_size, 24.0..=64.0).show_value(false));
+                let slider = ui.add(crate::nexus_vi::slider(egui::Slider::new(&mut bar.button_size, 24.0..=64.0).show_value(false)));
                 sizing = size_slider_adjusting(&slider, key_pressed, &mut bar.keyboard_sizing);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(egui::RichText::new(format!("{:.0} px", bar.button_size)).size(12.0).color(t.text_muted));
