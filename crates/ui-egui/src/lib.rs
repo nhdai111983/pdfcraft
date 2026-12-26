@@ -44,6 +44,7 @@ mod nexus_button_row;
 pub mod nexus_errors;
 mod nexus_installed_font;
 mod nexus_office_export;
+mod nexus_paragraph_ui;
 pub mod nexus_save_prompt;
 #[cfg(test)]
 mod nexus_save_prompt_tests;

@@ -368,6 +368,18 @@ fn styled_run_end(items: &[StyledChar], start: usize) -> usize {
     end
 }
 
+/// [`styled_run_end`], or the end of the word the run starts with, with the spaces after it, in a
+/// `stretched` row: a justified row's words are written one by one, each at its place.
+fn styled_piece_end(items: &[StyledChar], start: usize, stretched: bool) -> usize {
+    let end = styled_run_end(items, start);
+    if !stretched {
+        return end;
+    }
+    let run = items.get(start..end).unwrap_or_default();
+    let spaces = run.windows(2).position(|w| w[0].0.is_whitespace() && !w[1].0.is_whitespace());
+    spaces.map_or(end, |i| start.saturating_add(i).saturating_add(1))
+}
+
 type StyledRows = Vec<Vec<StyledChar>>;
 type RowRanges = Vec<std::ops::Range<usize>>;
 enum ShapedFont {
@@ -393,6 +405,7 @@ fn prepare_shaped_rows(
     thai: &ThaiShaping,
     rows: &[Vec<StyledChar>],
     kept: &[bool],
+    stretched: &[bool],
     advance: impl Fn(&StyledChar) -> f64,
 ) -> Result<ShapedRows, EditError> {
     let mut runs = HashMap::new();
@@ -401,7 +414,7 @@ fn prepare_shaped_rows(
     for (row_index, row) in rows.iter().enumerate().filter(|(index, _)| !kept.get(*index).copied().unwrap_or(false)) {
         let mut at = 0;
         while let Some(item) = row.get(at) {
-            let end = styled_run_end(row, at);
+            let end = styled_piece_end(row, at, stretched.get(row_index).copied().unwrap_or(false));
             let segment = row.get(at..end).unwrap_or_default();
             let widths: Vec<f64> = segment.iter().map(&advance).collect();
             advances.insert((row_index, at), widths.iter().copied().sum());
@@ -1753,7 +1766,14 @@ pub(crate) fn rewrite_styled_block(
     let at = if split { start } else { o.bt_op };
     validate_contextual_rows(&rows, &kept)?;
     let measured: Vec<_> = rows.iter().map(|row| measure(row)).collect::<Result<_, _>>()?;
-    let shaped = prepare_shaped_rows(doc, &fonts, &thai, &rows, &kept, advance)?;
+    // A justified row that wrapped into the next one fills the width.
+    let stretched: Vec<bool> = (0..rows.len())
+        .map(|i| {
+            let asked = row_lines.get(i).and_then(|l| style.aligns.get(*l)).copied().flatten().or(style.align);
+            asked == Some(crate::added::Align::Justify) && row_soft.get(i.saturating_add(1)).copied().unwrap_or(false)
+        })
+        .collect();
+    let shaped = prepare_shaped_rows(doc, &fonts, &thai, &rows, &kept, &stretched, advance)?;
     let ShapedRows { runs: shaped_runs, advances: segment_advances, char_advances } = shaped;
     let glyph_resources = embed_shaped_resources(doc, &mut fonts, &shaped_runs)?;
     let n = pdfcraft_content::num;
@@ -1827,11 +1847,14 @@ pub(crate) fn rewrite_styled_block(
                 crate::added::Align::Right => available - w,
                 _ => 0.0,
             };
+        let fills = stretched.get(row_index).copied().unwrap_or(false);
+        let gaps = if fills { row.windows(2).filter(|w| w[0].0.is_whitespace() && !w[1].0.is_whitespace()).count() } else { 0 };
+        let gap = if gaps > 0 { (available - w).max(0.0) / gaps as f64 } else { 0.0 };
         let mut pos = 0;
         while pos < row.len() {
             let Some(item) = row.get(pos) else { break };
             let source = lines.get(item.1).unwrap_or(first);
-            let end = styled_run_end(row, pos);
+            let end = styled_piece_end(row, pos, fills);
             let segment = row.get(pos..end).unwrap_or_default();
             let string: String = segment.iter().map(|c| c.0).collect();
             let m = metrics.get(&item.2).ok_or_else(|| EditError::Invalid("the paragraph font is missing".into()))?;
@@ -1909,6 +1932,9 @@ pub(crate) fn rewrite_styled_block(
             }
             block_ops.push(Op::new("Q", vec![]));
             x += segment_width;
+            if row.get(end).is_some_and(|c| !c.0.is_whitespace()) && row.get(end.saturating_sub(1)).is_some_and(|c| c.0.is_whitespace()) {
+                x += gap;
+            }
             pos = end;
         }
         baseline -= row_step(style, anchor.size, source_leading);

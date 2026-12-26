@@ -12783,15 +12783,22 @@ fn ordinary_soft_wrap_counts_keep_their_spaces() {
 }
 
 #[test]
-fn styled_existing_justification_is_refused_instead_of_silently_left_aligning() {
-    let mut doc = mixed_region_page();
-    let before = page_content_bytes(&doc, 0);
-    let blocks = text::text_blocks(&doc, 0).unwrap();
+fn a_justified_paragraph_of_several_styles_fills_the_rows_that_wrapped() {
+    let mut doc = text_page(
+        "BT /F1 10 Tf 12 TL 100 700 Td (One two three ) Tj /F4 10 Tf (four five) Tj /F1 10 Tf ( six seven eight) Tj T* \
+         (nine ten eleven twelve thirteen) Tj T* (the end) Tj ET",
+    );
+    let block = text::text_blocks(&doc, 0).unwrap()[0].clone();
+    assert_eq!(block.rows.len(), 3, "{block:?}");
     let style = text::BlockStyle { align: Some(added::Align::Justify), ..Default::default() };
-    let error = text::rewrite_block(&mut doc, 0, 1, Some(&blocks[1].editor_text), &style).unwrap_err();
-    assert!(error.to_string().contains("justification"));
-    assert_eq!(page_content_bytes(&doc, 0), before);
-    assert_eq!(page_content_bytes(&reopen(&doc), 0), before);
+    text::rewrite_block(&mut doc, 0, 0, Some(&block.editor_text), &style).unwrap();
+    let doc = reopen(&doc);
+    let after = text::text_blocks(&doc, 0).unwrap()[0].clone();
+    assert_eq!(after.text, block.text, "the words stay");
+    let lines = text::text_lines(&doc, 0).unwrap();
+    let ends: Vec<f64> = after.rows.iter().map(|r| r.iter().map(|i| lines[*i].rect[2]).fold(f64::MIN, f64::max)).collect();
+    assert!((ends[0] - block.rect[2]).abs() < 1.0 && (ends[1] - block.rect[2]).abs() < 1.0, "{ends:?} vs {:?}", block.rect);
+    assert!(ends[2] < block.rect[2] - 20.0, "the last row isn't stretched: {ends:?}");
 }
 
 /// Ungroup renames every kind of resource a content stream names, where the page already uses
