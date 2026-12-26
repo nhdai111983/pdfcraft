@@ -51,6 +51,8 @@ pub(crate) struct Paragraphs<'a> {
     /// own. An edited paragraph's alignment is only guessed from where its rows sit: its rows keep
     /// every alignment set.
     pub tidy: bool,
+    /// Where the rows of `text` only wrapped (an edited paragraph's).
+    pub wraps: Vec<usize>,
 }
 
 impl Paragraphs<'_> {
@@ -90,6 +92,8 @@ pub(crate) struct Outcome {
     pub font: Option<FontChoice>,
     /// Superscript or Subscript was clicked, for the selected paragraphs' text.
     pub script: Option<Script>,
+    /// A list button was clicked, for the selected paragraphs.
+    pub list: Option<pdfcraft_engine::lists::ListKind>,
 }
 
 const SIZES: [f64; 16] = [4.0, 6.0, 8.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 24.0, 28.0, 36.0, 48.0, 72.0];
@@ -277,8 +281,13 @@ pub(crate) fn panel(
         });
         let (sep, _) = ui.allocate_exact_size(vec2(9.0, 26.0), Sense::hover());
         ui.painter().vline(sep.center().x, sep.y_range().shrink(3.0), Stroke::new(1.0, t.divider));
-        planned(ui, "list", tl!("Bulleted list"));
-        planned(ui, "list-ordered", tl!("Numbered list"));
+        match paragraphs.as_ref().filter(|p| !p.tidy) {
+            Some(p) => out.list = crate::nexus_paragraph_ui::list_buttons(ui, p),
+            None => {
+                planned(ui, "list", tl!("Bulleted list"));
+                planned(ui, "list-ordered", tl!("Numbered list"));
+            }
+        }
         let shown = paragraphs.as_ref().map_or(look.align, |p| p.shown(look));
         let current = match shown {
             TextAlign::Left => "align-left",

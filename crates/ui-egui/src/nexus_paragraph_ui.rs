@@ -2,10 +2,11 @@
 //! paragraph being edited, measured from the page when it opens and after each change.
 
 use egui::vec2;
+use pdfcraft_engine::lists::{self, ListKind};
 use pdfcraft_engine::{BlockStyle, ParagraphSpacing, TextAlign};
 
 use crate::edit_text_ui::{Extras, LineEditor};
-use crate::format_text_ui::{boxed, preset_arrow, row};
+use crate::format_text_ui::{Paragraphs, boxed, preset_arrow, row};
 use crate::theme::Tokens;
 
 /// The spaces the lists offer, in points; any other can be typed.
@@ -46,6 +47,9 @@ pub(crate) fn complete(ed: &LineEditor, was: &Extras, style: &mut BlockStyle, in
     if typed && ed.look.align == TextAlign::Justify {
         style.align = Some(TextAlign::Justify);
     }
+    // A list's items hang; so do those of one that was, which are to stand at the edge again.
+    let list = |text: &str| text.split('\n').any(lists::is_item);
+    style.hanging = !invisible && (typed || *style != BlockStyle::default()) && (list(&ed.text) || list(ed.on_page()));
     // Scanned words' own text stays over its picture.
     style.push = !invisible && (typed || *style != BlockStyle::default());
 }
@@ -99,6 +103,49 @@ pub(crate) fn spaces(ui: &mut egui::Ui, t: &Tokens, e: &mut Extras, width: f32) 
     });
 }
 
+/// Bulleted and numbered list, lit when the chosen paragraphs are one. Returns the one clicked.
+pub(crate) fn list_buttons(ui: &mut egui::Ui, p: &Paragraphs) -> Option<ListKind> {
+    let which = lists::touched(p.text, &p.wraps, p.selection.as_ref().filter(|s| !s.is_empty()));
+    let now = lists::kind_of(p.text, &p.wraps, which);
+    let mut clicked = None;
+    for (kind, icon, label) in [(ListKind::Bullet, "list", tl!("Bulleted list")), (ListKind::Number, "list-ordered", tl!("Numbered list"))] {
+        if crate::icons::button(ui, icon, 30.0, now == Some(kind), label).clicked() {
+            clicked = Some(kind);
+        }
+    }
+    clicked
+}
+
+/// Makes the paragraphs the selection touches (all, with none) a list of `kind`, or none when they
+/// are one already.
+pub(crate) fn toggle_list(ed: &mut LineEditor, kind: ListKind) {
+    let wraps = ed.wraps();
+    let which = lists::touched(&ed.text, &wraps, ed.selection.as_ref().filter(|s| !s.is_empty()));
+    let on = lists::kind_of(&ed.text, &wraps, which.clone()) == Some(kind);
+    ed.text = lists::set(&ed.text, &wraps, which, (!on).then_some(kind));
+    ed.selection = None;
+}
+
+/// The page text box `id` went from `before` to its text now: when that was Enter in a list, the
+/// next item starts, or an empty one ends the list.
+pub(crate) fn entered(ctx: &egui::Context, id: egui::Id, ed: &mut LineEditor, before: &str) {
+    if ed.text.len() != before.len() + 1 {
+        return;
+    }
+    let Some(mut state) = egui::TextEdit::load_state(ctx, id) else { return };
+    let Some(caret) = state.cursor.char_range().map(|r| usize::from(r.primary.index)) else { return };
+    let Some(at) = caret.checked_sub(1).and_then(|c| ed.text.char_indices().nth(c)).filter(|(_, c)| *c == '\n').map(|(at, _)| at) else { return };
+    if ed.text.get(..at) != before.get(..at) || ed.text.get(at + 1..) != before.get(at..) {
+        return;
+    }
+    let wraps: Vec<usize> = ed.wraps().into_iter().filter(|w| *w != at).collect();
+    let Some((text, caret)) = lists::entered(&ed.text, &wraps, at) else { return };
+    let to = egui::text::CCursor::new(text.get(..caret).unwrap_or(&text).chars().count());
+    ed.text = text;
+    state.cursor.set_char_range(Some(egui::text::CCursorRange::one(to)));
+    egui::TextEdit::store_state(ctx, id, state);
+}
+
 /// What is said when typing made a paragraph cover what is below it.
 pub(crate) fn covers_message(page: usize) -> String {
     crate::i18n::fmt(
@@ -143,5 +190,31 @@ mod tests {
         assert!(!ed.has_changes(), "what the page has is where the next change starts");
         assert!(app.session.undo(app.views[0].id).is_ok());
         assert!((top(&app) - was.0).abs() < 0.01, "one Undo");
+    }
+
+    #[test]
+    fn a_list_is_put_on_the_page_hangs_and_stays_one_paragraph() {
+        let mut app = app();
+        let mut ed = open(&mut app);
+        toggle_list(&mut ed, ListKind::Number);
+        app.apply_line_format(0, ed, None);
+        let doc = app.session.get(app.views[0].id).unwrap();
+        let (blocks, lines) = (doc.text_blocks(0), doc.text_lines(0));
+        assert!(blocks[0].text.starts_with("1. Some words"), "{blocks:?}");
+        let left = |row: usize| lines[blocks[0].rows[row][0]].rect[0];
+        assert!(left(1) > left(0) + 5.0, "the rows it wraps onto start under its text: {} and {}", left(0), left(1));
+        // Another item, as Enter and typing make it, and the numbers taken off again.
+        let mut ed = app.views[0].line_editor.clone().unwrap();
+        ed.text.push_str("\n2. The next one.");
+        app.apply_line_format(0, ed, None);
+        let mut ed = app.views[0].line_editor.clone().unwrap();
+        assert!(ed.text.contains("\n2. The next one."), "one paragraph, open with both items: {:?}", ed.text);
+        toggle_list(&mut ed, ListKind::Number);
+        app.apply_line_format(0, ed, None);
+        let doc = app.session.get(app.views[0].id).unwrap();
+        let (blocks, lines) = (doc.text_blocks(0), doc.text_lines(0));
+        assert!(!blocks[0].text.contains("1. ") && blocks[0].text.contains("The next one."), "{blocks:?}");
+        let lefts: Vec<f64> = blocks[0].rows.iter().map(|r| lines[r[0]].rect[0]).collect();
+        assert!(lefts.iter().all(|x| (x - lefts[0]).abs() < 0.5), "back at the edge: {lefts:?}");
     }
 }

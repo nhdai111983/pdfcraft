@@ -677,6 +677,8 @@ struct LineWriter<'a> {
     aligns: &'a [Option<crate::added::Align>],
     /// Whether `Tw` reaches every shown space.
     word_spacing_reaches_spaces: bool,
+    /// [`BlockStyle::hanging`], for text that runs to the right.
+    hanging: bool,
     width: f64,
     scale: f64,
     k: f64,
@@ -703,10 +705,12 @@ impl LineWriter<'_> {
     /// before #4199: word spacing would reach the spaces before its first word and after its
     /// last, so they are left out. Nothing to stretch over, or a paragraph drawn at `0 Tz`, isn't
     /// justified.
-    fn stretch(&self, body: &str, last: bool, justify: bool) -> f64 {
+    fn stretch(&self, body: &str, last: bool, justify: bool, hang: f64) -> f64 {
         let interior = body.matches(' ').count();
         if justify && !last && interior > 0 && self.scale.abs() > 1e-6 {
-            Some((self.width - self.advance.of(body)).max(0.0) / self.k / self.scale / interior as f64).filter(|tw| tw.is_finite()).unwrap_or(0.0)
+            Some((self.width - hang - self.advance.of(body)).max(0.0) / self.k / self.scale / interior as f64)
+                .filter(|tw| tw.is_finite())
+                .unwrap_or(0.0)
         } else {
             0.0
         }
@@ -735,6 +739,7 @@ impl LineWriter<'_> {
         line: &str,
         wrap: (usize, bool, usize),
         last: bool,
+        hang: f64,
         cursor: &mut LineCursor,
         ops: &mut Vec<Op>,
     ) -> Result<(f64, f64, f64), EditError> {
@@ -743,9 +748,11 @@ impl LineWriter<'_> {
         let line_align = self.align_of(row);
         let body = line.trim_matches(' ');
         let interior = body.matches(' ').count();
-        let tw = self.stretch(body, last, line_align == Some(crate::added::Align::Justify));
+        let tw = self.stretch(body, last, line_align == Some(crate::added::Align::Justify), hang);
         let (shown, visible) = self.shown(line, body, tw);
         let dx = if tw > 0.0 { 0.0 } else { self.alignment.offset(visible, line_align) };
+        // Centred and right-aligned rows have no edge to hang from.
+        let dx = if matches!(line_align, None | Some(crate::added::Align::Left | crate::added::Align::Justify)) { dx + hang / self.k } else { dx };
         if index > 0 {
             // Inside this text object, so the marker starts and ends here. `/PCHard` is a newline
             // that was already in the text. `/PCSoft` rejoins when the box widens, with `/N` the
@@ -830,6 +837,8 @@ impl LineWriter<'_> {
     /// Writes every wrapped line, returning their underlines.
     fn write_all(&self, wrapped: &[(String, bool, usize)], cursor: &mut LineCursor, ops: &mut Vec<Op>) -> Result<Vec<(f64, f64, f64)>, EditError> {
         let mut row = 0usize;
+        // How far in the rows an item wraps onto start.
+        let mut hang = 0.0;
         wrapped
             .iter()
             .enumerate()
@@ -837,7 +846,10 @@ impl LineWriter<'_> {
                 if i > 0 && !soft {
                     row = row.saturating_add(1);
                 }
-                self.write_line(i, line, (row, *soft, *gap), i + 1 == wrapped.len(), cursor, ops)
+                if !soft {
+                    hang = if self.hanging { self.advance.of(crate::nexus_list::lead(line)) } else { 0.0 };
+                }
+                self.write_line(i, line, (row, *soft, *gap), i + 1 == wrapped.len(), if *soft { hang } else { 0.0 }, cursor, ops)
             })
             .collect()
     }
@@ -863,7 +875,7 @@ fn block_ops(plan: &BlockPlan<'_>, writer: &LineWriter<'_>, wrapped: &[(String, 
     let mut ops = vec![Op::new("q", vec![])];
     // At a line spacing of its own the paragraph is marked as one: nothing else says that its rows,
     // far apart, belong together and the row above or below them doesn't.
-    let marked = plan.style.line_spacing.is_some();
+    let marked = plan.style.line_spacing.is_some() || plan.style.hanging;
     if marked {
         ops.push(Op::new("BMC", vec![Object::name("P")]));
     }
@@ -1104,7 +1116,8 @@ pub(crate) fn rewrite_block_from(
         width
     };
     let right_edge = if anchored_right { right_edge } else { width };
-    let wrapped = wrap(&text, width + 0.5, |s| advance.of(s));
+    let hang = |row: &str| if style.hanging && !rtl { advance.of(crate::nexus_list::lead(row)) } else { 0.0 };
+    let wrapped = wrap(&text, width + 0.5, |s| advance.of(s), hang);
     let font = choose_font(
         &FontInputs {
             source: source_metrics,
@@ -1140,6 +1153,7 @@ pub(crate) fn rewrite_block_from(
         align,
         aligns: &style.aligns,
         word_spacing_reaches_spaces,
+        hanging: style.hanging && !rtl,
         width,
         scale: o_state.scale,
         k,

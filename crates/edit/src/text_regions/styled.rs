@@ -712,6 +712,16 @@ fn row_step(style: &BlockStyle, size: f64, source_leading: f64) -> f64 {
     }
 }
 
+/// How far in the rows that wrap from the one at `start` stand ([`BlockStyle::hanging`]).
+fn hang_of(chars: &[StyledChar], start: usize, hanging: bool, measure: &impl Fn(&[StyledChar]) -> Result<f64, EditError>) -> Result<f64, EditError> {
+    if !hanging {
+        return Ok(0.0);
+    }
+    let row: String = chars.iter().skip(start).map(|c| c.0).take_while(|c| *c != '\n').collect();
+    let marks = crate::nexus_list::lead(&row).chars().count();
+    measure(chars.get(start..start.saturating_add(marks)).unwrap_or_default())
+}
+
 type WrappedStyledRows = (StyledRows, RowRanges, Vec<usize>, Vec<bool>, Vec<usize>);
 
 /// For each of `chars`, whether a row may end just before it inside a run of non-space characters
@@ -740,6 +750,7 @@ fn wrap_styled_rows(
     chars: &[StyledChar],
     width: f64,
     measure: impl Fn(&[StyledChar]) -> Result<f64, EditError>,
+    hanging: bool,
 ) -> Result<WrappedStyledRows, EditError> {
     let break_before = styled_break_before(chars);
     let mut rows: Vec<Vec<StyledChar>> = Vec::new();
@@ -756,6 +767,7 @@ fn wrap_styled_rows(
     let mut row_lines: Vec<usize> = Vec::new();
     let mut draft_line = 0usize;
     let mut row_start = 0;
+    let mut hang = hang_of(chars, 0, hanging, &measure)?;
     let mut row = Vec::new();
     let mut row_width = 0.0;
     let mut at = 0;
@@ -777,6 +789,7 @@ fn wrap_styled_rows(
             row_width = 0.0;
             at += 1;
             row_start = at;
+            hang = hang_of(chars, at, hanging, &measure)?;
             continue;
         }
         let mut end = at + 1;
@@ -788,7 +801,7 @@ fn wrap_styled_rows(
         }
         let word = chars.get(at..end).unwrap_or_default();
         let word_width = measure(word)?;
-        if !row.is_empty() && !item.0.is_whitespace() && row_width + word_width > width + 0.5 {
+        if !row.is_empty() && !item.0.is_whitespace() && row_width + word_width > width - if next_soft { hang } else { 0.0 } + 0.5 {
             let mut trimmed = 0usize;
             while row.last().is_some_and(|c: &StyledChar| c.0.is_whitespace()) {
                 row.pop();
@@ -1735,7 +1748,14 @@ pub(crate) fn rewrite_styled_block(
         }
         Ok(width)
     };
-    let (mut rows, row_ranges, row_lines, row_soft, row_gap) = wrap_styled_rows(&chars, width, measure)?;
+    let (mut rows, row_ranges, row_lines, row_soft, row_gap) = wrap_styled_rows(&chars, width, measure, style.hanging)?;
+    // Where each row starts from the paragraph's left edge.
+    let mut hangs = Vec::with_capacity(rows.len());
+    for (i, soft) in row_soft.iter().enumerate() {
+        let own = row_ranges.get(i).filter(|_| !soft).map(|r| hang_of(&chars, r.start, style.hanging, &measure)).transpose()?;
+        let before = i.checked_sub(1).and_then(|p| hangs.get(p)).map_or(0.0, |h: &(f64, f64)| h.1);
+        hangs.push(own.map_or((before, before), |h| (0.0, h)));
+    }
     let space_styles: Vec<_> = rows.iter_mut().map(|row| assign_subset_space_fonts(row, &metrics)).collect();
     let streams = content_streams(doc, &p.dict)?;
     let pieces = crate::text::joined(&streams);
@@ -1839,8 +1859,11 @@ pub(crate) fn rewrite_styled_block(
         let asked = row_lines.get(row_index).and_then(|l| style.aligns.get(*l)).copied().flatten().or(style.align);
         let align = asked.unwrap_or(if centered { crate::added::Align::Center } else { crate::added::Align::Left });
         let original_rect = block.rows.get(row_index).and_then(|row| row_rect(row, lines)).unwrap_or(block.rect);
-        let left = if style.width.is_none() && asked.is_none() { original_rect[0] } else { block.rect[0] };
-        let available = if style.width.is_none() && asked.is_none() { original_rect[2] - original_rect[0] } else { width };
+        let as_it_was = style.width.is_none() && asked.is_none() && !style.hanging;
+        let hang =
+            if matches!(align, crate::added::Align::Left | crate::added::Align::Justify) { hangs.get(row_index).map_or(0.0, |h| h.0) } else { 0.0 };
+        let left = if as_it_was { original_rect[0] } else { block.rect[0] + hang };
+        let available = if as_it_was { original_rect[2] - original_rect[0] } else { width - hang };
         let mut x = left
             + match align {
                 crate::added::Align::Center => (available - w) / 2.0,

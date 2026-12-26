@@ -62,6 +62,7 @@ pub mod indic;
 mod linebreak;
 mod nexus_font;
 pub use nexus_font::register_installed_font;
+pub mod nexus_list;
 pub mod nexus_paragraph;
 pub mod paragraph_align;
 pub mod text;
