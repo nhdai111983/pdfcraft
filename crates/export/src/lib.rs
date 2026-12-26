@@ -25,6 +25,7 @@ mod clip;
 mod flow;
 mod layout;
 mod nexus_numbers;
+mod nexus_letterhead;
 
 pub(crate) use as_docx::hex;
 #[cfg(test)]

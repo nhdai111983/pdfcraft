@@ -366,6 +366,7 @@ mod tests {
             cols: (0..rows[0].len()).map(|i| i as f64 * 20.0).collect(),
             rows: rows.iter().map(|r| r.iter().map(cell).collect()).collect(),
             ruled: None,
+            centred: false,
         }
     }
 
