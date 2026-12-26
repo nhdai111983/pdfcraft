@@ -15,9 +15,17 @@ pub struct TextWatermark {
     pub opacity: f64,
 }
 
+/// A document's text watermarks, and the document without them.
+#[derive(Clone)]
+pub struct Apart {
+    pub without: Document,
+    /// The watermark of each page.
+    pub of_page: Vec<Option<TextWatermark>>,
+}
+
 /// `doc` without the text watermarks added here (Add watermark), and the one of each page. `None`
 /// when no page has one. A picture watermark is no text, and stays.
-pub fn apart(doc: &Document) -> Result<Option<(Document, Vec<Option<TextWatermark>>)>, EditError> {
+pub fn apart(doc: &Document) -> Result<Option<Apart>, EditError> {
     if !crate::marks_present(doc).contains(&MarkKind::Watermark) {
         return Ok(None);
     }
@@ -41,7 +49,7 @@ pub fn apart(doc: &Document) -> Result<Option<(Document, Vec<Option<TextWatermar
     }
     let mut without = doc.clone();
     remove_marks(&mut without, &pages, MarkKind::Watermark)?;
-    Ok(Some((without, marks)))
+    Ok(Some(Apart { without, of_page: marks }))
 }
 
 /// The opacity a watermark's content sets: its graphics state is named after it (`/PCGS50 gs`).

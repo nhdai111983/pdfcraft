@@ -322,16 +322,10 @@ fn exported_block(info: &pdfcraft_render::PageInfo, b: pdfcraft_edit::TextBlock)
     }
 }
 
-/// NexusOffice: the text watermarks of a document (Add watermark), and its pages' text without them.
-struct Watermarks {
-    without: pdfcraft_cos::Document,
-    of_page: Vec<Option<pdfcraft_edit::nexus_watermark::TextWatermark>>,
-}
-
 impl crate::Document {
-    fn text_watermarks(&self) -> Option<Watermarks> {
-        let (without, of_page) = pdfcraft_edit::nexus_watermark::apart(&self.editor.as_ref()?.cos).ok().flatten()?;
-        Some(Watermarks { without, of_page })
+    /// NexusOffice: the document's text watermarks (Add watermark) apart from its text.
+    fn text_watermarks(&self) -> Option<pdfcraft_edit::nexus_watermark::Apart> {
+        pdfcraft_edit::nexus_watermark::apart(&self.editor.as_ref()?.cos).ok().flatten()
     }
 
     /// Takes each page's watermark out of its text in `pages` and returns it.
