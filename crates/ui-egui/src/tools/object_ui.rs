@@ -248,6 +248,13 @@ fn single(view: &DocView, page: usize) -> Option<ObjectTarget> {
     }
 }
 
+/// Runs what [`ObjectSelection::arrange`] asked for, once no other edit waits.
+pub(crate) fn arrange_asked(view: &mut DocView, doc: &Document) {
+    if view.pending_edit.is_none() {
+        view.pending_edit = view.objects.arranged(doc);
+    }
+}
+
 fn leave_single(view: &mut DocView) {
     view.content.selected = None;
     view.image_selection = None;
