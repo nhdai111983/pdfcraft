@@ -31,7 +31,8 @@ pub(crate) fn slider(ui: &mut Ui, slider: Slider<'_>) -> Response {
         }
         w.hovered.bg_fill = color(handle);
         w.active.bg_fill = color(handle);
-        ui.add_sized(vec2(RAIL, HEIGHT), slider)
+        // Round in every tab: the window keeps the last editor's handle shape.
+        ui.add_sized(vec2(RAIL, HEIGHT), slider.handle_shape(egui::style::HandleShape::Circle))
     })
     .inner
 }
