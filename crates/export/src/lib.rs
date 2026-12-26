@@ -24,6 +24,7 @@ mod as_xlsx;
 mod clip;
 mod flow;
 mod layout;
+mod nexus_letterhead;
 
 pub(crate) use as_docx::hex;
 #[cfg(test)]
