@@ -423,7 +423,8 @@ impl crate::Document {
         let (mut pages, truncated_pages) =
             self.export_pages_checked(!matches!(format, OfficeFormat::Rtf | OfficeFormat::Markdown | OfficeFormat::Xlsx), MAX_EXPORT_IMAGE_BYTES);
         let title = self.info.title.clone().unwrap_or_else(|| self.name.trim_end_matches(".pdf").to_string());
-        // Word and HTML name the document's language (`/Lang`), so spelling is checked in it.
+        // Word and HTML name the document's language (`/Lang`), so spelling is checked in it, and Excel
+        // reads its numbers by it.
         let language = self.initial_view().language.or_else(|| read.language.take());
         // A page with no text that is a picture of a page: said, not silently exported empty.
         let mut scanned_pages: Vec<usize> = (self.info.pages.iter().zip(&pages).enumerate())
@@ -441,7 +442,7 @@ impl crate::Document {
         });
         let bytes = match format {
             OfficeFormat::Docx => pdfcraft_export::docx_with_language(&pages, &title, language.as_deref()),
-            OfficeFormat::Xlsx => pdfcraft_export::xlsx(&pages, &title),
+            OfficeFormat::Xlsx => pdfcraft_export::xlsx_with_language(&pages, &title, language.as_deref()),
             OfficeFormat::Pptx => pdfcraft_export::pptx(&pages, &title),
             OfficeFormat::Html => pdfcraft_export::html_with_language(&pages, &title, language.as_deref()).into_bytes(),
             OfficeFormat::HtmlSimple => pdfcraft_export::html_simple_with_language(&pages, &title, language.as_deref()).into_bytes(),

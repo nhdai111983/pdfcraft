@@ -6,10 +6,12 @@
 //! column is sized from the table's column widths. A cell that is a plain number (`1234`,
 //! `-5.25`) is written as a number so it can be summed; anything that could be read two ways
 //! (`1.234`, `1,5`, `007`) stays text, except that `1.234` is a number in a table whose other
-//! cells show that points group thousands (`15.750.000`). Pictures are not carried into the workbook.
+//! cells show that points group thousands (`15.750.000`), and on a Vietnamese page, whose numbers
+//! [`crate::nexus_numbers`] reads. Pictures are not carried into the workbook.
 
 use super::layout::{Item, MAX_COLS, Page, Table, items};
 use crate::as_docx::core_properties_xml;
+use crate::nexus_numbers::{Value, paragraph_value, table_values, vietnamese};
 use craft_opc::{PackageOut, RelsOut};
 use craft_xml::esc;
 use std::fmt::Write as _;
@@ -25,6 +27,21 @@ const CHAR_PT: f64 = 5.25;
 
 const MAIN_NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const REL_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+/// The number formats of a workbook, beside the general one; a cell's style names one by its place.
+#[derive(Default)]
+struct Formats(Vec<String>);
+
+impl Formats {
+    /// What to add to a [`style`] for `format`.
+    fn style(&mut self, format: String) -> usize {
+        let at = self.0.iter().position(|f| *f == format).unwrap_or_else(|| {
+            self.0.push(format);
+            self.0.len() - 1
+        });
+        (at + 1) * STYLES
+    }
+}
 
 /// A worksheet being filled: its rows of XML, merged ranges and column widths (in characters).
 #[derive(Default)]
@@ -45,17 +62,18 @@ impl Sheet {
         Some(self.next_row)
     }
 
-    fn paragraph(&mut self, text: &str, bold: bool, italic: bool) {
+    fn paragraph(&mut self, text: &str, bold: bool, italic: bool, value: Value, formats: &mut Formats) {
         if text.trim().is_empty() {
             return;
         }
         let Some(r) = self.take_row() else { return };
         let mut row = String::new();
-        cell(&mut row, 0, r, text, style(bold, italic, false));
+        value_cell(&mut row, 0, r, text, style(bold, italic, false), value, formats);
         let _ = write!(self.rows, "<row r=\"{r}\">{row}</row>");
     }
 
-    fn table(&mut self, table: &Table) {
+    /// `values`: what [`table_values`] says the cells are, on a Vietnamese page.
+    fn table(&mut self, table: &Table, values: Option<Vec<Vec<Value>>>, formats: &mut Formats) {
         let ncols = table.cols.len().min(MAX_COLS);
         for c in 0..ncols {
             let left = table.cols.get(c).copied().unwrap_or(table.rect[0]);
@@ -72,19 +90,22 @@ impl Sheet {
             }
         }
         let ruled = table.ruled.is_some();
-        let grouped = points_group(table);
+        let grouped = values.is_none() && points_group(table);
+        let mut values = values.unwrap_or_default().into_iter();
         for cells in &table.rows {
+            let mut values = values.next().unwrap_or_default().into_iter();
             let Some(r) = self.take_row() else { return };
             let mut row = String::new();
             let mut col = 0usize;
             for c in cells {
+                let value = values.next().unwrap_or(Value::Usual);
                 if col >= MAX_COLS {
                     break;
                 }
                 let span = c.span.max(1).min(MAX_COLS - col);
                 match grouped.then(|| point_grouped(&c.text)).flatten() {
                     Some(n) => number_cell(&mut row, col, r, &n, style(c.bold, c.italic, ruled)),
-                    None => cell(&mut row, col, r, &c.text, style(c.bold, c.italic, ruled)),
+                    None => value_cell(&mut row, col, r, &c.text, style(c.bold, c.italic, ruled), value, formats),
                 }
                 if span > 1 {
                     // The covered cells carry the border too, so the merged cell's edge is drawn.
@@ -135,6 +156,9 @@ impl Sheet {
     }
 }
 
+/// How many cell formats [`style`] makes.
+const STYLES: usize = 8;
+
 /// The cell format index: bold and italic pick the font, `border` the ruled variant.
 fn style(bold: bool, italic: bool, border: bool) -> usize {
     usize::from(bold) + 2 * usize::from(italic) + 4 * usize::from(border)
@@ -158,7 +182,7 @@ fn column_name(mut i: usize) -> String {
 /// leading zero (unless the whole part is `0`), and at most one decimal point with digits on both
 /// sides, 15 significant digits at most so Excel keeps it exactly. Grouping separators and decimal
 /// commas are left as text, since `1.234` is a thousand in some places and a fraction in others.
-fn plain_number(text: &str) -> Option<&str> {
+pub(crate) fn plain_number(text: &str) -> Option<&str> {
     let t = text.trim();
     let digits = t.strip_prefix('-').unwrap_or(t);
     let (whole, frac) = match digits.split_once('.') {
@@ -228,11 +252,25 @@ fn number_cell(out: &mut String, col: usize, row: usize, n: &str, s: usize) {
 
 /// Appends cell (`col`, `row`) holding `text` in format `s`.
 fn cell(out: &mut String, col: usize, row: usize, text: &str, s: usize) {
-    let name = column_name(col);
     if let Some(n) = plain_number(text) {
         number_cell(out, col, row, n, s);
         return;
     }
+    text_cell(out, col, row, text, s);
+}
+
+/// Appends cell (`col`, `row`) holding `text`, which is `value`, in format `s`.
+fn value_cell(out: &mut String, col: usize, row: usize, text: &str, s: usize, value: Value, formats: &mut Formats) {
+    match value {
+        Value::Number(n, format) => number_cell(out, col, row, &n, s + formats.style(format)),
+        Value::Text => text_cell(out, col, row, text, s),
+        Value::Usual => cell(out, col, row, text, s),
+    }
+}
+
+/// Appends cell (`col`, `row`) holding `text` as text in format `s`.
+fn text_cell(out: &mut String, col: usize, row: usize, text: &str, s: usize) {
+    let name = column_name(col);
     let text: String = text.chars().take(MAX_CELL_CHARS).collect();
     if text.is_empty() {
         let _ = write!(out, "<c r=\"{name}{row}\" s=\"{s}\"/>");
@@ -241,29 +279,40 @@ fn cell(out: &mut String, col: usize, row: usize, text: &str, s: usize) {
     let _ = write!(out, "<c r=\"{name}{row}\" s=\"{s}\" t=\"inlineStr\"><is><t xml:space=\"preserve\">{}</t></is></c>", esc(&text));
 }
 
-fn styles_xml() -> Vec<u8> {
+fn styles_xml(formats: &Formats) -> Vec<u8> {
+    /// The first number a workbook's own formats can have.
+    const OWN: usize = 164;
     let font = |b: bool, i: bool| {
         format!("<font>{}{}<sz val=\"11\"/><name val=\"Calibri\"/></font>", if b { "<b/>" } else { "" }, if i { "<i/>" } else { "" })
     };
     let fonts: String = [(false, false), (true, false), (false, true), (true, true)].iter().map(|&(b, i)| font(b, i)).collect();
     let thin = "<left style=\"thin\"/><right style=\"thin\"/><top style=\"thin\"/><bottom style=\"thin\"/>";
     let mut xfs = String::new();
-    for border in 0..2 {
-        for f in 0..4 {
-            let _ = write!(
-                xfs,
-                "<xf numFmtId=\"0\" fontId=\"{f}\" fillId=\"0\" borderId=\"{border}\" xfId=\"0\" applyFont=\"1\"{}/>",
-                if border == 1 { " applyBorder=\"1\"" } else { "" }
-            );
-        }
+    let ids = std::iter::once(0).chain((0..formats.0.len()).map(|i| OWN + i));
+    for (id, border, f) in ids.flat_map(|id| (0..STYLES).map(move |s| (id, s / 4, s % 4))) {
+        let _ = write!(
+            xfs,
+            "<xf numFmtId=\"{id}\" fontId=\"{f}\" fillId=\"0\" borderId=\"{border}\" xfId=\"0\" applyFont=\"1\"{}{}/>",
+            if border == 1 { " applyBorder=\"1\"" } else { "" },
+            if id > 0 { " applyNumberFormat=\"1\"" } else { "" }
+        );
     }
+    let mut own = String::new();
+    if !formats.0.is_empty() {
+        let _ = write!(own, "<numFmts count=\"{}\">", formats.0.len());
+        for (i, f) in formats.0.iter().enumerate() {
+            let _ = write!(own, "<numFmt numFmtId=\"{}\" formatCode=\"{}\"/>", OWN + i, esc(f).replace('"', "&quot;"));
+        }
+        own.push_str("</numFmts>");
+    }
+    let count = STYLES * (formats.0.len() + 1);
     format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<styleSheet xmlns=\"{MAIN_NS}\">\
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<styleSheet xmlns=\"{MAIN_NS}\">{own}\
 <fonts count=\"4\">{fonts}</fonts>\
 <fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills>\
 <borders count=\"2\"><border><left/><right/><top/><bottom/><diagonal/></border><border>{thin}<diagonal/></border></borders>\
 <cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>\
-<cellXfs count=\"8\">{xfs}</cellXfs>\
+<cellXfs count=\"{count}\">{xfs}</cellXfs>\
 <cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>\
 </styleSheet>"
     )
@@ -272,11 +321,21 @@ fn styles_xml() -> Vec<u8> {
 
 /// The pages as an Excel workbook: a worksheet per page, with its paragraphs and tables.
 pub fn xlsx(pages: &[Page], title: &str) -> Vec<u8> {
+    xlsx_with_language(pages, title, None)
+}
+
+/// [`xlsx`] for a document in `language` (a tag such as `vi-VN`), which says how its numbers are
+/// written where its words are too few to tell.
+pub fn xlsx_with_language(pages: &[Page], title: &str, language: Option<&str>) -> Vec<u8> {
+    let mut formats = Formats::default();
+    let mut vietnamese = vietnamese(pages, language).into_iter();
+    let mut here = vietnamese.next().unwrap_or(false);
     let mut sheets = vec![Sheet::default()];
     let mut after_table = false;
     for item in items(pages) {
         match item {
             Item::PageBreak => {
+                here = vietnamese.next().unwrap_or(false);
                 if sheets.len() < MAX_SHEETS {
                     sheets.push(Sheet::default());
                     after_table = false;
@@ -290,14 +349,15 @@ pub fn xlsx(pages: &[Page], title: &str) -> Vec<u8> {
                 let text: String = runs.iter().map(|r| r.text.as_str()).collect();
                 let bold = level > 0 || runs.iter().all(|r| r.block.bold);
                 let italic = runs.iter().all(|r| r.block.italic);
-                sheet.paragraph(&text, bold, italic);
+                let value = if here { paragraph_value(&text) } else { Value::Usual };
+                sheet.paragraph(&text, bold, italic, value, &mut formats);
             }
             Item::Table(table) => {
                 let Some(sheet) = sheets.last_mut() else { continue };
                 if sheet.next_row > 0 {
                     sheet.gap();
                 }
-                sheet.table(&table);
+                sheet.table(&table, here.then(|| table_values(&table)), &mut formats);
                 after_table = true;
             }
             Item::Img(_) => {}
@@ -328,7 +388,7 @@ pub fn xlsx(pages: &[Page], title: &str) -> Vec<u8> {
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<workbook xmlns=\"{MAIN_NS}\" xmlns:r=\"{REL_NS}\"><sheets>{list}</sheets></workbook>"
     );
     pkg.xml_part("xl/workbook.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml", book.into_bytes());
-    pkg.xml_part("xl/styles.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml", styles_xml());
+    pkg.xml_part("xl/styles.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml", styles_xml(&formats));
     pkg.xml_part("docProps/core.xml", "application/vnd.openxmlformats-package.core-properties+xml", core_properties_xml(title));
     pkg.finish().unwrap_or_default()
 }
