@@ -190,6 +190,10 @@ impl PdfCraftApp {
         if let Some(accent) = self.accent {
             v["accent"] = serde_json::Value::String(theme::to_hex(accent));
         }
+        // NexusOffice: "Ignore accents" of the searches, once it was ticked or cleared.
+        if let Some(ignore) = crate::nexus_folder_search::choice() {
+            v["find_ignore_accents"] = ignore.into();
+        }
         // The Print dialog's own paper sizes (print.page-setup).
         v["print_custom_papers"] = serde_json::json!(self.print_draft.custom_papers);
         v["show_page_edge_shadows"] = self.show_page_edge_shadows.into();
@@ -306,6 +310,9 @@ impl PdfCraftApp {
         }
         // Settings are untrusted: anything but `#RRGGBB` (a number, a name, junk) is the app colour.
         self.set_accent(v.get("accent").and_then(serde_json::Value::as_str).and_then(theme::parse_hex));
+        if let Some(ignore) = v["find_ignore_accents"].as_bool() {
+            crate::nexus_folder_search::set_choice(ignore);
+        }
         if let Ok(speed) = serde_json::from_value::<scroll_speed::ScrollSpeed>(v["scroll_speed"].clone()) {
             self.scroll_speed = speed;
         }

@@ -102,6 +102,49 @@ const ROWS: &[(&str, &str)] = &[
     ("Standard Business", "Công việc thông dụng"),
     ("Subscript", "Chỉ số dưới"),
     ("Superscript", "Chỉ số trên"),
+    // Edit ▸ Search in a folder…
+    ("Search in a folder…", "Tìm trong thư mục…"),
+    ("Search in a folder", "Tìm trong thư mục"),
+    ("Ignore accents", "Không phân biệt dấu"),
+    ("Include subfolders", "Cả thư mục con"),
+    ("Word or phrase to look for", "Từ hoặc cụm từ cần tìm"),
+    ("Choose a folder to search", "Chọn thư mục cần tìm"),
+    ("Choose folder…", "Chọn thư mục…"),
+    ("No folder chosen", "Chưa chọn thư mục"),
+    ("{matches} in {files}", "{matches} trong {files}"),
+    ("The search stopped unexpectedly. {e}", "Việc tìm bị dừng đột ngột. {e}"),
+    ("Looking for PDF files…", "Đang tìm các tệp PDF…"),
+    ("Searching… file {d} of {t}", "Đang tìm… tệp {d} trên {t}"),
+    (
+        "Searches the text of every PDF in the folder. Scanned pages need text recognition first.",
+        "Tìm trong chữ của mọi tệp PDF trong thư mục. Trang quét cần nhận dạng chữ trước.",
+    ),
+    ("There are no PDF files in this folder", "Thư mục này không có tệp PDF nào"),
+    ("“{text}” was not found", "Không tìm thấy “{text}”"),
+    ("Stopped before the end.", "Đã dừng khi chưa tìm hết."),
+    (
+        "Only the first {n} PDF files were searched. Choose a smaller folder for the others.",
+        "Chỉ tìm trong {n} tệp PDF đầu tiên. Hãy chọn thư mục nhỏ hơn để tìm các tệp còn lại.",
+    ),
+    (
+        "The folder holds too many files and folders: not all of it was searched. Choose a smaller folder.",
+        "Thư mục có quá nhiều tệp và thư mục con nên chưa tìm hết. Hãy chọn thư mục nhỏ hơn.",
+    ),
+    (
+        "The search stopped after {n} GB of files. Choose a smaller folder for the others.",
+        "Đã dừng sau khi đọc {n} GB tệp. Hãy chọn thư mục nhỏ hơn để tìm các tệp còn lại.",
+    ),
+    (
+        "The search stopped at {n} matches. Look for a longer phrase or choose a smaller folder.",
+        "Đã dừng khi đủ {n} kết quả. Hãy tìm cụm từ dài hơn hoặc chọn thư mục nhỏ hơn.",
+    ),
+    ("needs a password to open", "cần mật khẩu để mở"),
+    ("has no text, only scanned pages or pictures", "không có chữ, chỉ có trang quét hoặc ảnh"),
+    ("is damaged or not a PDF", "bị hỏng hoặc không phải PDF"),
+    ("is too large", "quá lớn"),
+    ("may not be read", "không được phép đọc"),
+    ("can't be read", "không đọc được"),
+    ("Searching a folder needs the desktop app", "Tìm trong thư mục chỉ có ở bản cài trên máy tính"),
     // Upstream sync 2026-11-05: interface text whose Vietnamese craft-i18n (575cfde) doesn't have
     // yet. Drop a row once craft-i18n has it.
     ("1 line", "1 dòng"),
@@ -544,6 +587,10 @@ const PLURALS: &[(&str, &str, &str)] = &[
         "{n} ảnh được giữ nguyên (ví dụ trang {p}: {why}).",
     ),
     ("{n} match", "{n} matches", "{n} kết quả"),
+    ("{n} file could not be searched", "{n} files could not be searched", "{n} tệp không tìm được"),
+    ("{n} page could not be searched", "{n} pages could not be searched", "{n} trang không tìm được"),
+    ("and {n} more match in this file", "and {n} more matches in this file", "và {n} kết quả nữa trong tệp này"),
+    ("{n} file", "{n} files", "{n} tệp"),
     ("then {n} more action", "then {n} more actions", "rồi thêm {n} thao tác"),
 ];
 

@@ -18,6 +18,7 @@ mod link_javascript;
 mod list_selection;
 mod model_3d;
 mod model_render;
+mod nexus_folder_find;
 mod nexus_ocr_languages;
 mod nexus_redact_leftovers;
 mod nexus_replace_stand_in;

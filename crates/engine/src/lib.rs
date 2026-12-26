@@ -40,6 +40,7 @@ pub mod links;
 mod live_scripts;
 pub mod model3d;
 pub mod nexus;
+pub mod nexus_folder_search;
 mod object_clip;
 pub mod ocr;
 mod open;
