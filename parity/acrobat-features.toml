@@ -2241,11 +2241,11 @@ title = "Align and distribute objects"
 area = "C"
 tier = "P1"
 milestone = "M7"
-status = "planned"
-commands = []
-tools = []
-evidence = []
-notes = ""
+status = "shipped"
+commands = ["edit.edit_text"]
+tools = ["object_move"]
+evidence = ["crates/engine/src/nexus_align.rs::paragraphs_align_as_the_page_is_displayed_in_one_step", "crates/ui-egui/src/nexus_align_ui.rs::the_selection_is_aligned_in_one_step_and_kept", "crates/automation/tests/it/automation.rs::objects_align_and_distribute_through_tools"]
+notes = "Edit a PDF, with two or more paragraphs, pictures or added items selected together on a page: left, right, top and bottom edges or centres line up within the selection, and three or more get even gaps, the outermost staying; as the page is displayed, one undo step, the selection kept. Said when it puts objects over one another. Not yet: aligning to the page."
 
 [[feature]]
 id = "edit.vector-edit"

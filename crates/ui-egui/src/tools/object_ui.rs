@@ -180,6 +180,30 @@ impl ObjectSelection {
         Edit::MoveObjects { page, objects: self.selected.iter().map(|o| o.target).collect(), offset }
     }
 
+    /// NexusOffice: the edit that aligns or distributes the selection, which follows it; `None` when
+    /// all of it is in place or it can't be, which is said.
+    pub(crate) fn arrange(&mut self, doc: &Document, how: pdfcraft_engine::Arrange) -> Option<Edit> {
+        let (page, targets) = self.selection()?;
+        match doc.arrange_objects(page, &targets, how) {
+            Ok(Some((edit, offsets))) => {
+                let mut expected = self.selected.clone();
+                for (object, offset) in expected.iter_mut().zip(offsets) {
+                    object.rect = [object.rect[0] + offset[0], object.rect[1] + offset[1], object.rect[2] + offset[0], object.rect[3] + offset[1]];
+                }
+                self.pending = Some(expected);
+                Some(edit)
+            }
+            Ok(None) => {
+                self.notice = Some(tl!("These objects are already in place.").into());
+                None
+            }
+            Err(_) => {
+                self.notice = Some(tl!("These objects could not be moved. Select them again and try a smaller move.").into());
+                None
+            }
+        }
+    }
+
     /// The objects of `page` that can be selected together, as `doc.editable_objects` lists them, or
     /// why they can't be.
     pub(crate) fn inventory(&mut self, doc: &Document, page: usize) -> Result<Vec<EditableObject>, String> {
@@ -583,6 +607,7 @@ pub(crate) fn move_error(error: &pdfcraft_engine::EditError) -> String {
     match detail.as_str() {
         "vertical text cannot be moved in a group" => tl!("Vertical text cannot be moved with this selection.").into(),
         "text used as a clipping path cannot be moved in a group" => tl!("Text used as a clipping path cannot be moved with this selection.").into(),
+        "texts drawn as one cannot be moved apart" => tl!("These texts are drawn as one and can't be moved apart.").into(),
         _ => tl!("These objects could not be moved. Select them again and try a smaller move.").into(),
     }
 }

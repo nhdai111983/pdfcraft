@@ -413,17 +413,36 @@ impl Automation {
     pub(crate) fn object_move(&mut self, a: &Args) -> Result<Value> {
         let page = self.page(a)?;
         let targets = self.object_targets(a, page)?;
+        if let Some(name) = a.opt_str("arrange")? {
+            return self.object_arrange(a, page, &targets, name);
+        }
         let delta = a
             .get("offset")
             .and_then(Value::as_array)
             .filter(|v| v.len() == 2)
             .and_then(|v| Some([v.first()?.as_f64()?, v.get(1)?.as_f64()?]))
             .filter(|v| v.iter().all(|n| n.is_finite() && n.abs() <= 1e9))
-            .ok_or_else(|| bad("offset must contain two finite numbers [dx, dy] in displayed points"))?;
+            .ok_or_else(|| bad("offset must contain two finite numbers [dx, dy] in displayed points (or give arrange)"))?;
         let offset = self.doc(a)?.object_move_offset(page, delta).map_err(failed)?;
         let count = targets.len();
         let mut result = self.apply(a, Edit::MoveObjects { page, objects: targets, offset })?;
         result["moved"] = json!(count);
+        Ok(result)
+    }
+
+    /// `object_move` with `arrange`: Align and Distribute in Edit a PDF.
+    fn object_arrange(&mut self, a: &Args, page: usize, targets: &[pdfcraft_engine::ObjectTarget], name: &str) -> Result<Value> {
+        use pdfcraft_engine::Arrange;
+        if a.get("offset").is_some() {
+            return Err(bad("give offset or arrange, not both"));
+        }
+        let names = || Arrange::NAMES.map(|(n, _)| n).join(", ");
+        let how = Arrange::named(name).ok_or_else(|| bad(format!("arrange must be one of {}", names())))?;
+        let Some((edit, offsets)) = self.doc(a)?.arrange_objects(page, targets, how).map_err(failed)? else {
+            return Ok(json!({ "moved": 0 }));
+        };
+        let mut result = self.apply(a, edit)?;
+        result["moved"] = json!(offsets.iter().filter(|o| **o != [0.0, 0.0]).count());
         Ok(result)
     }
 

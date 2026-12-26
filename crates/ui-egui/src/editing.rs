@@ -295,6 +295,7 @@ impl PdfCraftApp {
                     self.notify(match &n {
                         pdfcraft_engine::EditNotice::Undrawn(t) => crate::content_ui::undrawn_message(t),
                         pdfcraft_engine::EditNotice::BackdropsLeftOff { pages } => crate::marks_ui::backdrops_left_off_message(pages),
+                        pdfcraft_engine::EditNotice::TextCovers { page } if moves_objects(&edit) => crate::nexus_align_ui::covers_message(*page),
                         pdfcraft_engine::EditNotice::TextCovers { page } => crate::nexus_paragraph_ui::covers_message(*page),
                         pdfcraft_engine::EditNotice::RedactionElsewhere(e) => crate::dialogs::still_holding_note(e).unwrap_or_else(|| n.to_string()),
                         pdfcraft_engine::EditNotice::RedactionIdentification(id) => {
@@ -323,7 +324,7 @@ impl PdfCraftApp {
                         view.pending_text_open = None;
                     }
                 }
-                let message = if matches!(edit, Edit::MoveObjects { .. }) { crate::object_ui::move_error(&e) } else { e.to_string() };
+                let message = if moves_objects(&edit) { crate::object_ui::move_error(&e) } else { e.to_string() };
                 // NexusOffice: `notify_fmt` says the engine's reason in the interface language
                 // (`nexus_errors`); `Err` keeps the engine's own words for the callers.
                 self.notify_fmt("{label} failed: {e}", &[("label", &crate::i18n::edit_label(&label)), ("e", &message)]);
@@ -1238,10 +1239,20 @@ fn re_resolve_image_selection(
     }
 }
 
+/// Whether `edit` only moves objects of a page: a drag, or Align and Distribute.
+fn moves_objects(edit: &Edit) -> bool {
+    match edit {
+        Edit::MoveObjects { .. } => true,
+        Edit::Batch { edits, .. } => !edits.is_empty() && edits.iter().all(|e| matches!(e, Edit::MoveObjects { .. })),
+        _ => false,
+    }
+}
+
 /// The single page a content edit changes (`None` for other edits). Like comment edits,
 /// these leave every other page's bytes, geometry and text alone, so their rasters stay valid.
 fn content_page(edit: &Edit) -> Option<usize> {
     match edit {
+        Edit::Batch { edits, .. } if moves_objects(edit) => edits.first().and_then(content_page),
         Edit::MoveObjects { page, .. }
         | Edit::DeleteObjects { page, .. }
         | Edit::EditTextLine { page, .. }
