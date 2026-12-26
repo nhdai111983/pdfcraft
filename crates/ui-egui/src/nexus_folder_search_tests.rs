@@ -135,7 +135,7 @@ fn a_host_that_opens_the_file_in_a_new_tab_shows_the_match_there() {
     h.get_by_label_contains("hai hóa đơn").click();
     h.run_steps(3);
     let path = dir.0.join("a.pdf").to_string_lossy().into_owned();
-    assert_eq!(*opened.borrow(), [path.clone()]);
+    assert_eq!(*opened.borrow(), std::slice::from_ref(&path));
     assert_eq!(h.state().views.len(), 1);
 
     let mut b = app("vi");

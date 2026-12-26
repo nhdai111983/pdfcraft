@@ -6,7 +6,7 @@ use super::*;
 
 /// A PDF with one line of text a page, any letters: each gets a code of a simple font whose
 /// ToUnicode says what it is. A character of `text` is a glyph, a combining mark one of its own.
-pub(super) fn pdf(pages: &[&str]) -> Vec<u8> {
+fn pdf(pages: &[&str]) -> Vec<u8> {
     let mut codes: BTreeMap<char, u8> = BTreeMap::new();
     for c in pages.iter().flat_map(|p| p.chars()).filter(|c| *c != ' ') {
         let next = 33 + codes.len() as u8;
@@ -19,7 +19,7 @@ pub(super) fn pdf(pages: &[&str]) -> Vec<u8> {
         "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /T def /CMapType 2 def\n1 begincodespacerange <00> <FF> endcodespacerange\n{} beginbfchar\n{map}endbfchar endcmap end end",
         codes.len()
     );
-    let mut b = pdfcraft_testkit::PdfBuilder::new();
+    let mut b = pdfcraft_testkit::Pdf::new();
     let kids: Vec<String> = (0..pages.len()).map(|i| format!("{} 0 R", 5 + 2 * i)).collect();
     b = b
         .obj("<< /Type /Catalog /Pages 2 0 R >>")
