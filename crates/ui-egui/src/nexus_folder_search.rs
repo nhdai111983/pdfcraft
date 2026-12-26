@@ -16,7 +16,7 @@ use std::sync::mpsc;
 use egui::text::LayoutJob;
 use egui::{Color32, TextFormat};
 use pdfcraft_engine::DocId;
-use pdfcraft_engine::nexus_folder_search::{Event, Found, Hit, Limits, Met, Query, Skipped, Summary, Why, run};
+use pdfcraft_engine::nexus_folder_search::{Event, Found, Hit, Limits, Met, Query, Skipped, Summary, Why, has_marks, run};
 use web_time::{Duration, Instant};
 
 use crate::canvas::Find;
@@ -106,7 +106,30 @@ thread_local! {
     static WINDOW: RefCell<Option<State>> = const { RefCell::new(None) };
     /// The window was asked for from the find bar or panel, which can't reach the app.
     static ASKED: Cell<bool> = const { Cell::new(false) };
+    /// "Ignore accents" as the person set it, for every search of the program; `None` until then.
+    static CHOICE: Cell<Option<bool>> = const { Cell::new(None) };
     static REVEAL: RefCell<Option<Reveal>> = const { RefCell::new(None) };
+}
+
+/// Whether a search for `text` ignores accents: as the person chose, and until they do, in a
+/// Vietnamese interface, when it is typed without any ("tai chinh" finds "Tài chính", while
+/// "tài chính" finds only itself).
+pub(crate) fn ignores_marks(text: &str) -> bool {
+    CHOICE.get().unwrap_or_else(|| crate::i18n::current().code() == "vi" && !has_marks(text))
+}
+
+/// Whether the person asked for accents to be ignored, rather than what they typed.
+pub(crate) fn ignores_by_choice() -> bool {
+    CHOICE.get() == Some(true)
+}
+
+/// The choice as the preferences keep it.
+pub(crate) fn choice() -> Option<bool> {
+    CHOICE.get()
+}
+
+pub(crate) fn set_choice(ignore: bool) {
+    CHOICE.set(Some(ignore));
 }
 
 /// A match waiting for its page's text, in the document `doc`.
@@ -126,6 +149,7 @@ fn start(s: &mut State, ctx: &egui::Context, inline: bool) {
         return;
     }
     s.job = None;
+    s.query.ignore_marks = ignores_marks(&s.query.text);
     s.asked = s.query.clone();
     s.asked_folder.clone_from(&folder);
     (s.files, s.done, s.summary, s.failed, s.chosen) = (None, 0, None, None, None);
@@ -190,7 +214,7 @@ impl PdfCraftApp {
             let s = w.get_or_insert_with(State::new);
             s.focus = true;
             if let Some(f) = find.filter(|_| s.job.is_none()) {
-                s.query = Query { text: f.query.clone(), case_sensitive: f.case_sensitive, whole_words: f.whole_words, ignore_marks: f.ignore_marks };
+                s.query = Query { text: f.query.clone(), case_sensitive: f.case_sensitive, whole_words: f.whole_words, ignore_marks: false };
             }
             if s.folder.is_none() {
                 s.folder = folder.filter(|f| f.is_dir());
@@ -227,7 +251,6 @@ impl PdfCraftApp {
                     query: r.query.text,
                     case_sensitive: r.query.case_sensitive,
                     whole_words: r.query.whole_words,
-                    ignore_marks: r.query.ignore_marks,
                     in_panel,
                     ..Find::default()
                 });
@@ -395,15 +418,21 @@ fn body(ui: &mut egui::Ui, s: &mut State, t: &Tokens) -> (Option<Choice>, bool) 
             None => drop(ui.label(egui::RichText::new(tl!("No folder chosen")).color(t.text_muted))),
         }
     });
+    // The box follows what is typed until it is ticked or cleared.
+    let mut ignore = ignores_marks(&s.query.text);
+    let shown = ignore;
     options(
         ui,
         &mut [
             (&mut s.subfolders, tl!("Include subfolders")),
-            (&mut s.query.ignore_marks, tl!("Ignore accents")),
+            (&mut ignore, tl!("Ignore accents")),
             (&mut s.query.case_sensitive, tl!("Case-sensitive")),
             (&mut s.query.whole_words, tl!("Whole words only")),
         ],
     );
+    if ignore != shown {
+        CHOICE.set(Some(ignore));
+    }
     ui.separator();
     status(ui, s, t);
     if let Some(chosen) = results(ui, s, t) {
@@ -668,7 +697,9 @@ fn folder_button(ui: &mut egui::Ui) {
 
 /// What the find bar's options offer of the folder search: its option, and its window.
 pub(crate) fn find_options(ui: &mut egui::Ui, find: &mut Find) {
-    if ui.add(widgets::checkbox(&mut find.ignore_marks, tl!("Ignore accents"))).changed() {
+    let mut ignore = ignores_marks(&find.query);
+    if ui.add(widgets::checkbox(&mut ignore, tl!("Ignore accents"))).changed() {
+        CHOICE.set(Some(ignore));
         // Search again with the new option.
         find.case_query.clear();
     }
@@ -682,18 +713,24 @@ pub(crate) fn panel(ui: &mut egui::Ui, t: &Tokens, view: &mut crate::canvas::Doc
     let searched = view.texts.len().saturating_add(view.text_failed.len());
     let Some(find) = view.find.as_mut() else { return };
     find.in_panel = true;
+    find.set_strict(false);
     let l = ui.label(egui::RichText::new(tl!("What word or phrase would you like to search for?")).color(t.text_muted));
     let field = widgets::line(&mut find.query).id(egui::Id::unique("search-panel-input")).hint_text(tl!("Search")).desired_width(f32::INFINITY);
     let r = ui.add(field).accessible_name(tl!("Search")).labelled_by(l.id);
     widgets::focus_selecting_all(ui, &r, &find.query, &mut find.focus);
+    let mut ignore = ignores_marks(&find.query);
+    let shown = ignore;
     let changed = options(
         ui,
         &mut [
             (&mut find.whole_words, tl!("Whole words only")),
             (&mut find.case_sensitive, tl!("Case-sensitive")),
-            (&mut find.ignore_marks, tl!("Ignore accents")),
+            (&mut ignore, tl!("Ignore accents")),
         ],
     );
+    if ignore != shown {
+        CHOICE.set(Some(ignore));
+    }
     if changed {
         find.case_query.clear();
     }

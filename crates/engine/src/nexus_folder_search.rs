@@ -206,6 +206,11 @@ fn normal(s: &str, ignore_marks: bool) -> Cow<'_, str> {
     Cow::Owned(letters.collect())
 }
 
+/// Whether `text` has a letter that ignoring marks would change ("hóa", "đi").
+pub fn has_marks(text: &str) -> bool {
+    normal(text, true) != normal(text, false)
+}
+
 /// The page with the marks that are glyphs of their own put on the letter before them, and its
 /// letters as [`normal`] writes them. Every glyph keeps its place, a moved mark as an empty one.
 fn normal_page(page: &PageText, ignore_marks: bool) -> Cow<'_, PageText> {
