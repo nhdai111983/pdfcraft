@@ -387,6 +387,19 @@ fn group_layout(lines: &[TextLine], mixed: bool, rules: &[[f64; 4]]) -> Vec<Text
             }
             let gap = prev.frame_origin().1 - first.frame_origin().1;
             let tol = prev.size.max(first.size).max(1.0);
+            // NexusOffice: a row this application wrote under another one of its paragraph says so,
+            // however wide the line spacing it was given.
+            let written = first.soft_break || first.hard_break;
+            if mixed
+                && written
+                && same_plane(prev, first)
+                && gap > first.size.min(prev.size) * 0.4
+                && gap < tol * 8.0
+                && pr[0] < frame[2]
+                && frame[0] < pr[2]
+            {
+                return true;
+            }
             // The block opens with a list marker and this row sits further right: the item's text
             // is at a hanging indent, so the row it wrapped onto continues it (#2564). A row at
             // the block's own left edge is already covered by the match on `pr[0]`. Both boxes are
@@ -413,7 +426,11 @@ fn group_layout(lines: &[TextLine], mixed: bool, rules: &[[f64; 4]]) -> Vec<Text
                     _ => None,
                 }
             });
-            let stated = (prev.origin.state.leading > 0.0).then(|| prev.wrap_leading()).filter(|lead| lead.is_finite() && *lead > tol * 0.4);
+            let stated = (prev.origin.state.leading > 0.0)
+                .then(|| prev.wrap_leading())
+                .filter(|lead| lead.is_finite() && *lead > tol * 0.4)
+                // NexusOffice: a heading's own leading says nothing about the smaller text under it.
+                .filter(|_| (prev.size - first.size).abs() < tol * 0.15);
             // The next row is not in this block yet. Its gap is only a leading when it matches
             // this one: a blank line is a single wider gap and has no matching step after it.
             let repeated = rows.get(row_at.saturating_add(1)).and_then(|next| {
@@ -433,7 +450,7 @@ fn group_layout(lines: &[TextLine], mixed: bool, rules: &[[f64; 4]]) -> Vec<Text
             let following = rows.get(row_at.saturating_add(1)).and_then(|next| {
                 let nfirst = next.first().and_then(|i| lines.get(*i))?;
                 let ngap = first.frame_origin().1 - nfirst.frame_origin().1;
-                (same_plane(first, nfirst) && ngap > tol * 0.8 && ngap < tol * 2.05).then_some(ngap)
+                (same_plane(first, nfirst) && ngap > first.size.max(nfirst.size) * 0.8 && ngap < tol * 2.05).then_some(ngap)
             });
             // Reading order (an export) keeps paragraphs apart: a step clearly wider than the
             // paragraph's own leading is the space a paragraph leaves after itself, so the row

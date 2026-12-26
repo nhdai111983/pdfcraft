@@ -139,3 +139,15 @@ fn a_justified_paragraph_is_known_when_it_is_read_again() {
     set(&mut doc, "Words", BlockStyle { align: Some(Align::Justify), ..Default::default() }).unwrap();
     assert!(spaced(&doc, "Words").justified, "{:?}", text_blocks(&doc, 0).unwrap());
 }
+
+#[test]
+fn a_paragraph_stays_one_at_any_line_spacing_and_apart_from_its_heading() {
+    let mut doc = page(&[(BODY, 50.0, 420.0), (NEXT, 50.0, 390.0)], "BT /F1 16 Tf 24 TL 50 446 Td (Heading) Tj T* ET");
+    assert_eq!(text_blocks(&doc, 0).unwrap().len(), 3, "{:?}", text_blocks(&doc, 0).unwrap());
+    for lines in [3.0, 0.8, 2.0] {
+        set(&mut doc, "The first", BlockStyle { line_spacing: Some(lines), push: true, ..Default::default() }).unwrap();
+        let blocks = text_blocks(&doc, 0).unwrap();
+        assert_eq!(blocks.len(), 3, "{lines}: {blocks:?}");
+        assert_eq!(spaced(&doc, "The first").lines, Some(lines));
+    }
+}

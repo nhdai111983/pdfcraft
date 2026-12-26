@@ -861,6 +861,12 @@ struct BlockPlan<'a> {
 fn block_ops(plan: &BlockPlan<'_>, writer: &LineWriter<'_>, wrapped: &[(String, bool, usize)], show_font: String) -> Result<Vec<Op>, EditError> {
     let n = pdfcraft_content::num;
     let mut ops = vec![Op::new("q", vec![])];
+    // At a line spacing of its own the paragraph is marked as one: nothing else says that its rows,
+    // far apart, belong together and the row above or below them doesn't.
+    let marked = plan.style.line_spacing.is_some();
+    if marked {
+        ops.push(Op::new("BMC", vec![Object::name("P")]));
+    }
     ops.extend(reveal_ops(plan.block, plan.lines, plan.style, plan.emit.ctm)?);
     // Moved: a translation inside that state.
     let mut ctm = Matrix(plan.emit.ctm);
@@ -885,6 +891,9 @@ fn block_ops(plan: &BlockPlan<'_>, writer: &LineWriter<'_>, wrapped: &[(String, 
     ops.push(Op::new("ET", vec![]));
     if plan.underline {
         ops.extend(underline_ops(&state.fill, &plan.tm, plan.size, &underlines));
+    }
+    if marked {
+        ops.push(Op::new("EMC", vec![]));
     }
     ops.push(Op::new("Q", vec![]));
     Ok(ops)
