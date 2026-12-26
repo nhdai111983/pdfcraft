@@ -57,6 +57,7 @@ mod nexus_search;
 mod nexus_title;
 mod nexus_vi;
 pub mod nexus_wps;
+mod nexus_zoom;
 mod properties_session;
 /// Header & footer / watermark / background dialog types (tests and automation).
 pub mod marks {
