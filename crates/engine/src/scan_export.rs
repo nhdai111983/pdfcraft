@@ -398,13 +398,15 @@ fn number_cells(rows: &[Row], grids: &[[f64; 4]], upright: &[[f64; 4]]) -> Vec<(
         }
         for (column, cells) in columns {
             let numbers = cells.iter().filter(|c| is_number(&c.1.text)).count();
+            // The top cell is most often the column's name.
+            let top = cells.iter().map(|c| c.1.rect[3]).fold(f64::NEG_INFINITY, f64::max);
             // Two at the least, and more than half of the others.
             if numbers < 2 || numbers * 2 <= cells.len().saturating_sub(1) {
                 continue;
             }
             let from = column.checked_sub(1).and_then(|c| lines.get(c)).copied().unwrap_or(g[0]) + 1.5;
             let to = lines.get(column).copied().unwrap_or(g[2]) - 1.5;
-            let short = cells.into_iter().filter(|c| c.1.text.chars().count() <= 3 && !is_number(&c.1.text));
+            let short = cells.into_iter().filter(|c| c.1.rect[3] < top && c.1.text.chars().count() <= 3 && !is_number(&c.1.text));
             out.extend(short.map(|(i, r)| {
                 let [x0, y0, x1, y1] = r.rect;
                 (i, [(x0 - r.size).max(from).min(x0), y0 - 0.35 * r.size, (x1 + r.size).min(to).max(x1), y1 + 0.35 * r.size])
