@@ -732,14 +732,14 @@ impl LineWriter<'_> {
 
     /// Writes one wrapped line of its logical draft row, returning its underline (x0, x1, y) in text space. `wrap`: whether
     /// this line continues the previous one because a word did not fit, and, when it does, how
-    /// many separator characters the wrap consumed (0 for a Chinese/Japanese word split).
+    /// many separator characters the wrap consumed (0 for a Chinese/Japanese word split). `end`:
+    /// whether it is the last line, and how far in it starts under a list item's words.
     fn write_line(
         &self,
         index: usize,
         line: &str,
         wrap: (usize, bool, usize),
-        last: bool,
-        hang: f64,
+        (last, hang): (bool, f64),
         cursor: &mut LineCursor,
         ops: &mut Vec<Op>,
     ) -> Result<(f64, f64, f64), EditError> {
@@ -849,7 +849,7 @@ impl LineWriter<'_> {
                 if !soft {
                     hang = if self.hanging { self.advance.of(crate::nexus_list::lead(line)) } else { 0.0 };
                 }
-                self.write_line(i, line, (row, *soft, *gap), i + 1 == wrapped.len(), if *soft { hang } else { 0.0 }, cursor, ops)
+                self.write_line(i, line, (row, *soft, *gap), (i + 1 == wrapped.len(), if *soft { hang } else { 0.0 }), cursor, ops)
             })
             .collect()
     }
