@@ -228,6 +228,7 @@ fn a_phrase_without_accents_finds_the_accented_one_in_vietnamese() {
 fn the_box_decides_once_it_was_used() {
     let dir = Dir::new("choice");
     let mut h = opened("vi", &dir);
+    h.state_mut().wps = true;
     assert!(h.state_mut().execute("edit.advanced_search"));
     assert_eq!(finds(&mut h, "hoa don"), 2);
     h.get_by_label("Không phân biệt dấu").click();

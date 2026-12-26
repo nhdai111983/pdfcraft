@@ -26,7 +26,7 @@ pub struct Find {
     pub whole_words: bool,
     /// NexusOffice: the Replace row shows, so only what is written as asked matches: what is
     /// highlighted is what Replace changes.
-    pub(crate) strict: bool,
+    pub strict: bool,
     /// Shown in the Search panel (Advanced Search) instead of the find bar.
     pub in_panel: bool,
     /// Find and replace (in Edit text mode): the Replace row shows, with what replaces a match.
