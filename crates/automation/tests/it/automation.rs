@@ -4554,6 +4554,31 @@ fn editing_existing_text_through_tools() {
     assert_eq!(p["lines"].as_array().map(Vec::len), Some(2), "{p}");
 }
 
+/// Format text ▸ Space after without the GUI: the paragraph below moves, one Undo brings it back,
+/// and a space there is no room for is refused.
+#[test]
+fn the_space_after_a_paragraph_is_set_through_tools() {
+    let dir = workdir("paragraph-space");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_create", json!({ "from": "text", "text": "The first paragraph.\n\nThe second one." }))["doc"].as_u64().unwrap();
+    let tops = |a: &mut Automation| -> Vec<f64> {
+        let listed = ok(a, "text_paragraphs", json!({ "doc": doc, "page": 1 }));
+        listed["paragraphs"].as_array().unwrap().iter().map(|p| p["rect"][1].as_f64().unwrap()).collect()
+    };
+    let was = tops(&mut a);
+    assert_eq!(was.len(), 2, "{was:?}");
+    ok(&mut a, "text_edit", json!({ "doc": doc, "page": 1, "paragraph": 1, "space_after": 80 }));
+    let now = tops(&mut a);
+    assert!((now[0] - was[0]).abs() < 0.1 && now[1] > was[1] + 40.0, "{was:?} → {now:?}");
+    ok(&mut a, "edit_undo", json!({ "doc": doc }));
+    assert_eq!(tops(&mut a), was);
+    let far = json!({ "doc": doc, "page": 1, "paragraph": 2, "space_before": 499 });
+    ok(&mut a, "text_edit", far.clone());
+    ok(&mut a, "text_paragraphs", json!({ "doc": doc, "page": 1 }));
+    let error = a.call("text_edit", &json!({ "doc": doc, "page": 1, "paragraph": 1, "space_before": 400 })).unwrap_err();
+    assert!(error.to_string().contains("no room"), "{error}");
+}
+
 /// Format text ▸ Superscript and Subscript without the GUI: a range, then back again over a space
 /// (which has no superscript form), each one undo step; refusals change nothing.
 #[test]

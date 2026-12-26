@@ -261,7 +261,8 @@ pub fn rewrite(doc: &mut Document, page: usize, at: usize, text: Option<&str>, s
     // Rows that only wrapped wrap anew, and are not ended by hand from now on.
     let formatted = asked || style.line_spacing.is_some() || style.size.is_some();
     let rows = text.filter(|_| formatted && style.ranges.is_empty() && style.sources.is_empty()).map(|t| joined(block, t));
-    let unchanged = plain == BlockStyle::default() && text.is_none_or(|t| t == block.editor_text);
+    let unchanged =
+        plain == BlockStyle::default() && text.is_none_or(|t| [&block.editor_text, &block.text, &block.reflow_text].iter().any(|own| *own == t));
     let text = rows.as_deref().or(text);
     if !upright(block) || style.offset.is_some() {
         if asked {
