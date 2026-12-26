@@ -84,7 +84,7 @@ fn shape(mark: &Watermark) -> String {
     // The letters with their marks and tails; a longer line than a page keeps its proportions.
     let fit = (MAX_SIDE / width.max(1.0)).min(1.0);
     let (width, height) = (width * fit, size * 1.2 * fit);
-    let turn = if first.rotation.is_finite() { (-first.rotation).rem_euclid(360.0) } else { 0.0 };
+    let turn = if first.rotation.is_finite() { (360.0 - first.rotation).rem_euclid(360.0) } else { 0.0 };
     let colour = crate::hex(first.color).unwrap_or_else(|| "000000".into());
     let opacity = if mark.opacity.is_finite() { mark.opacity.clamp(0.0, 1.0) } else { 1.0 };
     let font = if first.font.is_empty() { "Arial" } else { first.font.as_str() };
