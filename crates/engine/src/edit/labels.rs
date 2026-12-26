@@ -168,6 +168,8 @@ pub const EDIT_LABELS: &[&str] = &[
 /// [`EDIT_LABELS`] and so translates the same way. A batch built in the interface itself arrives
 /// already worded in the interface's language.
 pub const BATCH_LABELS: &[&str] = &[
+    "Align objects",
+    "Distribute objects",
     "Set document title",
     "Mark differences",
     "Detect form fields",

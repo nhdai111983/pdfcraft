@@ -29,6 +29,7 @@ pub(crate) struct ObjectSelection {
     /// A paragraph (page, block) to select once the document is at hand: Esc in the inline
     /// editor asks for it, and the next `prepare` selects it.
     select_paragraph: Option<(usize, usize)>,
+    arrange: Option<pdfcraft_engine::Arrange>,
 }
 
 #[derive(Clone, Copy)]
@@ -108,6 +109,7 @@ impl ObjectSelection {
         self.gesture = None;
         self.pending = None;
         self.select_paragraph = None;
+        self.arrange = None;
     }
 
     /// Select paragraph `block` of `page` as an object at the next `prepare`, as Acrobat does
@@ -180,6 +182,37 @@ impl ObjectSelection {
         Edit::MoveObjects { page, objects: self.selected.iter().map(|o| o.target).collect(), offset }
     }
 
+    /// NexusOffice: align or distribute the selection ([`Self::arranged`], after the next
+    /// [`Self::prepare`], which forgets what an edit asked for before it expects).
+    pub(crate) fn arrange(&mut self, how: pdfcraft_engine::Arrange) {
+        self.arrange = Some(how);
+    }
+
+    /// The edit [`Self::arrange`] asked for, which the selection follows; `None` when all of it is
+    /// in place or it can't be, which is said.
+    pub(crate) fn arranged(&mut self, doc: &Document) -> Option<Edit> {
+        let how = self.arrange.take()?;
+        let (page, targets) = self.selection()?;
+        match doc.arrange_objects(page, &targets, how) {
+            Ok(Some(pdfcraft_engine::Arranged { edit, offsets })) => {
+                let mut expected = self.selected.clone();
+                for (object, offset) in expected.iter_mut().zip(offsets) {
+                    object.rect = [object.rect[0] + offset[0], object.rect[1] + offset[1], object.rect[2] + offset[0], object.rect[3] + offset[1]];
+                }
+                self.pending = Some(expected);
+                Some(edit)
+            }
+            Ok(None) => {
+                self.notice = Some(tl!("These objects are already in place.").into());
+                None
+            }
+            Err(_) => {
+                self.notice = Some(tl!("These objects could not be moved. Select them again and try a smaller move.").into());
+                None
+            }
+        }
+    }
+
     /// The objects of `page` that can be selected together, as `doc.editable_objects` lists them, or
     /// why they can't be.
     pub(crate) fn inventory(&mut self, doc: &Document, page: usize) -> Result<Vec<EditableObject>, String> {
@@ -212,6 +245,13 @@ fn single(view: &DocView, page: usize) -> Option<ObjectTarget> {
         Some(ObjectTarget { kind: ObjectKind::Image, index: s.index })
     } else {
         view.line_editor.as_ref().filter(|e| e.page == page).map(|e| ObjectTarget { kind: ObjectKind::Text, index: e.block })
+    }
+}
+
+/// Runs what [`ObjectSelection::arrange`] asked for, once no other edit waits.
+pub(crate) fn arrange_asked(view: &mut DocView, doc: &Document) {
+    if view.pending_edit.is_none() {
+        view.pending_edit = view.objects.arranged(doc);
     }
 }
 
@@ -583,6 +623,7 @@ pub(crate) fn move_error(error: &pdfcraft_engine::EditError) -> String {
     match detail.as_str() {
         "vertical text cannot be moved in a group" => tl!("Vertical text cannot be moved with this selection.").into(),
         "text used as a clipping path cannot be moved in a group" => tl!("Text used as a clipping path cannot be moved with this selection.").into(),
+        "texts drawn as one cannot be moved apart" => tl!("These texts are drawn as one and can't be moved apart.").into(),
         _ => tl!("These objects could not be moved. Select them again and try a smaller move.").into(),
     }
 }

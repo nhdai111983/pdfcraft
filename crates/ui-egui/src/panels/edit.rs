@@ -50,6 +50,7 @@ pub(super) fn edit_panel(app: &mut PdfCraftApp, ui: &mut egui::Ui, t: &Tokens, g
     if count > 0 {
         ui.label(crate::i18n::trn(crate::i18n::current(), count as u64, "{n} object selected", "{n} objects selected"));
         ui.label(tl!("Drag the selection to move it. Esc clears the selection."));
+        crate::nexus_align_ui::section(app, ui, t);
         ui.add_space(6.0);
     }
     // Format text at the top while text is selected or being added.
