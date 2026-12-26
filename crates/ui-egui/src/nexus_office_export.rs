@@ -10,7 +10,7 @@ use pdfcraft_engine::DocId;
 use pdfcraft_engine::compare::{OfficeExport, OfficeFormat};
 use pdfcraft_engine::ocr::{self, EngineChoice, OcrSettings};
 
-use crate::theme::{self, Tokens};
+use crate::theme::Tokens;
 use crate::{Dialog, PdfCraftApp, widgets};
 
 /// Vietnamese with English words in it, as Tesseract reads it.
