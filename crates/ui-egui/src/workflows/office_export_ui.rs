@@ -6,7 +6,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use egui::{Align, Layout};
 use pdfcraft_engine::DocId;
 use pdfcraft_engine::compare::{OfficeExport, OfficeFormat};
 use pdfcraft_engine::ocr::{self, EngineChoice, OcrSettings};
@@ -119,11 +118,9 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
     crate::ocr_ui::keep_asking_while_probing(ui.ctx());
     ui.add_space(12.0);
     let (mut go, mut cancel) = (false, false);
-    ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            go = widgets::pill_button(ui, tl!("Export"), true).clicked();
-            cancel = widgets::pill_button(ui, tl!("Cancel"), false).clicked();
-        })
+    crate::nexus_button_row::show(ui, false, |ui| {
+        go = widgets::pill_button(ui, tl!("Export"), true).clicked();
+        cancel = widgets::pill_button(ui, tl!("Cancel"), false).clicked();
     });
     (go, cancel)
 }
