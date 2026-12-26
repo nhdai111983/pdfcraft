@@ -54,7 +54,16 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        Self { files: 5_000, entries: 200_000, file_bytes: 512 << 20, total_bytes: 20 << 30, pages: 10_000, hits_per_file: 200, hits: 5_000 }
+        Self {
+            files: 5_000,
+            entries: 200_000,
+            file_bytes: 512 << 20,
+            total_bytes: 20 << 30,
+            pages: 10_000,
+            hits_per_file: 200,
+            hits: 5_000,
+            time: None,
+        }
     }
 }
 

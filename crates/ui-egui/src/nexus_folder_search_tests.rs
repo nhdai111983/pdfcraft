@@ -77,6 +77,13 @@ fn search(h: &mut H, dir: &Dir, text: &str, button: &str) {
     wait(h, "the search ends", |_| with(|s| s.summary.is_some()));
 }
 
+/// A picture for a person to look at, when a folder is named for them.
+fn picture(h: &mut H, name: &str) {
+    if let Ok(dir) = std::env::var("PDFCRAFT_SHOTS") {
+        h.render().unwrap().save(Path::new(&dir).join(name)).unwrap();
+    }
+}
+
 /// The page and place on it of the match the find bar is on.
 fn current(a: &PdfCraftApp) -> Option<(usize, usize)> {
     let v = a.views.get(a.active?)?;
@@ -122,6 +129,7 @@ fn a_host_that_opens_the_file_in_a_new_tab_shows_the_match_there() {
     a.open_bytes("own.pdf", None, pdfcraft_engine::Session::new().create_from_text("t", "own").unwrap().as_ref().clone()).unwrap();
     let mut h = window(a);
     search(&mut h, &dir, "hoa don", "Tìm");
+    picture(&mut h, "ket-qua.png");
     assert!(h.query_by_label("1 tệp không tìm được").is_some());
     assert!(h.query_by_label_contains("bị hỏng hoặc không phải PDF").is_some());
     h.get_by_label_contains("hai hóa đơn").click();
@@ -138,6 +146,12 @@ fn a_host_that_opens_the_file_in_a_new_tab_shows_the_match_there() {
     wait(&mut tab, "the match is shown", |h| current(h.state()).is_some() && h.state().nexus_reveal.is_none());
     assert_eq!(current(tab.state()), Some((2, 1)));
     assert!(tab.query_by_label("Tìm trong thư mục").is_some(), "the list is over the new tab");
+    picture(&mut tab, "mo-dung-cho.png");
+    WINDOW.set(None);
+    assert!(tab.state_mut().execute("edit.advanced_search"));
+    tab.run_steps(4);
+    assert!(tab.query_by_label("Không phân biệt dấu").is_some() && tab.query_by_label("Tìm trong thư mục…").is_some());
+    picture(&mut tab, "khung-tim-nang-cao.png");
 }
 
 #[test]
