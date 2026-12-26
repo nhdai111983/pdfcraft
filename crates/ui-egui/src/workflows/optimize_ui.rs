@@ -128,7 +128,7 @@ fn image_row(ui: &mut egui::Ui, id: &str, title: &str, s: &mut ImageSettings) {
             Compression::Flate => tl!("ZIP"),
             Compression::Retain => tl!("Retain existing"),
         };
-        craft_ui::ComboBox::from_id_salt((id, "compression")).selected_text(label).show_ui(ui, |ui| {
+        craft_ui::ComboBox::from_id_salt((id, "compression")).icon(crate::nexus_combo::chevron).selected_text(label).show_ui(ui, |ui| {
             let q = match s.compression {
                 Compression::Jpeg(q) => q,
                 _ => 60,
@@ -140,7 +140,7 @@ fn image_row(ui: &mut egui::Ui, id: &str, title: &str, s: &mut ImageSettings) {
         if let Compression::Jpeg(q) = &mut s.compression {
             ui.label(tl!("Quality"));
             let name = QUALITIES.iter().min_by_key(|(_, v)| (*v as i32 - *q as i32).abs()).map_or(tl!("Medium"), |(n, _)| tl!(n));
-            craft_ui::ComboBox::from_id_salt((id, "quality")).selected_text(name).show_ui(ui, |ui| {
+            craft_ui::ComboBox::from_id_salt((id, "quality")).icon(crate::nexus_combo::chevron).selected_text(name).show_ui(ui, |ui| {
                 for (n, v) in QUALITIES {
                     ui.selectable_value(q, v, tl!(n));
                 }
@@ -167,7 +167,7 @@ fn mono_row(ui: &mut egui::Ui, m: &mut MonoSettings) {
             MonoCompression::Jbig2 => tl!("JBIG2 (lossless)"),
             MonoCompression::Retain => tl!("Retain existing"),
         };
-        craft_ui::ComboBox::from_id_salt(("mono", "compression")).selected_text(label).show_ui(ui, |ui| {
+        craft_ui::ComboBox::from_id_salt(("mono", "compression")).icon(crate::nexus_combo::chevron).selected_text(label).show_ui(ui, |ui| {
             ui.selectable_value(&mut m.compression, MonoCompression::CcittG4, tl!("CCITT Group 4"));
             ui.selectable_value(&mut m.compression, MonoCompression::Jbig2, tl!("JBIG2 (lossless)"));
             ui.selectable_value(&mut m.compression, MonoCompression::Retain, tl!("Retain existing"));
@@ -198,24 +198,30 @@ pub(crate) fn body(ui: &mut egui::Ui, d: &mut OptimizeDraft, t: &Tokens) -> (boo
             Preset::Mobile => tl!("Mobile"),
         };
         let current = Preset::of(&d.settings);
-        craft_ui::ComboBox::from_id_salt("optimize-preset").selected_text(current.map_or(tl!("Custom"), name)).show_ui(ui, |ui| {
-            for p in Preset::ALL {
-                if ui.selectable_label(current == Some(p), name(p)).clicked() {
-                    d.settings = p.settings();
+        craft_ui::ComboBox::from_id_salt("optimize-preset")
+            .icon(crate::nexus_combo::chevron)
+            .selected_text(current.map_or(tl!("Custom"), name))
+            .show_ui(ui, |ui| {
+                for p in Preset::ALL {
+                    if ui.selectable_label(current == Some(p), name(p)).clicked() {
+                        d.settings = p.settings();
+                    }
                 }
-            }
-        });
+            });
         ui.add_space(8.0);
         ui.label(tl!("Compatibility"));
         let compat_label = |c: Compatibility| match c {
             Compatibility::Retain => tl!("Retain existing").to_string(),
             _ => format!("PDF {}", c.name()),
         };
-        craft_ui::ComboBox::from_id_salt("optimize-compatibility").selected_text(compat_label(d.settings.compatibility)).show_ui(ui, |ui| {
-            for c in Compatibility::ALL {
-                ui.selectable_value(&mut d.settings.compatibility, c, compat_label(c));
-            }
-        });
+        craft_ui::ComboBox::from_id_salt("optimize-compatibility")
+            .icon(crate::nexus_combo::chevron)
+            .selected_text(compat_label(d.settings.compatibility))
+            .show_ui(ui, |ui| {
+                for c in Compatibility::ALL {
+                    ui.selectable_value(&mut d.settings.compatibility, c, compat_label(c));
+                }
+            });
     });
     ui.add_space(6.0);
     ui.horizontal_wrapped(|ui| {

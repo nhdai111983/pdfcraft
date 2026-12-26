@@ -148,7 +148,7 @@ pub fn preference_card<R>(
     ctx: &mut PrefSearchContext,
     content: impl FnOnce(&mut egui::Ui, &mut PrefSearchContext) -> R,
 ) -> R {
-    let card_fill = if t.kind == ThemeKind::Light { Color32::from_rgb(0xF7, 0xF8, 0xFA) } else { Color32::from_rgb(0x24, 0x24, 0x28) };
+    let card_fill = if t.kind == ThemeKind::Light { Color32::from_rgb(0xF7, 0xF8, 0xFA) } else { t.chrome };
     egui::Frame::new()
         .fill(card_fill)
         .stroke(Stroke::new(1.0, t.border))
@@ -460,27 +460,17 @@ fn preference_search_box_at(ui: &mut egui::Ui, t: &Tokens, query: &mut String, m
     }
 }
 
-/// Top header for Preferences: Title on the left, search box and match count badge on the right.
+/// Top header for Preferences: the title, then the search box with its match count badge.
 pub(crate) fn preferences_header(ui: &mut egui::Ui, t: &Tokens) {
     let search_id = egui::Id::unique("pdfcraft_preferences_search_query");
     let mut query: String = ui.data(|d| d.get_temp(search_id)).unwrap_or_default();
     let matches_id = egui::Id::unique("pdfcraft_preferences_search_matches");
     let last_matches: usize = ui.data(|d| d.get_temp(matches_id)).unwrap_or(0);
 
-    // Top Header: Title on the left, Search bar on the right.
-    // Allocate the full available width so the search bar aligns flush with the card boxes below.
-    let full_w = ui.available_width();
-    let header_h = 30.0;
-    let (header_rect, _) = ui.allocate_exact_size(vec2(full_w, header_h), Sense::hover());
-
-    // Title on the left, vertically centered in the header row:
-    let title_rect = Rect::from_min_max(header_rect.min, pos2(header_rect.min.x + 240.0, header_rect.max.y));
-    let mut title_ui = ui.new_child(egui::UiBuilder::new().max_rect(title_rect).layout(egui::Layout::left_to_right(egui::Align::Center)));
-    title_ui.label(RichText::new(tl!("Preferences")).font(theme::semibold(18.0)).color(t.text));
-
-    // Search bar on the right, right edge flush with the card box boundary:
-    let search_w = 230.0;
-    let search_rect = Rect::from_min_max(pos2(header_rect.max.x - search_w, header_rect.min.y), header_rect.max);
+    // NexusOffice: the title in the middle like every dialog's, the search field in its own row,
+    // as wide as the cards below.
+    crate::nexus_title::show(ui, tl!("Preferences"));
+    let (search_rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
     let match_count = (!query.trim().is_empty()).then_some(last_matches);
     let before = query.clone();
     preference_search_box_at(ui, t, &mut query, match_count, search_rect);
@@ -572,6 +562,7 @@ fn card_general(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, ctx: &mut 
         };
         let before = app.language.clone();
         craft_ui::ComboBox::from_id_salt("interface-language")
+            .icon(crate::nexus_combo::chevron)
             .selected_text(selected)
             .width(160.0)
             .show_ui(ui, |ui| {
@@ -598,6 +589,7 @@ fn card_general(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, ctx: &mut 
         let auto = crate::i18n::fmt(tl!("Auto ({percent}%)"), &[("percent", &auto_percent.to_string())]);
         let selected = app.ui_scale.map_or_else(|| auto.clone(), |f| format!("{}%", ui_scale::percent(f)));
         craft_ui::ComboBox::from_id_salt("interface-size")
+            .icon(crate::nexus_combo::chevron)
             .selected_text(selected)
             .width(130.0)
             .show_ui(ui, |ui| {
@@ -929,6 +921,7 @@ fn date_format(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, ctx: &mut P
         let current = app.session.date_format().to_string();
         let selected = if DATE_FORMATS.contains(&current.as_str()) { sample(app, &current) } else { tl!("Custom").to_string() };
         craft_ui::ComboBox::from_id_salt("date-format")
+            .icon(crate::nexus_combo::chevron)
             .selected_text(selected)
             .width(240.0)
             .show_ui(ui, |ui| {
@@ -986,6 +979,7 @@ fn date_format(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, ctx: &mut P
             (follow, selected, current, names)
         };
         craft_ui::ComboBox::from_id_salt("date-language")
+            .icon(crate::nexus_combo::chevron)
             .selected_text(selected)
             .width(240.0)
             .show_ui(ui, |ui| {

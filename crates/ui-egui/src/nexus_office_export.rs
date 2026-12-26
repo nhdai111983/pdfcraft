@@ -10,7 +10,7 @@ use pdfcraft_engine::DocId;
 use pdfcraft_engine::compare::{OfficeExport, OfficeFormat};
 use pdfcraft_engine::ocr::{self, EngineChoice, OcrSettings};
 
-use crate::theme::{self, Tokens};
+use crate::theme::Tokens;
 use crate::{Dialog, PdfCraftApp, widgets};
 
 /// Vietnamese with English words in it, as Tesseract reads it.
@@ -78,7 +78,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
     let language = app.scan_language();
     let engine = ocr::usable_engine(&language, app.ocr_draft.engine, &ocr::tool_languages_now());
     let Some(d) = app.office_export.as_mut() else { return (false, true) };
-    ui.label(egui::RichText::new(title(d.format)).font(theme::semibold(18.0)));
+    crate::nexus_title::show(ui, title(d.format));
     ui.add_space(8.0);
     egui::Frame::new().fill(t.hover).corner_radius(egui::CornerRadius::same(6)).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -94,13 +94,17 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
                 let label = ui.label(tl!("Document language"));
                 let offered = offered();
                 let name = offered.iter().find(|l| l.0 == language).map_or("English", |l| l.1);
-                let combo = craft_ui::ComboBox::from_id_salt("office-export-language").selected_text(tl!(name)).width(260.0).show_ui(ui, |ui| {
-                    for (code, name) in offered {
-                        if ui.selectable_label(code == language, tl!(name)).clicked() {
-                            d.language = Some(code.into());
+                let combo = craft_ui::ComboBox::from_id_salt("office-export-language")
+                    .icon(crate::nexus_combo::chevron)
+                    .selected_text(tl!(name))
+                    .width(260.0)
+                    .show_ui(ui, |ui| {
+                        for (code, name) in offered {
+                            if ui.selectable_label(code == language, tl!(name)).clicked() {
+                                d.language = Some(code.into());
+                            }
                         }
-                    }
-                });
+                    });
                 let _ = combo.response.labelled_by(label.id);
                 ui.end_row();
             });
@@ -162,7 +166,7 @@ pub(crate) fn report(path: &str, export: &OfficeExport) -> Vec<String> {
 /// whether it was closed.
 pub(crate) fn report_body(ui: &mut egui::Ui, app: &PdfCraftApp, t: &Tokens) -> bool {
     let title = if app.office_export_report.read { tl!("Check the recognized text") } else { tl!("No text was recognized") };
-    ui.label(egui::RichText::new(title).font(theme::semibold(18.0)));
+    crate::nexus_title::show(ui, title);
     ui.add_space(8.0);
     for (i, said) in app.office_export_report.shown.iter().enumerate() {
         let text = egui::RichText::new(said);

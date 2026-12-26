@@ -186,11 +186,11 @@ pub enum StampGroup {
     StandardBusiness,
 }
 
-/// NexusOffice: the most characters a standard stamp says instead of its label
-/// ([`Shape::Stamp`]'s `text`).
-pub const MAX_STAMP_TEXT: usize = 64;
-
 impl StampKind {
+    /// NexusOffice: the most characters a standard stamp says instead of its label
+    /// ([`Shape::Stamp`]'s `text`).
+    pub const MAX_TEXT: usize = 64;
+
     pub const ALL: [StampKind; 22] = [
         StampKind::DynApproved,
         StampKind::DynConfidential,

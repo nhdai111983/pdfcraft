@@ -153,6 +153,7 @@ pub(crate) fn panel(
     let width = ui.available_width();
     let font_resp = outlined(ui, |ui| {
         craft_ui::ComboBox::from_id_salt("format-font")
+            .icon(crate::nexus_combo::chevron)
             .selected_text(fonts.shown.as_str())
             .width(width)
             .show_ui(ui, |ui| {
@@ -371,6 +372,7 @@ pub(crate) fn panel(
                 // menu and the tooltip have it whole).
                 ui.set_max_width(half);
                 let spacing_resp = craft_ui::ComboBox::from_id_salt("format-line-spacing")
+                    .icon(crate::nexus_combo::chevron)
                     .selected_text(centred(ui, &shown))
                     .width(half)
                     .wrap_mode(egui::TextWrapMode::Truncate)
@@ -395,6 +397,7 @@ pub(crate) fn panel(
                 let tip = format!("{} — {}", tl!("Paragraph spacing"), tl!("Planned"));
                 let _ = outlined(ui, |ui| {
                     craft_ui::ComboBox::from_id_salt("format-paragraph-spacing")
+                        .icon(crate::nexus_combo::chevron)
                         .selected_text(centred(ui, "0"))
                         .width(half)
                         .show_ui(ui, |_| {})

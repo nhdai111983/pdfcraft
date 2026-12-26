@@ -525,7 +525,7 @@ fn settings(ui: &mut egui::Ui, s: &mut State, t: &Tokens) {
         ui.end_row();
         let l = ui.label(tl!("Position"));
         let shown = PLACES.get(n.place).copied().unwrap_or_default();
-        let picked = craft_ui::ComboBox::from_id_salt("number-place").selected_text(tl!(shown)).show_ui(ui, |ui| {
+        let picked = craft_ui::ComboBox::from_id_salt("number-place").icon(crate::nexus_combo::chevron).selected_text(tl!(shown)).show_ui(ui, |ui| {
             for (i, place) in PLACES.iter().enumerate() {
                 ui.selectable_value(&mut n.place, i, tl!(place));
             }

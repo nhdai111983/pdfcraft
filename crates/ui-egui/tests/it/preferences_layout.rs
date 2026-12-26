@@ -205,10 +205,11 @@ fn preferences_dialog_scrollbar_spacing_and_controls() {
     let search = h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Search settings…").rect();
     let ok = h.get_by_label("OK").rect();
     assert!(on_screen(ok, 600.0));
-    // Header title and search box are vertically aligned
-    assert!((title.center().y - search.center().y).abs() <= 2.0);
-    // OK stands in the middle of the dialog, and the search box ends as far from it as the title starts
-    assert!((search.max.x - ok.center().x - (ok.center().x - title.min.x)).abs() <= 2.0, "{title:?} {ok:?} {search:?}");
+    // NexusOffice: the title in the middle, the search box in its own row under it, OK in the
+    // middle below both. (The box's text starts after its magnifier, some 28 points in.)
+    assert!(title.max.y <= search.min.y, "{title:?} {search:?}");
+    assert!((title.center().x - ok.center().x).abs() <= 2.0, "{title:?} {ok:?}");
+    assert!((search.max.x - ok.center().x - (ok.center().x - search.min.x)).abs() <= 32.0, "{ok:?} {search:?}");
 }
 
 #[test]

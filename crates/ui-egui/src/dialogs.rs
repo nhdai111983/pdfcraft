@@ -164,7 +164,7 @@ fn dialogs(app: &mut PdfCraftApp, ctx: &egui::Context) {
             Dialog::Marks(_) => 720.0,
             Dialog::Print => 820.0,
             Dialog::FieldProps | Dialog::BulkFieldProps => 600.0,
-            Dialog::Preferences => 610.0,
+            Dialog::Preferences => PREFERENCES_WIDTH,
             Dialog::About => 820.0,
             Dialog::PinTool => 540.0,
             _ => 520.0,
@@ -665,6 +665,7 @@ fn dialog_properties(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending
                 let label = ui.label(tl!("Navigation tab"));
                 ui.add_enabled_ui(editable, |ui| {
                     craft_ui::ComboBox::from_id_salt("iv-nav")
+                        .icon(crate::nexus_combo::chevron)
                         .selected_text(tl!(format!("{:?}", v.navigation)
                             .replace("PageOnly", "Page Only")
                             .replace("Pages", "Pages Panel and Page")
@@ -697,6 +698,7 @@ fn dialog_properties(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending
                     ];
                     let shown = names.iter().find(|(l, _)| *l == v.layout).map_or(tl!("Default"), |(_, n)| n);
                     craft_ui::ComboBox::from_id_salt("iv-layout")
+                        .icon(crate::nexus_combo::chevron)
                         .selected_text(shown)
                         .show_ui(ui, |ui| {
                             for (l, n) in names {
@@ -723,6 +725,7 @@ fn dialog_properties(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending
                             m => names.iter().find(|(x, _)| *x == m).map_or(tl!("Default").to_string(), |(_, n)| n.to_string()),
                         };
                         craft_ui::ComboBox::from_id_salt("iv-mag")
+                            .icon(crate::nexus_combo::chevron)
                             .selected_text(shown)
                             .show_ui(ui, |ui| {
                                 for (m, n) in names {
@@ -1209,6 +1212,7 @@ fn dialog_rotate_pages(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pendi
     egui::Grid::new("rotate-pages").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
         ui.label(tl!("Direction:"));
         craft_ui::ComboBox::from_id_salt("rotate-dir")
+            .icon(crate::nexus_combo::chevron)
             .selected_text(match d.degrees {
                 270 => tl!("Counterclockwise 90 degrees"),
                 180 => tl!("180 degrees"),
@@ -1236,6 +1240,7 @@ fn dialog_rotate_pages(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pendi
         ui.end_row();
         ui.label(tl!("Rotate:"));
         craft_ui::ComboBox::from_id_salt("rotate-parity")
+            .icon(crate::nexus_combo::chevron)
             .selected_text(match d.parity {
                 P::Both => tl!("Even and Odd Pages"),
                 P::Even => tl!("Even Pages Only"),
@@ -1249,6 +1254,7 @@ fn dialog_rotate_pages(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pendi
         ui.end_row();
         ui.label("");
         craft_ui::ComboBox::from_id_salt("rotate-orient")
+            .icon(crate::nexus_combo::chevron)
             .selected_text(match d.orientation {
                 O::Both => tl!("Landscape and Portrait Pages"),
                 O::Landscape => tl!("Landscape Pages"),
@@ -1344,11 +1350,14 @@ fn dialog_summarize_comments(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         ui.label(tl!("Sort comments by:"));
-        craft_ui::ComboBox::from_id_salt("summary-sort").selected_text(tl!(app.summary_sort.name())).show_ui(ui, |ui| {
-            for s in pdfcraft_engine::SummarySort::ALL {
-                ui.selectable_value(&mut app.summary_sort, s, tl!(s.name()));
-            }
-        });
+        craft_ui::ComboBox::from_id_salt("summary-sort").icon(crate::nexus_combo::chevron).selected_text(tl!(app.summary_sort.name())).show_ui(
+            ui,
+            |ui| {
+                for s in pdfcraft_engine::SummarySort::ALL {
+                    ui.selectable_value(&mut app.summary_sort, s, tl!(s.name()));
+                }
+            },
+        );
     });
     ui.add_space(12.0);
     crate::nexus_button_row::show(ui, false, |ui| {
@@ -1499,13 +1508,19 @@ fn dialog_signature(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending)
 
 /// `Dialog::Preferences` content. Returns `false` when it has its own buttons and no footer is wanted.
 fn dialog_preferences(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending) -> bool {
-    ui.set_width(610.0);
+    ui.set_width(PREFERENCES_WIDTH);
     let t = Tokens::get(ui.ctx());
     preferences::preferences_header(ui, &t);
-    ui.add_space(10.0);
+    // The smallest window at the largest interface size has room for a sliver of settings only.
+    let tiny = ui.ctx().content_rect().height() < 200.0;
+    ui.add_space(if tiny { 4.0 } else { 10.0 });
     // The settings outgrow a short window: scroll them rather than run off the screen.
     // The OK row stays below the scroll, in reach however far the settings are scrolled.
-    let max = (ui.ctx().content_rect().height() - 120.0 - preferences::PREFERENCES_BUTTON_ROW - 40.0).max(preferences::PREFERENCES_MIN_SCROLL);
+    let max = (ui.ctx().content_rect().height() - 120.0 - preferences::PREFERENCES_BUTTON_ROW - 40.0).max(if tiny {
+        preferences::PREFERENCES_MIN_SCROLL / 2.0
+    } else {
+        preferences::PREFERENCES_MIN_SCROLL
+    });
     // A scroll area starts from the room the dialog offers it, and a modal offers more
     // each frame for the first few, so with OK outside the scroll the dialog would grow
     // over those frames. Asking for the full height as the least it may scroll in
@@ -1533,6 +1548,10 @@ fn preferences_scroll(ui: &mut egui::Ui, max: f32, add_contents: impl FnOnce(&mu
             .show(ui, add_contents);
     });
 }
+
+/// Wide enough for the longest row of settings in Vietnamese beside the scroll bar; narrower, the
+/// bar stood away from the cards and the box was wider than its title row.
+const PREFERENCES_WIDTH: f32 = 690.0;
 
 /// `Dialog::NumberPages` content. Returns `false` when it has its own buttons and no footer is wanted.
 fn dialog_number_pages(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending) -> bool {
@@ -1565,7 +1584,7 @@ fn dialog_number_pages(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pendi
             (L::None, tl!("None (prefix only)")),
         ];
         let current = styles.iter().find(|(s, _)| *s == d.style).map_or("1, 2, 3", |(_, l)| *l);
-        craft_ui::ComboBox::from_id_salt("label_style").selected_text(current).show_ui(ui, |ui| {
+        craft_ui::ComboBox::from_id_salt("label_style").icon(crate::nexus_combo::chevron).selected_text(current).show_ui(ui, |ui| {
             for (s, l) in styles {
                 ui.selectable_value(&mut d.style, s, l);
             }
@@ -1598,10 +1617,7 @@ fn dialog_number_pages(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pendi
 /// `Dialog::Recovery` content. Returns `false` when it has its own buttons and no footer is wanted.
 fn dialog_recovery(ui: &mut egui::Ui, app: &mut PdfCraftApp) -> bool {
     let t = Tokens::get(ui.ctx());
-    ui.horizontal(|ui| {
-        ui.add(crate::icons::image("clock-3", 22.0, t.accent));
-        crate::nexus_title::show(ui, tl!("Recover unsaved documents?"));
-    });
+    crate::nexus_title::show(ui, tl!("Recover unsaved documents?"));
     ui.add_space(6.0);
     ui.label(tl!("PdfCraft didn't shut down normally. These documents had changes that were autosaved:"));
     ui.add_space(8.0);
@@ -1613,7 +1629,8 @@ fn dialog_recovery(ui: &mut egui::Ui, app: &mut PdfCraftApp) -> bool {
             let when = match mins {
                 0 => tl!("just now").to_string(),
                 1..=59 => crate::i18n::fmt(tl!("{n} min ago"), &[("n", &mins.to_string())]),
-                _ => crate::i18n::fmt(tl!("{n} h ago"), &[("n", &(mins / 60).to_string())]),
+                60..=2879 => crate::i18n::fmt(tl!("{n} h ago"), &[("n", &(mins / 60).to_string())]),
+                _ => crate::i18n::fmt(tl!("{n} days ago"), &[("n", &(mins / 1440).to_string())]),
             };
             let lock = if m.encrypted { tl!(" · password-protected") } else { "" };
             ui.label(egui::RichText::new(format!("{when}{lock}")).color(t.text_muted));

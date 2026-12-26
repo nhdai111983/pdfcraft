@@ -364,8 +364,8 @@ impl Automation {
                         .find(|k| k.label().to_ascii_lowercase().replace(' ', "") == want && ((k.group() == StampGroup::Dynamic) == dynamic))
                         .ok_or_else(|| ToolError::InvalidArgs(format!("unknown stamp {want:?} (see the tool description)")))?;
                     let text = a.opt_str("stamp_text")?.map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
-                    if text.as_ref().is_some_and(|t| t.chars().count() > pdfcraft_engine::MAX_STAMP_TEXT) {
-                        return Err(ToolError::InvalidArgs(format!("stamp_text is at most {} characters", pdfcraft_engine::MAX_STAMP_TEXT)));
+                    if text.as_ref().is_some_and(|t| t.chars().count() > pdfcraft_engine::StampKind::MAX_TEXT) {
+                        return Err(ToolError::InvalidArgs(format!("stamp_text is at most {} characters", pdfcraft_engine::StampKind::MAX_TEXT)));
                     }
                     let vietnamese = match a.opt_str("stamp_language")? {
                         None | Some("en") => false,
