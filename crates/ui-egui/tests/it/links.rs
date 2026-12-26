@@ -38,7 +38,7 @@ fn home_screen_links() {
 #[test]
 fn home_community_card_closes_for_this_run() {
     // NexusOffice: the card is the Nexus PDF card (`nexus::home_card`), closable as upstream's.
-    let card = "Part of the NexusOffice suite by SonnyTech. Free and open source.";
+    let card = "Part of the Nexus Offices suite by SonnyTech. Free and open source.";
     let mut h = harness(|_| {});
     h.get_by_label(card);
     h.get_by_label("Close").click();

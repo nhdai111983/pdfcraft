@@ -30,7 +30,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, OnceLock};
 
 /// Upstream name → the name NexusOffice shows, in the order they are replaced.
-const NAMES: [(&str, &str); 2] = [("PdfCraft", "Nexus PDF"), ("ArtCraft", "NexusOffice")];
+const NAMES: [(&str, &str); 2] = [("PdfCraft", "Nexus PDF"), ("ArtCraft", "Nexus Offices")];
 
 pub(super) fn names_upstream(s: &str) -> bool {
     NAMES.iter().any(|(from, _)| s.contains(from))
@@ -202,7 +202,7 @@ mod tests {
     #[test]
     fn brand_substitutes_product_names() {
         assert_eq!(brand("About PdfCraft"), "About Nexus PDF");
-        assert_eq!(brand("Join the ArtCraft community"), "Join the NexusOffice community");
+        assert_eq!(brand("Join the ArtCraft community"), "Join the Nexus Offices community");
         assert_eq!(brand("Giới thiệu về PdfCraft"), "Giới thiệu về Nexus PDF");
         assert!(matches!(brand("Giới thiệu"), Cow::Borrowed("Giới thiệu")));
         // Identifiers and variables keep upstream's spelling.
@@ -215,7 +215,7 @@ mod tests {
         let en = Lang::EN;
         assert_eq!(tr(en, "About PdfCraft"), "About Nexus PDF");
         assert_eq!(tr(en, "Welcome to PdfCraft"), "Welcome to Nexus PDF");
-        assert_eq!(tr(en, "Join the ArtCraft community"), "Join the NexusOffice community");
+        assert_eq!(tr(en, "Join the ArtCraft community"), "Join the Nexus Offices community");
         assert_eq!(tr_ctx(en, "no such context", "About PdfCraft"), "About Nexus PDF");
         assert!(!trn(en, 2, "{n} file", "{n} files").contains("Nexus"));
         if !crate::i18n::needs_catalogs() {
