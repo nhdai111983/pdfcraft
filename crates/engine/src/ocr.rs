@@ -161,7 +161,7 @@ const ALREADY_ON_PAGE: f32 = 0.5;
 
 /// The long side of an A4 sheet in points (a letter page's, 792, is shorter): "Downsample to"
 /// is a resolution on paper this size or smaller.
-const SHEET: f32 = 842.0;
+pub(crate) const SHEET: f32 = 842.0;
 
 /// The text of `page`'s own: its glyphs, without the words drawn as outlines or pictures that only
 /// `/ActualText` names.
@@ -884,6 +884,21 @@ impl OcrJob {
     }
 }
 
+/// The dpi preprocessing is told a page rendered at `scale` (`width` x `height` pixels) has. The
+/// steps enlarge a low-dpi picture to 300 dpi; a page box given in pixels (one point per pixel)
+/// would then pass the size limits, and is measured as if shrunk to a sheet, as
+/// [`OcrJob::render_scale`] does.
+fn steps_dpi(scale: f32, info: &PageInfo, width: u32, height: u32) -> f32 {
+    let dpi = scale * 72.0;
+    let enlarged = |side: u32| f64::from(side) * f64::from(300.0 / dpi).max(1.0);
+    let (w, h) = (enlarged(width), enlarged(height));
+    let side = f64::from(pdfcraft_ocr::MAX_SIDE);
+    if w < side && h < side && w * h < f64::from(pdfcraft_ocr::MAX_PIXELS) {
+        return dpi;
+    }
+    dpi * (info.width.max(info.height) / SHEET).max(1.0)
+}
+
 /// [`OcrJob`] a page at a time: [`OcrSteps::next_page`] renders the next page, crops it to the
 /// region and preprocesses it; an engine reads [`OcrShot::image`], and [`OcrShot::place`] puts
 /// the words found on the page ([`OcrShot::read`] does both with the job's engines).
@@ -961,7 +976,7 @@ impl OcrSteps {
         // fixed value.
         let pre = pdfcraft_ocr::preprocess::preprocess(
             image,
-            scale * 72.0,
+            steps_dpi(scale, &info, shot.width, shot.height),
             &pdfcraft_ocr::preprocess::PreprocessOptions {
                 auto_rotate: settings.auto_rotate,
                 deskew: settings.deskew,

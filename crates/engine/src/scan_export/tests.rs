@@ -212,3 +212,25 @@ fn hostile_readings_stay_bounded() {
     let (out, _) = export(&s, id, OfficeFormat::Docx, &r);
     assert_eq!(out.recognized_pages.len() + out.unread_pages.len(), 2);
 }
+
+/// A photo of a sheet made into a page by its pixels, one to the point, is read, and its words are
+/// laid out on a sheet of paper, not on one two metres high.
+#[test]
+fn a_page_as_large_as_its_pictures_pixels_is_read_onto_a_sheet() {
+    let mut s = Session::new();
+    let (w, h) = (1800u32, 2400u32);
+    let photo = crate::export::encode_png(w, h, &vec![255; (w * h * 4) as usize]).unwrap();
+    let bytes = s.create_from_images(&[("photo.png".into(), photo)]).unwrap();
+    let id = s.open("photo.pdf", None, bytes, None).unwrap();
+    let (_, r) = fake(vec![Some(letter())]);
+    let job = s.office_job(id, OfficeFormat::Markdown, OcrSettings::default()).unwrap();
+    let (page, words) = {
+        let mut s = Session::new();
+        let id = s.open("photo.pdf", None, job.bytes.clone(), None).unwrap();
+        let mut steps = s.ocr_job(id, &[0], job.settings.clone()).unwrap().steps();
+        let shot = steps.next_page().unwrap().unwrap_or_else(|p| panic!("{:?}", p.skipped));
+        scanned_page(&shot, &r).unwrap()
+    };
+    assert!(words > 0 && page.height <= LARGEST && page.width < page.height, "{} x {}", page.width, page.height);
+    assert!(page.blocks.iter().all(|b| b.rect[2] <= page.width && b.rect[1] >= 0.0 && b.size < page.height / 20.0), "{:?}", page.blocks);
+}

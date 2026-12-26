@@ -15,7 +15,7 @@ use pdfcraft_export::{Block, Page};
 use pdfcraft_forms::detect::raster;
 
 use crate::compare::{OfficeExport, OfficeFormat};
-use crate::ocr::{Line, OcrImage, OcrJob, OcrSettings, OcrShot, Recognizers, Word};
+use crate::ocr::{Line, OcrImage, OcrJob, OcrSettings, OcrShot, Recognizers, SHEET, Word};
 use crate::{DocId, Session};
 
 /// Most words one export recognizes; the pages after that are left as pictures, with the reason.
@@ -34,6 +34,10 @@ const COLUMN_GAP: f64 = 2.0;
 /// Sizes this close to the body text's (as a fraction of it) are the body text's: measured off the
 /// ink, the size of one line is a little different from the next.
 const SAME_SIZE: f64 = 0.2;
+/// A page with a longer side than this many points (22 inches, the largest a word processor's page
+/// can be) is laid out as a sheet: its box is most often the picture's size in pixels, and its
+/// letters would be as many times too large.
+const LARGEST: f64 = 1584.0;
 
 /// What was recognized for one export.
 #[derive(Default)]
@@ -159,12 +163,16 @@ fn scanned_page(shot: &OcrShot, recognizers: &Recognizers) -> Result<(ScannedPag
     if !(scale.is_finite() && scale > 0.0) {
         return Err("the page has no size".into());
     }
+    let size = shot.size();
+    let longest = size[0].max(size[1]);
+    let shrink = if longest > LARGEST { f64::from(SHEET) / longest } else { 1.0 };
+    let (scale, size) = (scale / shrink, size.map(|v| v * shrink));
     let rules = ruled_lines(image, scale);
     let clear = without_lines(image, &rules, scale);
     let lines = shot.recognize(recognizers, clear.as_ref().unwrap_or(image))?;
     let words = lines.iter().map(|l| l.words.len()).sum();
     let shown = [f64::from(image.width()) / scale, f64::from(image.height()) / scale];
-    let page = lay_out(&lines, &rules, scale, shown, if turned { [shot.size()[1], shot.size()[0]] } else { shot.size() }, turned);
+    let page = lay_out(&lines, &rules, scale, shown, if turned { [size[1], size[0]] } else { size }, turned);
     if page.blocks.is_empty() { Err("no text was found".into()) } else { Ok((page, words)) }
 }
 
@@ -506,6 +514,15 @@ impl ScannedPage {
     pub(crate) fn put_on(self, page: &mut Page) -> bool {
         let area = |r: [f64; 4]| (r[2] - r[0]).max(0.0) * (r[3] - r[1]).max(0.0);
         let shared = |a: [f64; 4], b: [f64; 4]| area([a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])]);
+        // A page laid out smaller than it is takes what lies on it along.
+        let by = self.width / page.width.max(1e-3);
+        if !self.turned && by < 0.99 {
+            for image in &mut page.images {
+                image.rect = image.rect.map(|v| v * by);
+                image.size = image.size.map(|v| v * by);
+            }
+            (page.width, page.height) = (self.width, self.height);
+        }
         let rects: Vec<[f64; 4]> = page.images.iter().map(|i| i.rect).collect();
         let sheet = page.width * page.height;
         // Bounded: a page of very many pictures is strips of one scan.
