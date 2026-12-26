@@ -157,7 +157,7 @@ pub fn pages(path: &Path) -> Result<usize, Fault> {
 }
 
 /// The numbered copy of `path`, whose pages take the numbers of `span`.
-fn number(path: &Path, numbering: &Numbering, span: Span) -> Result<Vec<u8>, Fault> {
+fn number(path: &Path, numbering: &Numbering, span: Span) -> Result<Arc<Vec<u8>>, Fault> {
     let bytes = read(path)?;
     let mut session = Session::new();
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
