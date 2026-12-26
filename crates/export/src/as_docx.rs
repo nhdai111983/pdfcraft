@@ -320,7 +320,9 @@ pub fn docx_with_language(pages: &[Page], title: &str, language: Option<&str>) -
     let mut shape_id = 0usize;
     // The family most text is set in is the document's default; runs in another name their own.
     let default_font = body_font(pages).unwrap_or_default();
-    for (page_index, page) in pages.iter().enumerate() {
+    // The head of a Vietnamese letter stands in two columns, side by side.
+    let heads: Vec<_> = pages.iter().map(split_head).collect();
+    for (page_index, (page, head)) in pages.iter().zip(&heads).enumerate() {
         let column = text_column(page);
         let (pw, _) = word_page_size(page);
         let text_w = (pw - 2 * (pw / 8).min(1440)) as f64 / 20.0;
@@ -328,9 +330,7 @@ pub fn docx_with_language(pages: &[Page], title: &str, language: Option<&str>) -
             body.push_str(&positioned_page(page, default_font, &mut media, &mut shape_id));
             after_table = false;
         } else {
-            // The head of a Vietnamese letter stands in two columns, side by side.
-            let head = split_head(page);
-            let parts = match &head {
+            let parts = match head {
                 Some((over, table, rest)) => {
                     let mut parts = items(std::slice::from_ref(over));
                     parts.push(Item::Table(table.clone()));
