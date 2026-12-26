@@ -99,6 +99,9 @@ pub fn show(app: &mut PdfCraftApp, ctx: &egui::Context) {
     if app.modal_open() || ctx.memory(|m| m.top_modal_layer().is_some()) {
         ctx.set_cursor_icon(egui::CursorIcon::Default);
     }
+    // NexusOffice: a window beside the document, under the dialogs.
+    app.reveal_folder_result();
+    crate::nexus_folder_search::show(app, ctx);
     dialogs(app, ctx);
     // Above Document Properties when Security's Unlock… asked for it; script prompts stay on top.
     unlock(app, ctx);

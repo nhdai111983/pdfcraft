@@ -42,6 +42,7 @@ pub mod nexus;
 pub mod nexus_backstage;
 mod nexus_button_row;
 pub mod nexus_errors;
+mod nexus_folder_search;
 mod nexus_installed_font;
 mod nexus_office_export;
 pub mod nexus_save_prompt;
@@ -899,6 +900,8 @@ pub struct PdfCraftApp {
     pub(crate) nexus_own: Option<DocId>,
     /// Documents that couldn't be handed to the host: they stay here, and were reported once.
     pub(crate) nexus_kept: Vec<DocId>,
+    /// NexusOffice: a folder-search result to show once its page's text is read.
+    pub(crate) nexus_reveal: Option<nexus_folder_search::Waiting>,
     /// Documents handed to the host and not yet answered for ([`Self::adoption_answered`]): they
     /// stay here, out of sight, with the recovery key they went with and the frames they have
     /// waited, until the new tab opened.
