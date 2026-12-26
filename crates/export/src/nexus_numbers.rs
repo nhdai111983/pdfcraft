@@ -46,8 +46,13 @@ const IDENTIFIERS: [&str; 24] = [
 const AMOUNTS: [&str; 4] = ["tien", "gia", "so du", "phi"];
 /// Column names of a row's place in the list: "1.10" is an outline's tenth item.
 const PLACES: [&str; 4] = ["stt", "tt", "so tt", "muc"];
+/// Column names of dates ("25.12"), but for a count of days.
+const DATES: [&str; 2] = ["ngay", "thang"];
+const COUNTS: [&str; 2] = ["so ngay", "so thang"];
 /// The ways the currency is written, beside "đ" with a point after it.
-const CURRENCY: [&str; 7] = ["đ", "₫", "vnd", "vnđ", "đồng", "đ.", "vnd."];
+const CURRENCY: [&str; 8] = ["đ", "₫", "vnd", "vnđ", "đồng", "đ.", "vnd.", MISREAD];
+/// How a scan's "đ" is often read; only a grouped number has it.
+const MISREAD: &str = "d";
 
 /// What a cell of a Vietnamese page is in the workbook.
 #[derive(Clone, Debug, PartialEq)]
@@ -152,7 +157,7 @@ fn written(text: &str) -> Option<Written> {
     }
     w.decimals.push_str(decimals.unwrap_or_default());
     // "(1)" is a note's mark.
-    let sure = !w.parentheses || w.groups > 0;
+    let sure = w.groups > 0 || !(w.parentheses || w.after.trim() == MISREAD || w.before.trim() == MISREAD);
     (sure && w.whole.len() + w.decimals.len() <= MAX_DIGITS).then_some(w)
 }
 
@@ -167,6 +172,16 @@ fn point_is_decimal(text: &str) -> bool {
             Some(d) => digits(d) && (d.len() != 3 || groups > 0),
             None => groups > 1,
         }
+}
+
+/// Whether `text` is a month and a year, "12.2026".
+fn month_and_year(text: &str) -> bool {
+    text.trim().split_once('.').is_some_and(|(month, year)| {
+        year.len() == 4
+            && digits(year)
+            && (year.starts_with("19") || year.starts_with("20"))
+            && month.parse::<u8>().is_ok_and(|m| (1..=12).contains(&m))
+    })
 }
 
 impl Written {
@@ -255,6 +270,9 @@ impl Column {
     fn is_place(&self) -> bool {
         names(&self.header, &PLACES)
     }
+    fn is_date(&self) -> bool {
+        names(&self.header, &DATES) && !names(&self.header, &COUNTS) && !names(&self.header, &AMOUNTS)
+    }
     fn is_identifier(&self) -> bool {
         names(&self.header, &IDENTIFIERS) && !names(&self.header, &AMOUNTS)
     }
@@ -292,7 +310,7 @@ pub(crate) fn table_values(table: &Table) -> Vec<Vec<Value>> {
         let Some(column) = columns.get(at) else { return Value::Usual };
         // In a form without a header the name stands to the left.
         let form = column.header.trim().is_empty() && left.is_some_and(|l| names(&plain(l), &IDENTIFIERS) && !names(&plain(l), &AMOUNTS));
-        if column.is_identifier() || form || (column.is_place() && text.contains(['.', ','])) {
+        if column.is_identifier() || form || ((column.is_place() || column.is_date()) && text.contains(['.', ','])) {
             return Value::Text;
         }
         let points = column.point_decimal || (table_points && !column.comma_decimal);
@@ -320,7 +338,7 @@ pub(crate) fn paragraph_value(text: &str) -> Value {
 
 /// What `text` is. `points`: a point may start decimals here; `decimals`: a comma does.
 fn value(text: &str, points: bool, decimals: bool) -> Value {
-    let Some(w) = written(text) else { return Value::Usual };
+    let Some(w) = written(text) else { return if month_and_year(text) { Value::Text } else { Value::Usual } };
     if w.sure() {
         return w.value();
     }
@@ -379,7 +397,10 @@ mod tests {
 
     #[test]
     fn currency_and_percent_stay_in_the_format() {
-        let got = column("Giá", &["68.500 đ", "1.500.000₫", "VND 2.000", "500 đồng", "12,5%", "8 %", "0,05%", "120%", "3 triệu đồng", "5.000 đ/kg"]);
+        let got = column(
+            "Giá",
+            &["68.500 đ", "1.500.000₫", "VND 2.000", "500 đồng", "12,5%", "8 %", "0,05%", "120%", "3 triệu đồng", "5.000 đ/kg", "2.500 d", "25 d"],
+        );
         let want = [
             number("68500", "#,##0\" đ\""),
             number("1500000", "#,##0\"₫\""),
@@ -390,6 +411,8 @@ mod tests {
             number("0.0005", "0.00%"),
             number("1.2", "0%"),
             Value::Usual,
+            Value::Usual,
+            number("2500", "#,##0\" d\""),
             Value::Usual,
         ];
         assert_eq!(got, want);
@@ -421,15 +444,16 @@ mod tests {
             ("Số hóa đơn", "1.234"),
             ("Ghi chú", "3600123456"),
             ("STT", "1.10"),
+            ("Ngày giao", "25.12"),
+            ("Kỳ", "12.2026"),
         ] {
             assert_eq!(column(name, &[code]), [Value::Text], "{name}: {code}");
         }
-        for text in
-            ["0912.345.678", "0912345678", "007", "25/CV-KT", "26/12/2026", "26.12.2026", "12.2026", "1.234.567.890.123.456", "(1)", "1.23.456"]
-        {
+        for text in ["0912.345.678", "0912345678", "007", "25/CV-KT", "26/12/2026", "26.12.2026", "1.234.567.890.123.456", "(1)", "1.23.456"] {
             let got = column("Ghi chú", &[text]);
             assert!(got == [Value::Usual] && crate::as_xlsx::plain_number(text).is_none(), "{text}: {got:?}");
         }
+        assert_eq!(column("Số ngày", &["1.250"]), [number("1250", "#,##0")]);
         assert_eq!(column("Tiền hóa đơn", &["1.234"]), [number("1234", "#,##0")]);
         // A form: the name is to the left. A list of costs has a header.
         let last = |rows: &[&[&str]]| table_values(&table(rows)).pop().unwrap().pop().unwrap();
