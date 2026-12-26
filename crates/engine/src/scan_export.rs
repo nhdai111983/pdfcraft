@@ -422,7 +422,7 @@ fn number_cells(rows: &[Row], grids: &[[f64; 4]], upright: &[[f64; 4]]) -> Vec<(
 fn number_in(image: &OcrImage, rect: [f64; 4], size: f64, engine: &dyn Recognizer, languages: &str) -> Option<String> {
     let px = |v: f64, most: u32| v.clamp(0.0, f64::from(most)) as u32;
     let (w, h) = (image.width(), image.height());
-    let cell = crate::ocr::crop(image, px(rect[0], w), px(rect[1], h), px(rect[2].ceil(), w), px(rect[3].ceil(), h))?;
+    let cell = crate::ocr::crop(image, px(rect[0], w), px(rect[1], h), px(rect[2].ceil(), w), px(rect[3].ceil(), h)).as_ref().and_then(on_white)?;
     let to_size = (REREAD_SIZE / size.max(1.0)).clamp(0.25, 4.0);
     let readings = [(1.0, Shows::Line), (1.5, Shows::Number), (2.0, Shows::Number)].map(|(times, shows)| {
         let words = resized(&cell, to_size * times)
@@ -448,21 +448,37 @@ fn agreed(readings: &[(String, f32)]) -> Option<String> {
     (twice && !readings.iter().any(|r| r.1 >= DOUBT && r.0 != *text)).then(|| text.clone())
 }
 
-/// `image` with a margin of its paper around it: an engine misses letters at the edge.
+/// `image` in black on white with its paper's grain gone: what is left of the grain is what an
+/// engine stumbles over in so small a picture. `None` when there is no ink.
+fn on_white(image: &OcrImage) -> Option<OcrImage> {
+    /// How much darker than the paper its grain is.
+    const GRAIN: u32 = 12;
+    const FAINT: u32 = 40;
+    let (w, h) = (i64::from(image.width()), i64::from(image.height()));
+    let grey: Vec<u8> = (0..h).flat_map(|y| (0..w).filter_map(move |x| image.gray(x, y))).collect();
+    let mut sorted = grey.clone();
+    sorted.sort_unstable();
+    let (ink, paper) = (u32::from(*sorted.first()?), u32::from(*sorted.get(sorted.len() / 2)?));
+    if paper < ink + FAINT {
+        return None;
+    }
+    let range = paper - GRAIN - ink;
+    let white = |v: u8| u8::try_from((u32::from(v) - ink) * 255 / range).unwrap_or(255);
+    OcrImage::new(image.width(), image.height(), grey.into_iter().flat_map(|v| [white(v), white(v), white(v), 255]).collect()).ok()
+}
+
+/// `image` with a white margin around it: an engine misses letters at the edge.
 fn framed(image: &OcrImage) -> Result<OcrImage, OcrError> {
     const MARGIN: usize = 20;
     let (w, h) = (image.width() as usize, image.height() as usize);
-    let corners = [(0, 0), (w, 0), (0, h), (w, h)];
-    let paper = corners.iter().filter_map(|(x, y)| image.gray(*x as i64, *y as i64)).max().unwrap_or(255);
     let (wide, high) = (w + 2 * MARGIN, h + 2 * MARGIN);
-    let mut out = vec![paper; wide.saturating_mul(high).saturating_mul(4)];
+    let mut out = vec![255; wide.saturating_mul(high).saturating_mul(4)];
     for (row, line) in image.rgba().chunks_exact(w * 4).enumerate() {
         let start = ((row + MARGIN) * wide + MARGIN) * 4;
         if let Some(to) = out.get_mut(start..start + w * 4) {
             to.copy_from_slice(line);
         }
     }
-    out.iter_mut().skip(3).step_by(4).for_each(|a| *a = 255);
     OcrImage::new(wide as u32, high as u32, out)
 }
 

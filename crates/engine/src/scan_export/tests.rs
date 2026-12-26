@@ -246,8 +246,10 @@ fn a_page_as_large_as_its_pictures_pixels_is_read_onto_a_sheet() {
 /// numbers; the new reading counts only when the engine is sure of it twice and never of another.
 #[test]
 fn letters_in_a_column_of_numbers_are_read_again_and_kept_unless_the_engine_is_sure() {
-    // Four rows, 20 points each.
-    let bars: Vec<[usize; 4]> = (0..5).map(|i| [40, 200 + 20 * i, 261, 201 + 20 * i]).chain([40, 150, 260].map(|x| [x, 200, x + 1, 281])).collect();
+    // Four rows, 20 points each, and something printed in the third one's second cell.
+    let mut bars: Vec<[usize; 4]> =
+        (0..5).map(|i| [40, 200 + 20 * i, 261, 201 + 20 * i]).chain([40, 150, 260].map(|x| [x, 200, x + 1, 281])).collect();
+    bars.push([157, 247, 162, 252]);
     let cells = |quantity: &'static str, name: &'static str| -> Words {
         [("Hàng", "SL"), ("Giấy", "120"), (name, quantity), ("Kẹp", "18")]
             .iter()
