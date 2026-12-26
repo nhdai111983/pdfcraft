@@ -177,6 +177,7 @@ fn start(s: &mut State, ctx: &egui::Context, inline: bool) {
     let spans = s.spans();
     s.changed();
     s.failed = None;
+    s.below += 40.0;
     let ids: Vec<u64> = s.files.iter().zip(&spans).filter(|(_, span)| span.is_some()).map(|(f, _)| f.id).collect();
     let files: Vec<(PathBuf, Span)> = s.files.iter().zip(&spans).filter_map(|(f, span)| Some((f.path.clone(), (*span)?))).collect();
     let cancel = Arc::new(AtomicBool::new(false));
@@ -217,6 +218,9 @@ fn receive(s: &mut State) {
             Said::End(all) => {
                 s.job = None;
                 s.ended = Some(all);
+                // Room for what it says before it is drawn: measured short, it would stretch the
+                // window, which then stays so.
+                s.below += 160.0;
             }
         }
     }

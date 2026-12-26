@@ -95,7 +95,7 @@ fn shape(mark: &Watermark) -> String {
 <v:shape id=\"Watermark\" type=\"#_x0000_t136\" style=\"position:absolute;margin-left:0;margin-top:0;width:{width:.1}pt;height:{height:.1}pt;rotation:{turn:.1};z-index:-251658240;mso-position-horizontal:center;mso-position-horizontal-relative:page;mso-position-vertical:center;mso-position-vertical-relative:page\" fillcolor=\"#{colour}\" stroked=\"f\">\
 <v:fill opacity=\"{opacity:.2}\"/><v:textpath style=\"font-family:&quot;{}&quot;;font-size:1pt{weight}{slant}\" string=\"{}\"/><w10:wrap anchorx=\"page\" anchory=\"page\"/></v:shape></w:pict></w:r>",
         esc(&font.replace(['"', ';'], "")),
-        esc(&text)
+        esc(&text).replace('"', "&quot;")
     )
 }
 

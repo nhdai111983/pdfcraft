@@ -101,6 +101,7 @@ fn files_are_numbered_in_the_order_shown() {
     h.get_by_label("Lưu bản sao vào…").click();
     wait(&mut h, "the folder is taken", |s| s.folder.is_some());
     picture(&mut h, "danh-so.png");
+    let before = h.get_by_role_and_label(egui::accesskit::Role::Window, "Đánh số trang qua nhiều tệp").rect();
     // Moved up, a file takes the numbers of the one it passes.
     h.get_by_label_contains("4. tap 10.pdf").click();
     h.run_steps(2);
@@ -113,6 +114,7 @@ fn files_are_numbered_in_the_order_shown() {
     assert!(h.query_by_label("1 tệp không đánh số được:").is_some());
     assert!(h.query_by_label("hong.pdf: bị hỏng hoặc không phải PDF").is_some());
     picture(&mut h, "danh-so-xong.png");
+    assert!(h.get_by_role_and_label(egui::accesskit::Role::Window, "Đánh số trang qua nhiều tệp").rect().height() <= before.height() + 1.0);
     // What the run says is in the window, and the window in the screen.
     let window = h.get_by_role_and_label(egui::accesskit::Role::Window, "Đánh số trang qua nhiều tệp").rect();
     assert!(h.ctx.content_rect().contains_rect(window), "{window:?}");
@@ -147,11 +149,11 @@ fn settings_that_cannot_be_used_are_said() {
     let mut h = window(&dir, "vi", &["tap 1.pdf", "hong.pdf"], egui::vec2(560.0, 640.0), true);
     with(|s| {
         s.folder = Some(dir.0.join("out"));
-        s.numbering.prefix = "Quyển \u{10FFFD}".into();
+        s.numbering.prefix = "Quyển 書".into();
     });
     h.run_steps(3);
     picture(&mut h, "danh-so-hep-toi.png");
-    assert!(h.query_by_label("Không có phông chữ nào viết được ký tự \u{10FFFD}").is_some());
+    assert!(h.query_by_label("Không có phông chữ nào viết được ký tự 書").is_some());
     let button = h.query_all_by_label("Đánh số trang").last().unwrap();
     assert!(button.accesskit_node().is_disabled());
     let window = h.get_by_role_and_label(egui::accesskit::Role::Window, "Đánh số trang qua nhiều tệp").rect();
