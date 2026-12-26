@@ -453,11 +453,11 @@ const ROWS: &[(&str, &str)] = &[
     // Replace: characters the paragraph's font lacks were drawn in another font.
     ("{n} drawn partly in a stand-in font ({fonts})", "{n} chỗ có chữ vẽ bằng phông thay thế ({fonts})"),
     // Export a PDF with scanned pages (office_export_ui.rs).
-    ("Export to Word", "Xuất sang Word"),
-    ("Export to Excel", "Xuất sang Excel"),
-    ("Export to PowerPoint", "Xuất sang PowerPoint"),
-    ("Export to HTML", "Xuất sang HTML"),
-    ("Export to RTF", "Xuất sang RTF"),
+    ("Export to DOCX", "Xuất ra DOCX"),
+    ("Export to XLSX", "Xuất ra XLSX"),
+    ("Export to PPTX", "Xuất ra PPTX"),
+    ("Export to HTML", "Xuất ra HTML"),
+    ("Export to RTF", "Xuất ra RTF"),
     ("Vietnamese and English", "Tiếng Việt và tiếng Anh"),
     (
         "The words are exported as text you can edit. The open document is not changed; a page that can't be read is exported as before.",

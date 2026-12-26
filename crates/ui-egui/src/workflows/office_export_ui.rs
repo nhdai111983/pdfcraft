@@ -45,9 +45,9 @@ pub struct OfficeExportRun {
 
 fn title(format: OfficeFormat) -> &'static str {
     match format {
-        OfficeFormat::Docx => tl!("Export to Word"),
-        OfficeFormat::Xlsx => tl!("Export to Excel"),
-        OfficeFormat::Pptx => tl!("Export to PowerPoint"),
+        OfficeFormat::Docx => tl!("Export to DOCX"),
+        OfficeFormat::Xlsx => tl!("Export to XLSX"),
+        OfficeFormat::Pptx => tl!("Export to PPTX"),
         OfficeFormat::Html | OfficeFormat::HtmlSimple => tl!("Export to HTML"),
         OfficeFormat::Rtf => tl!("Export to RTF"),
         OfficeFormat::Markdown => tl!("Export"),
