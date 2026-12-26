@@ -101,6 +101,12 @@ fn joins(block: &TextBlock) -> Vec<Option<String>> {
     let mut rest = block.reflow_text.as_str();
     let mut out = Vec::new();
     let rows: Vec<&str> = block.editor_text.split('\n').collect();
+    // Where another program's row is full, only its words can say whether it wrapped: three rows or
+    // more that each start as a sentence does are lines of their own.
+    let sentence = |row: &&str| row.trim_start().starts_with(char::is_uppercase) && row.contains(char::is_lowercase);
+    if rows.len() > 2 && rows.iter().all(sentence) {
+        return vec![None; rows.len() - 1];
+    }
     for (i, row) in rows.iter().enumerate() {
         let Some(at) = rest.find(row) else { return vec![None; rows.len().saturating_sub(1)] };
         if i > 0 {
