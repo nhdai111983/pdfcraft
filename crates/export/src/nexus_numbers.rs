@@ -482,6 +482,6 @@ mod tests {
         let bare = page("Total 1.500");
         assert_eq!(vietnamese(&[vi.clone(), en.clone(), bare.clone()], Some("en-US")), [true, false, true], "a page of few words goes by the rest");
         assert_eq!(vietnamese(&[en], Some("vi+en")), [false], "read with both, written in one");
-        assert_eq!((vietnamese(&[bare.clone()], Some("vi-VN")), vietnamese(&[bare], None)), (vec![true], vec![false]));
+        assert_eq!((vietnamese(std::slice::from_ref(&bare), Some("vi-VN")), vietnamese(&[bare], None)), (vec![true], vec![false]));
     }
 }

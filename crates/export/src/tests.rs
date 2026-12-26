@@ -1626,6 +1626,28 @@ fn a_closed_ruled_grid_decides_its_cells() {
     assert!(sheet.contains("<v>1200</v>") && sheet.contains("<v>15750000</v>") && sheet.contains("<v>350</v>"), "{sheet}");
 }
 
+/// A Vietnamese table's amounts are numbers whose format has the currency in it, in quotes that
+/// don't end the attribute it stands in.
+#[test]
+fn excel_shows_a_vietnamese_amount_with_its_currency() {
+    let mut p = ruled_letter_page();
+    for b in &mut p.blocks {
+        if b.text == "15.750.000" {
+            b.text.push_str(" đ");
+        }
+    }
+    let x = xlsx(&[p], "Letter");
+    let (sheet, styles) = (part(&x, "xl/worksheets/sheet1.xml"), part(&x, "xl/styles.xml"));
+    let format = styles.split("<numFmt ").find(|f| f.contains(" đ")).unwrap().split("/>").next().unwrap();
+    assert!(format.ends_with("formatCode=\"#,##0&quot; đ&quot;\""), "{format}");
+    // The amount's cell names a format the workbook has.
+    let at = sheet.find("<v>15750000</v>").unwrap();
+    let style: usize = sheet[..at].rsplit(" s=\"").next().unwrap().split('"').next().unwrap().parse().unwrap();
+    let formats = styles.split("<cellXfs ").nth(1).unwrap().split("</cellXfs>").next().unwrap();
+    let id = format.split('"').nth(1).unwrap();
+    assert!(formats.split("<xf ").nth(style + 1).unwrap().contains(&format!("numFmtId=\"{id}\"")), "{style}: {formats}");
+}
+
 /// A grid cell that reaches over columns or rows (an inside line stops short) is one cell, and a
 /// frame with nothing written in it is no table.
 #[test]

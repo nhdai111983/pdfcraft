@@ -301,7 +301,7 @@ fn styles_xml(formats: &Formats) -> Vec<u8> {
     if !formats.0.is_empty() {
         let _ = write!(own, "<numFmts count=\"{}\">", formats.0.len());
         for (i, f) in formats.0.iter().enumerate() {
-            let _ = write!(own, "<numFmt numFmtId=\"{}\" formatCode=\"{}\"/>", OWN + i, esc(f));
+            let _ = write!(own, "<numFmt numFmtId=\"{}\" formatCode=\"{}\"/>", OWN + i, esc(f).replace('"', "&quot;"));
         }
         own.push_str("</numFmts>");
     }
