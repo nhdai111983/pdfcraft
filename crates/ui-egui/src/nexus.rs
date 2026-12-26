@@ -83,8 +83,8 @@ pub fn home_card(ui: &mut egui::Ui, closed: &mut bool) -> Option<&'static str> {
             ui.label(RichText::new(APP_NAME).font(theme::semibold(15.0)));
             ui.label(
                 RichText::new(text(
-                    "Part of the NexusOffice suite by SonnyTech. Free and open source.",
-                    "Thuộc bộ ứng dụng văn phòng NexusOffice của SonnyTech. Miễn phí, mã nguồn mở.",
+                    "Part of the Nexus Offices suite by SonnyTech. Free and open source.",
+                    "Thuộc bộ ứng dụng văn phòng Nexus Offices của SonnyTech. Miễn phí, mã nguồn mở.",
                 ))
                 .color(t.text_muted),
             );
@@ -129,8 +129,8 @@ pub const UPDATES_THROUGH_INSTALLER: bool = true;
 /// What Help ▸ Check for updates says, in the interface language (en or vi), for version `version`.
 pub fn updates_message(version: &str) -> String {
     let template = text(
-        "Nexus PDF {v} is updated through the NexusOffice installer. New versions arrive with NexusOffice; there is nothing to download here.",
-        "Nexus PDF {v} được cập nhật qua trình cài đặt NexusOffice. Phiên bản mới đến cùng NexusOffice; không cần tải gì ở đây.",
+        "Nexus PDF {v} is updated through the Nexus Offices installer. New versions arrive with Nexus Offices; there is nothing to download here.",
+        "Nexus PDF {v} được cập nhật qua trình cài đặt Nexus Offices. Phiên bản mới đến cùng Nexus Offices; không cần tải gì ở đây.",
     );
     template.replace("{v}", version)
 }
@@ -199,10 +199,10 @@ mod tests {
         let previous = crate::i18n::current();
         crate::i18n::set_current(crate::i18n::Lang::from_code("en").unwrap());
         let en = updates_message("1.2.3");
-        assert!(en.contains("Nexus PDF 1.2.3") && en.contains("NexusOffice installer"), "{en}");
+        assert!(en.contains("Nexus PDF 1.2.3") && en.contains("Nexus Offices installer"), "{en}");
         crate::i18n::set_current(crate::i18n::Lang::from_code("vi").unwrap());
         let vi = updates_message("1.2.3");
-        assert!(vi.contains("Nexus PDF 1.2.3") && vi.contains("trình cài đặt NexusOffice"), "{vi}");
+        assert!(vi.contains("Nexus PDF 1.2.3") && vi.contains("trình cài đặt Nexus Offices"), "{vi}");
         crate::i18n::set_current(previous);
     }
 

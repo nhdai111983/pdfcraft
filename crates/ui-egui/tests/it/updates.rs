@@ -50,14 +50,14 @@ fn check_for_updates_points_at_the_nexusoffices_installer() {
     let (mut h, calls) = harness("en", false);
     h.state_mut().execute("help.check_updates");
     settle(&mut h);
-    h.get_by_label_contains("is updated through the NexusOffice installer");
+    h.get_by_label_contains("is updated through the Nexus Offices installer");
     assert!(h.query_by_label_contains("Checking for a newer version").is_none());
     assert!(h.query_by_label_contains("is available").is_none());
     assert_eq!(calls.load(Ordering::SeqCst), 0, "no release source is asked");
     // Escape closes the dialog (the home screen's Nexus card has a "Close" button of its own).
     h.key_press(egui::Key::Escape);
     settle(&mut h);
-    assert!(h.query_by_label_contains("NexusOffice installer").is_none(), "Close closes the dialog");
+    assert!(h.query_by_label_contains("Nexus Offices installer").is_none(), "Close closes the dialog");
 }
 
 #[test]
@@ -68,7 +68,7 @@ fn check_for_updates_speaks_vietnamese() {
     let (mut h, calls) = harness("vi", false);
     h.state_mut().execute("help.check_updates");
     settle(&mut h);
-    h.get_by_label_contains("được cập nhật qua trình cài đặt NexusOffice");
+    h.get_by_label_contains("được cập nhật qua trình cài đặt Nexus Offices");
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 }
 
