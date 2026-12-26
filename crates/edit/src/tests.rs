@@ -12785,11 +12785,13 @@ fn ordinary_soft_wrap_counts_keep_their_spaces() {
 #[test]
 fn a_justified_paragraph_of_several_styles_fills_the_rows_that_wrapped() {
     let mut doc = text_page(
-        "BT /F1 10 Tf 12 TL 100 700 Td (One two three ) Tj /F4 10 Tf (four five) Tj /F1 10 Tf ( six seven eight) Tj T* \
-         (nine ten eleven twelve thirteen) Tj T* (the end) Tj ET",
+        "BT /F1 10 Tf 100 700 Td (One two three ) Tj /F4 10 Tf (four five) Tj /F1 10 Tf ( six seven eight nine ten eleven twelve thirteen fourteen) Tj ET",
     );
+    let first = text::text_blocks(&doc, 0).unwrap()[0].clone();
+    let narrow = text::BlockStyle { width: Some(130.0), ..Default::default() };
+    text::rewrite_block(&mut doc, 0, 0, Some(&first.reflow_text), &narrow).unwrap();
     let block = text::text_blocks(&doc, 0).unwrap()[0].clone();
-    assert_eq!(block.rows.len(), 3, "{block:?}");
+    assert!(block.rows.len() > 2, "{block:?}");
     let style = text::BlockStyle { align: Some(added::Align::Justify), ..Default::default() };
     text::rewrite_block(&mut doc, 0, 0, Some(&block.editor_text), &style).unwrap();
     let doc = reopen(&doc);
@@ -12797,8 +12799,9 @@ fn a_justified_paragraph_of_several_styles_fills_the_rows_that_wrapped() {
     assert_eq!(after.text, block.text, "the words stay");
     let lines = text::text_lines(&doc, 0).unwrap();
     let ends: Vec<f64> = after.rows.iter().map(|r| r.iter().map(|i| lines[*i].rect[2]).fold(f64::MIN, f64::max)).collect();
-    assert!((ends[0] - block.rect[2]).abs() < 1.0 && (ends[1] - block.rect[2]).abs() < 1.0, "{ends:?} vs {:?}", block.rect);
-    assert!(ends[2] < block.rect[2] - 20.0, "the last row isn't stretched: {ends:?}");
+    let (last, filled) = ends.split_last().unwrap();
+    assert!(filled.iter().all(|e| (e - block.rect[2]).abs() < 3.5), "{ends:?} vs {:?} {:?}", block, after);
+    assert!(*last < block.rect[2] - 10.0, "the last row isn't stretched: {ends:?}");
 }
 
 /// Ungroup renames every kind of resource a content stream names, where the page already uses

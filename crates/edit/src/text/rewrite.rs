@@ -967,6 +967,16 @@ pub(crate) fn rewrite_block_from(
             "selected-row alignment of existing paragraphs is not supported until it can be preserved across editing sessions".into(),
         ));
     }
+    // Rows that only wrapped are one paragraph's: justified, they fill its width, and wrap anew
+    // when it is edited again.
+    let rows = text
+        .filter(|_| {
+            // As wide as they were: only then do they wrap where they did.
+            let same_font = BlockStyle { align: None, underline: None, color: None, ..style.clone() } == BlockStyle::default();
+            style.align == Some(crate::added::Align::Justify) && same_font
+        })
+        .map(|t| crate::nexus_paragraph::joined(&b, t));
+    let text = rows.as_deref().or(text);
     // An alignment for a one-row paragraph is laid out across the column it sits in, as a
     // paragraph of that width moved to its left edge.
     let framed;
@@ -997,9 +1007,6 @@ pub(crate) fn rewrite_block_from(
     let mut fonts_res = res.get(b"Font").map(|f| doc.resolve(f)).and_then(|f| f.as_dict().cloned()).unwrap_or_default();
     let dispatch = choose_rewrite_path(doc, &fonts_res, &b, &members, first, text, style)?;
     if dispatch.use_styled_path {
-        // Rows that only wrapped are one paragraph's: justified, they fill its width.
-        let rows = text.filter(|_| style.align == Some(crate::added::Align::Justify)).map(|t| crate::nexus_paragraph::joined(&b, t));
-        let text = rows.as_deref().filter(|r| style.ranges.is_empty() && style.sources.is_empty() || Some(r.len()) == text.map(str::len)).or(text);
         return rewrite_styled_block(doc, page, &b, &lines, text, style, max_glyphs);
     }
     let upright = dispatch.upright;

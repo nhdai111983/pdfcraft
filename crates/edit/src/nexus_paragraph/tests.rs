@@ -132,8 +132,9 @@ fn rows_that_wrapped_are_joined_and_rows_ended_by_hand_are_not() {
 
 #[test]
 fn a_justified_paragraph_is_known_when_it_is_read_again() {
-    let text = "Words of several lengths fill this row\nof the paragraph and so does another\none that follows it before the end of\nit all";
+    let text = "Words of several lengths fill the rows of this paragraph and more of them follow until the last one ends early";
     let mut doc = page(&[(text, 50.0, 420.0)], "");
+    set(&mut doc, "Words", BlockStyle { width: Some(170.0), ..Default::default() }).unwrap();
     assert!(!spaced(&doc, "Words").justified);
     set(&mut doc, "Words", BlockStyle { align: Some(Align::Justify), ..Default::default() }).unwrap();
     assert!(spaced(&doc, "Words").justified, "{:?}", text_blocks(&doc, 0).unwrap());
