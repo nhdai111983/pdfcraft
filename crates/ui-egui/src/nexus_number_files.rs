@@ -356,8 +356,10 @@ fn body(ui: &mut egui::Ui, s: &mut State, t: &Tokens) -> Option<Choice> {
     ui.add_enabled_ui(!running, |ui| {
         list_buttons(ui, s, &mut choice);
         let height = (ui.available_height() - s.below).max(4.0 * ROW);
+        // Without the frame round the list, which counts as under it: left out, the window would
+        // grow by it on every frame.
+        list_end = ui.cursor().top() + height;
         list(ui, s, t, height);
-        list_end = ui.min_rect().bottom();
         ui.add_space(8.0);
         settings(ui, s, t);
         ui.add_space(4.0);

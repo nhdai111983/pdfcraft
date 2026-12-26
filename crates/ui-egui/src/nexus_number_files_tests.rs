@@ -102,6 +102,9 @@ fn files_are_numbered_in_the_order_shown() {
     wait(&mut h, "the folder is taken", |s| s.folder.is_some());
     picture(&mut h, "danh-so.png");
     let before = h.get_by_role_and_label(egui::accesskit::Role::Window, "Đánh số trang qua nhiều tệp").rect();
+    h.run_steps(30);
+    let after = h.get_by_role_and_label(egui::accesskit::Role::Window, "Đánh số trang qua nhiều tệp").rect();
+    assert!((after.height() - before.height()).abs() < 1.0 && after.height() < 700.0, "it doesn't grow by itself: {before:?} {after:?}");
     // Moved up, a file takes the numbers of the one it passes.
     h.get_by_label_contains("4. tap 10.pdf").click();
     h.run_steps(2);
