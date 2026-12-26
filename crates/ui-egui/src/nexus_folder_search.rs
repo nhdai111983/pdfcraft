@@ -292,19 +292,23 @@ pub(crate) fn show(app: &mut PdfCraftApp, ctx: &egui::Context) {
     let (mut open, mut choice, mut escape) = (true, None, false);
     let area = ctx.content_rect();
     // Low in the window: a result is shown in the middle of it, and must not be covered.
-    let (width, height) = (720.0_f32.min(area.width() - 24.0), (area.height() * 0.36).clamp(260.0, 420.0));
+    let (width, height) = (720.0_f32.min(area.width() - 24.0), (area.height() / 2.0 - 90.0).clamp(240.0, 440.0));
     egui::Window::new(tl!("Search in a folder"))
         .id(egui::Id::unique("nexus_folder_search"))
         .open(&mut open)
         .collapsible(false)
         .resizable(true)
         .default_size([width, height])
-        .min_width(420.0)
-        .min_height(240.0)
-        .default_pos(egui::pos2(area.center().x - width / 2.0, area.bottom() - height - 60.0))
+        .min_width(width.min(420.0))
+        .min_height(height.min(240.0))
+        .default_pos(egui::pos2(area.center().x - width / 2.0, area.bottom() - height - 32.0))
         .show(ctx, |ui| {
             widgets::begin_dialog(ui);
-            (choice, escape) = body(ui, &mut s, &t);
+            // With the window's own margin, the room a dialog has at its sides.
+            let own = ui.style().spacing.window_margin;
+            let side = |own: i8| widgets::DIALOG_PAD_X.saturating_sub(own).max(0);
+            let room = egui::Margin { left: side(own.left), right: side(own.right), top: 8, bottom: 8 };
+            egui::Frame::NONE.inner_margin(room).show(ui, |ui| (choice, escape) = body(ui, &mut s, &t));
         });
     match choice {
         Some(Choice::Start) => start(&mut s, ctx, app.run_inline),
@@ -357,7 +361,8 @@ fn body(ui: &mut egui::Ui, s: &mut State, t: &Tokens) -> (Option<Choice>, bool) 
     let searching = s.job.is_some();
     let ready = !s.query.text.trim().is_empty() && s.folder.is_some();
     ui.horizontal(|ui| {
-        let button = 92.0;
+        let label = if searching { tl!("Stop") } else { tl!("Search") };
+        let button = widgets::pill_width(ui, label);
         let field = widgets::line(&mut s.query.text)
             .id(egui::Id::unique("nexus_folder_query"))
             .hint_text(tl!("Word or phrase to look for"))
@@ -369,10 +374,10 @@ fn body(ui: &mut egui::Ui, s: &mut State, t: &Tokens) -> (Option<Choice>, bool) 
         }
         escape = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape));
         if searching {
-            if widgets::pill_button(ui, tl!("Stop"), false).clicked() {
+            if widgets::pill_button(ui, label, false).clicked() {
                 choice = Some(Choice::Stop);
             }
-        } else if ui.add_enabled_ui(ready, |ui| widgets::pill_button(ui, tl!("Search"), true)).inner.clicked() {
+        } else if ui.add_enabled_ui(ready, |ui| widgets::pill_button(ui, label, true)).inner.clicked() {
             choice = Some(Choice::Start);
         }
     });
@@ -383,17 +388,22 @@ fn body(ui: &mut egui::Ui, s: &mut State, t: &Tokens) -> (Option<Choice>, bool) 
         match &s.folder {
             Some(folder) => {
                 let path = folder.to_string_lossy();
-                widgets::label_ltr_truncated(ui, path.as_ref(), theme::regular(12.5), t.text).on_hover_text(path.as_ref());
+                let font = theme::regular(12.5);
+                let line = fit_middle(&path, ui.available_width() - 4.0, |s| widgets::text_width(ui, s, &font));
+                widgets::label_ltr(ui, line, font, t.text).on_hover_text(path.as_ref());
             }
             None => drop(ui.label(egui::RichText::new(tl!("No folder chosen")).color(t.text_muted))),
         }
     });
-    ui.horizontal_wrapped(|ui| {
-        ui.add(widgets::checkbox(&mut s.subfolders, tl!("Include subfolders")));
-        ui.add(widgets::checkbox(&mut s.query.ignore_marks, tl!("Ignore accents")));
-        ui.add(widgets::checkbox(&mut s.query.case_sensitive, tl!("Case-sensitive")));
-        ui.add(widgets::checkbox(&mut s.query.whole_words, tl!("Whole words only")));
-    });
+    options(
+        ui,
+        &mut [
+            (&mut s.subfolders, tl!("Include subfolders")),
+            (&mut s.query.ignore_marks, tl!("Ignore accents")),
+            (&mut s.query.case_sensitive, tl!("Case-sensitive")),
+            (&mut s.query.whole_words, tl!("Whole words only")),
+        ],
+    );
     ui.separator();
     status(ui, s, t);
     if let Some(chosen) = results(ui, s, t) {
@@ -515,8 +525,12 @@ fn why(why: &Why) -> String {
     }
 }
 
-/// A result's line: its page, and the match between the words around it.
-fn excerpt(hit: &Hit, t: &Tokens) -> LayoutJob {
+fn page_name(page: usize) -> String {
+    crate::i18n::fmt(tl!("Page {label}"), &[("label", &page.saturating_add(1).to_string())])
+}
+
+/// Adds the match between the words around it.
+fn excerpt(job: &mut LayoutJob, hit: &Hit, t: &Tokens) {
     let plain = TextFormat { font_id: theme::regular(12.5), color: t.text_muted, ..Default::default() };
     let strong = TextFormat {
         font_id: theme::semibold(12.5),
@@ -524,17 +538,32 @@ fn excerpt(hit: &Hit, t: &Tokens) -> LayoutJob {
         background: Color32::from_rgba_unmultiplied(255, 214, 0, 90),
         ..Default::default()
     };
-    let mut job = LayoutJob::default();
-    let page = hit.page.saturating_add(1).to_string();
-    job.append(&crate::i18n::fmt(tl!("Page {label}"), &[("label", &page)]), 0.0, TextFormat { color: t.text, ..plain.clone() });
     // The nearest words, so the match stays in sight in a narrow window.
     let skip = hit.before.chars().count().saturating_sub(28);
     let near: String = hit.before.chars().skip(skip).collect();
-    job.append(&format!("{}{near}", if skip > 0 { "…" } else { "" }), 12.0, plain.clone());
+    job.append(&format!("{}{near}", if skip > 0 { "…" } else { "" }), 0.0, plain.clone());
     job.append(&hit.text, 0.0, strong);
     job.append(&hit.after, 0.0, plain);
-    job.wrap = egui::text::TextWrapping::truncate_at_width(f32::INFINITY);
-    job
+}
+
+/// `text` within `max_width`, what doesn't fit left out of its middle: a path's drive and its
+/// last folders are what tell it from another.
+fn fit_middle(text: &str, max_width: f32, width_of: impl Fn(&str) -> f32) -> String {
+    if width_of(text) <= max_width {
+        return text.to_owned();
+    }
+    // No line is wider than this many characters; a longer path isn't laid out whole.
+    let all: Vec<char> = text.chars().collect();
+    let cut = |keep: usize| -> String {
+        let (head, tail) = (keep / 3, keep.saturating_sub(keep / 3));
+        all.iter().take(head).chain(&['…']).chain(all.iter().skip(all.len().saturating_sub(tail))).collect()
+    };
+    let (mut fits, mut over) = (0usize, all.len().min(400));
+    while fits.saturating_add(1) < over {
+        let middle = fits.midpoint(over);
+        if width_of(&cut(middle)) <= max_width { fits = middle } else { over = middle }
+    }
+    cut(fits)
 }
 
 fn results(ui: &mut egui::Ui, s: &mut State, t: &Tokens) -> Option<Choice> {
@@ -570,7 +599,10 @@ fn results(ui: &mut egui::Ui, s: &mut State, t: &Tokens) -> Option<Choice> {
                 Row::Hit(i, h) => line(ui, &mut |ui| {
                     let Some(hit) = s.found.get(*i).and_then(|(f, _)| f.hits.get(*h)) else { return };
                     ui.add_space(16.0);
-                    let r = ui.add(egui::Button::selectable(s.chosen == Some((*i, *h)), excerpt(hit, t)).truncate());
+                    let page = TextFormat { font_id: theme::regular(12.5), color: t.text, ..Default::default() };
+                    let mut job = LayoutJob::single_section(format!("{}   ", page_name(hit.page)), page);
+                    excerpt(&mut job, hit, t);
+                    let r = ui.add(egui::Button::selectable(s.chosen == Some((*i, *h)), job).truncate());
                     if theme::hand(r).clicked() {
                         choice = Some(Choice::Open(*i, *h));
                     }
@@ -600,15 +632,104 @@ fn results(ui: &mut egui::Ui, s: &mut State, t: &Tokens) -> Option<Choice> {
     choice
 }
 
-/// What the search panel and the find bar offer of the folder search: its option, and its window.
+/// Check boxes side by side, as many on a line as fit whole: a wrapping layout would break the
+/// last one's label instead. Returns whether one was changed.
+fn options(ui: &mut egui::Ui, boxes: &mut [(&mut bool, &str)]) -> bool {
+    let spacing = ui.spacing();
+    let (gap, side) = (spacing.item_spacing.x, spacing.icon_width + spacing.icon_spacing + 4.0);
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let room = ui.available_width();
+    let mut changed = false;
+    let mut rest = boxes;
+    while !rest.is_empty() {
+        let mut used = 0.0;
+        let fit = rest.iter().take_while(|(_, label)| {
+            used += side + widgets::text_width(ui, label, &font) + gap;
+            used - gap <= room
+        });
+        let (line, others) = std::mem::take(&mut rest).split_at_mut(fit.count().max(1));
+        ui.horizontal(|ui| {
+            for (on, label) in line {
+                changed |= ui.add(widgets::checkbox(on, *label)).changed();
+            }
+        });
+        rest = others;
+    }
+    changed
+}
+
+fn folder_button(ui: &mut egui::Ui) {
+    if !cfg!(target_arch = "wasm32") && ui.button(tl!("Search in a folder…")).clicked() {
+        ASKED.set(true);
+        ui.ctx().request_repaint();
+    }
+}
+
+/// What the find bar's options offer of the folder search: its option, and its window.
 pub(crate) fn find_options(ui: &mut egui::Ui, find: &mut Find) {
     if ui.add(widgets::checkbox(&mut find.ignore_marks, tl!("Ignore accents"))).changed() {
         // Search again with the new option.
         find.case_query.clear();
     }
-    if !cfg!(target_arch = "wasm32") && ui.button(tl!("Search in a folder…")).clicked() {
-        ASKED.set(true);
-        ui.ctx().request_repaint();
+    folder_button(ui);
+}
+
+/// The Search panel in the Nexus layout: [`crate::search_ui::panel`] with the option to ignore
+/// accents among the others, and the folder search under them.
+pub(crate) fn panel(ui: &mut egui::Ui, t: &Tokens, view: &mut crate::canvas::DocView, pages: usize) {
+    widgets::begin_dialog(ui);
+    let searched = view.texts.len().saturating_add(view.text_failed.len());
+    let Some(find) = view.find.as_mut() else { return };
+    find.in_panel = true;
+    let l = ui.label(egui::RichText::new(tl!("What word or phrase would you like to search for?")).color(t.text_muted));
+    let field = widgets::line(&mut find.query).id(egui::Id::unique("search-panel-input")).hint_text(tl!("Search")).desired_width(f32::INFINITY);
+    let r = ui.add(field).accessible_name(tl!("Search")).labelled_by(l.id);
+    widgets::focus_selecting_all(ui, &r, &find.query, &mut find.focus);
+    let changed = options(
+        ui,
+        &mut [
+            (&mut find.whole_words, tl!("Whole words only")),
+            (&mut find.case_sensitive, tl!("Case-sensitive")),
+            (&mut find.ignore_marks, tl!("Ignore accents")),
+        ],
+    );
+    if changed {
+        find.case_query.clear();
+    }
+    folder_button(ui);
+    if find.query != find.case_query {
+        view.rerun_find();
+    }
+    let Some(find) = view.find.as_ref() else { return };
+    ui.add_space(6.0);
+    let of = [("s", searched.to_string()), ("p", pages.to_string())];
+    let of: Vec<(&str, &str)> = of.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let mut said = match find.matches.len() {
+        _ if find.query.trim().is_empty() => String::new(),
+        0 if searched < pages => crate::i18n::fmt(tl!("Searching… {s} of {p} pages"), &of),
+        n => count(n, "{n} match", "{n} matches"),
+    };
+    if !find.matches.is_empty() && searched < pages {
+        said.push_str(&crate::i18n::fmt(tl!(" (searching… {s} of {p} pages)"), &of));
+    }
+    ui.label(egui::RichText::new(said).font(theme::semibold(12.5)));
+    ui.add_space(4.0);
+    let (mut go, mut last_page) = (None, None);
+    for (i, (page, range)) in find.matches.iter().enumerate().take(2000) {
+        let Some(text) = view.texts.get(page) else { continue };
+        if last_page.replace(*page) != Some(*page) {
+            ui.add_space(4.0);
+            ui.label(egui::RichText::new(page_name(*page)).small().color(t.text_faint));
+        }
+        let mut job = LayoutJob::default();
+        excerpt(&mut job, &pdfcraft_engine::nexus_folder_search::hit(text, *page, 0, range), t);
+        let selected = find.current == Some(i);
+        if ui.add(egui::Button::selectable(selected, job).truncate()).on_hover_text(tl!("Go to this result")).clicked() {
+            go = Some(i);
+        }
+    }
+    if let Some(i) = go {
+        view.go_to_match(i);
     }
 }
 

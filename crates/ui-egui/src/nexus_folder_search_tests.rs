@@ -45,7 +45,7 @@ fn app(lang: &str) -> PdfCraftApp {
 }
 
 fn window(a: PdfCraftApp) -> H {
-    let mut h = Harness::builder().with_size(egui::vec2(1280.0, 900.0)).with_max_steps(64).build_eframe(move |_| a);
+    let mut h = Harness::builder().with_size(egui::vec2(1280.0, 1100.0)).with_max_steps(64).build_eframe(move |_| a);
     h.run_steps(3);
     h
 }
@@ -163,6 +163,11 @@ fn a_host_that_opens_the_file_in_a_new_tab_shows_the_match_there() {
     tab.run_steps(4);
     assert!(tab.query_by_label("Không phân biệt dấu").is_some() && tab.query_by_label("Tìm trong thư mục…").is_some());
     picture(&mut tab, "khung-tim-nang-cao.png");
+    let bottom = |label: &str| tab.get_by_label(label).rect().bottom();
+    assert!(bottom("Phân biệt chữ hoa/thường") <= bottom("Không phân biệt dấu") && bottom("Không phân biệt dấu") < bottom("Tìm trong thư mục…"));
+    tab.state_mut().set_theme_preference(crate::ThemePreference::Dark);
+    tab.run_steps(4);
+    picture(&mut tab, "khung-tim-nang-cao-toi.png");
 }
 
 #[test]
@@ -208,4 +213,39 @@ fn the_find_bar_can_ignore_accents() {
     h.state_mut().views[0].open_replace();
     h.run_steps(3);
     assert_eq!(matches(&h), 0, "Replace changes only what is written as asked");
+}
+
+/// Dark, in a small window, with a path longer than the window: everything stays inside, with a
+/// dialog's room at the sides.
+#[test]
+fn a_long_path_and_a_small_window_keep_the_layout() {
+    let dir = Dir::new("narrow");
+    let deep = dir.0.join("Hồ sơ thanh toán công trình cầu đường bộ năm 2026").join("Quý 4 - hóa đơn và chứng từ kèm theo");
+    std::fs::create_dir_all(&deep).unwrap();
+    std::fs::rename(dir.0.join("a.pdf"), deep.join("a.pdf")).unwrap();
+    let mut a = app("vi");
+    a.wps = true;
+    a.set_theme_preference(crate::ThemePreference::Dark);
+    let mut h = Harness::builder().with_size(egui::vec2(520.0, 600.0)).with_max_steps(64).build_eframe(move |_| a);
+    h.run_steps(3);
+    search(&mut h, &Dir(deep), "hoa don", "Tìm");
+    picture(&mut h, "hep-nen-toi.png");
+    let window = h.get_by_role_and_label(egui::accesskit::Role::Window, "Tìm trong thư mục").rect();
+    assert!(h.ctx.content_rect().contains_rect(window), "{window:?}");
+    let row = h.get_by_label("Chọn thư mục…").rect();
+    let path = h.get_by_label_contains("kèm theo").rect();
+    let option = |label: &str| h.get_by_label(label).rect();
+    assert!((option("Chỉ khớp toàn bộ từ").height() - option("Không phân biệt dấu").height()).abs() < 1.0, "no label is broken");
+    for inside in [row, path, option("Chỉ khớp toàn bộ từ"), h.query_all_by_label("Tìm").last().unwrap().rect(), result(&h, 0).rect()] {
+        assert!(inside.left() - window.left() >= 16.0 && window.right() - inside.right() >= 16.0, "{inside:?} in {window:?}");
+    }
+    assert!((path.center().y - row.center().y).abs() < 4.0, "on the button's line");
+}
+
+#[test]
+fn a_path_is_cut_in_its_middle() {
+    let width = |s: &str| s.chars().count() as f32;
+    assert_eq!(fit_middle("/ngắn", 10.0, width), "/ngắn");
+    let cut = fit_middle("/nhà/tài liệu/hóa đơn/năm 2026/tháng 12", 20.0, width);
+    assert!(cut.starts_with("/nhà") && cut.ends_with("tháng 12") && cut.contains('…') && width(&cut) <= 20.0, "{cut}");
 }

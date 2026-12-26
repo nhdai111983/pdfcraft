@@ -258,7 +258,8 @@ fn flat(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn hit(page: &PageText, number: usize, nth: usize, at: &Range<usize>) -> Hit {
+/// The match `at` on `page`, the `nth` of the page numbered `number`, with the words around it.
+pub fn hit(page: &PageText, number: usize, nth: usize, at: &Range<usize>) -> Hit {
     let context = |range: Range<usize>| page.text_of(range);
     let (before, after) =
         (context(at.start.saturating_sub(CONTEXT)..at.start), context(at.end..at.end.saturating_add(CONTEXT).min(page.glyphs.len())));

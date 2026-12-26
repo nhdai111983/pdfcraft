@@ -305,13 +305,9 @@ pub fn right_panel(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                         }
                         panel_edit = edit;
                     }
-                    RightPanel::Search => {
-                        // NexusOffice: options of ours, over the panel's own (upstream's layout has none).
-                        if let Some(find) = view.find.as_mut().filter(|_| wps) {
-                            crate::widgets::row(ui, 28.0, |ui| crate::nexus_folder_search::find_options(ui, find));
-                        }
-                        crate::search_ui::panel(ui, &t, view, info.pages.len());
-                    }
+                    // NexusOffice: with the options of ours; upstream's layout keeps its own.
+                    RightPanel::Search if wps => crate::nexus_folder_search::panel(ui, &t, view, info.pages.len()),
+                    RightPanel::Search => crate::search_ui::panel(ui, &t, view, info.pages.len()),
                     RightPanel::Compare => compare_action = crate::compare_ui::panel(ui, &t, compare, id),
                     RightPanel::Attachments => {
                         let attachable = doc.allows_modification() && doc.read_only_reason.is_none();
