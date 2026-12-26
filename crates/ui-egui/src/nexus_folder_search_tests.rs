@@ -68,7 +68,7 @@ fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
 fn search(h: &mut H, dir: &Dir, text: &str, button: &str) {
     assert!(h.state_mut().execute("edit.find_in_folder"));
     with(|s| {
-        s.query = Query { text: text.into(), ignore_marks: true, ..Default::default() };
+        s.query = Query { text: text.into(), ..Default::default() };
         s.folder = Some(dir.0.clone());
     });
     h.run_steps(2);
@@ -102,6 +102,7 @@ fn current(a: &PdfCraftApp) -> Option<(usize, usize)> {
 #[test]
 fn a_result_opens_its_file_at_the_match() {
     let dir = Dir::new("open");
+    set_choice(true);
     let mut h = window(app("en"));
     search(&mut h, &dir, "hoa don", "Search");
     let (files, skipped) = with(|s| (s.found.iter().map(|(f, _)| (shown(&f.path, &dir.0), f.count)).collect::<Vec<_>>(), s.skipped.len()));
@@ -192,27 +193,68 @@ fn stop_ends_the_search_and_says_so() {
     assert!(h.query_by_label_contains("Stopped before the end.").is_some());
 }
 
-/// The find bar's own option: accents ignored on the open document, and never when replacing.
-#[test]
-fn the_find_bar_can_ignore_accents() {
-    let dir = Dir::new("bar");
-    let mut a = app("en");
+/// `a.pdf` open in `lang`, and how many matches the find bar has for a phrase.
+fn opened(lang: &str, dir: &Dir) -> H {
+    let mut a = app(lang);
     a.open_path(&dir.0.join("a.pdf").to_string_lossy());
     let mut h = window(a);
     wait(&mut h, "the file opens", |h| !h.state().views.is_empty());
-    let matches = |h: &H| h.state().views[0].find.as_ref().unwrap().matches.len();
-    let mut find = Find { query: "hoa don".into(), ..Default::default() };
-    h.state_mut().views[0].find = Some(std::mem::take(&mut find));
+    h.state_mut().views[0].open_find();
+    // The pages are read once there is something to look for.
+    h.state_mut().views[0].find.as_mut().unwrap().query = "x".into();
     wait(&mut h, "all pages are read", |h| h.state().views[0].texts.len() == 3);
-    assert_eq!(matches(&h), 0);
-    let f = h.state_mut().views[0].find.as_mut().unwrap();
-    f.ignore_marks = true;
-    f.case_query.clear();
+    h
+}
+
+fn finds(h: &mut H, text: &str) -> usize {
+    h.state_mut().views[0].find.as_mut().unwrap().query = text.into();
     h.run_steps(3);
-    assert_eq!(matches(&h), 2);
-    h.state_mut().views[0].open_replace();
-    h.run_steps(3);
-    assert_eq!(matches(&h), 0, "Replace changes only what is written as asked");
+    h.state().views[0].find.as_ref().unwrap().matches.len()
+}
+
+/// Typed without accents, a phrase finds itself with them in a Vietnamese interface; typed with
+/// them, only itself. In English nothing changes until the box is ticked.
+#[test]
+fn a_phrase_without_accents_finds_the_accented_one_in_vietnamese() {
+    let dir = Dir::new("bar");
+    let mut h = opened("vi", &dir);
+    assert_eq!((finds(&mut h, "hoa don"), finds(&mut h, "hóa đơn"), finds(&mut h, "hòa đơn")), (2, 2, 0));
+    let mut h = opened("en", &dir);
+    assert_eq!((finds(&mut h, "hoa don"), finds(&mut h, "hóa đơn")), (0, 2));
+}
+
+/// The box ticked or cleared counts for every search from then on, and is kept.
+#[test]
+fn the_box_decides_once_it_was_used() {
+    let dir = Dir::new("choice");
+    let mut h = opened("vi", &dir);
+    assert!(h.state_mut().execute("edit.advanced_search"));
+    assert_eq!(finds(&mut h, "hoa don"), 2);
+    h.get_by_label("Không phân biệt dấu").click();
+    h.run_steps(4);
+    assert_eq!(finds(&mut h, "hoa don"), 0, "cleared, so it is as written");
+    let kept = h.state().persist();
+    CHOICE.set(None);
+    let mut again = app("vi");
+    again.restore(&kept);
+    assert_eq!(CHOICE.get(), Some(false));
+    h.get_by_label("Không phân biệt dấu").click();
+    h.run_steps(4);
+    assert_eq!(finds(&mut h, "hòa đơn"), 2, "ticked, so accents never count");
+}
+
+/// With the Replace row open, what is highlighted is what is written as asked.
+#[test]
+fn replace_never_ignores_accents() {
+    let dir = Dir::new("replace");
+    let mut h = opened("vi", &dir);
+    assert_eq!(finds(&mut h, "hoa don"), 2);
+    assert!(h.state_mut().execute("edit.replace"));
+    h.run_steps(4);
+    assert!(h.state().views[0].find.as_ref().unwrap().strict);
+    assert_eq!((finds(&mut h, "hoa don"), finds(&mut h, "hóa đơn")), (0, 2));
+    set_choice(true);
+    assert_eq!(finds(&mut h, "hoa don"), 0, "not even when the box was ticked");
 }
 
 /// Dark, in a small window, with a path longer than the window: everything stays inside, with a
