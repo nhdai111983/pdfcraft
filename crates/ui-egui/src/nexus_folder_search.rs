@@ -327,11 +327,7 @@ pub(crate) fn show(app: &mut PdfCraftApp, ctx: &egui::Context) {
         .default_pos(egui::pos2(area.center().x - width / 2.0, area.bottom() - height - 32.0))
         .show(ctx, |ui| {
             widgets::begin_dialog(ui);
-            // With the window's own margin, the room a dialog has at its sides.
-            let own = ui.style().spacing.window_margin;
-            let side = |own: i8| widgets::DIALOG_PAD_X.saturating_sub(own).max(0);
-            let room = egui::Margin { left: side(own.left), right: side(own.right), top: 8, bottom: 8 };
-            egui::Frame::NONE.inner_margin(room).show(ui, |ui| (choice, escape) = body(ui, &mut s, &t));
+            widgets::window_room(ui, |ui| (choice, escape) = body(ui, &mut s, &t));
         });
     match choice {
         Some(Choice::Start) => start(&mut s, ctx, app.run_inline),
@@ -577,7 +573,7 @@ fn excerpt(job: &mut LayoutJob, hit: &Hit, t: &Tokens) {
 
 /// `text` within `max_width`, what doesn't fit left out of its middle: a path's drive and its
 /// last folders are what tell it from another.
-fn fit_middle(text: &str, max_width: f32, width_of: impl Fn(&str) -> f32) -> String {
+pub(crate) fn fit_middle(text: &str, max_width: f32, width_of: impl Fn(&str) -> f32) -> String {
     if width_of(text) <= max_width {
         return text.to_owned();
     }

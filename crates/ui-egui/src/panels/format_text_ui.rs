@@ -3,8 +3,7 @@
 //! horizontal scale and character spacing. One panel serves a paragraph being edited (with the
 //! fonts already on its page and the spacing controls) and added text (the standard families,
 //! size, colour, style, alignment and character spacing). What PdfCraft can't apply yet (lists,
-//! paragraph spacing, or line spacing and scale for added text) is shown
-//! disabled and says so.
+//! or paragraph spacing, line spacing and scale for added text) is shown disabled and says so.
 //!
 //! The icons are Lucide's (AGENTS.md §1); only the arrangement follows Acrobat.
 
@@ -379,6 +378,10 @@ pub(crate) fn panel(
                 spacing_resp.on_hover_text(&shown);
             });
             ui.add_space(8.0);
+            if editing {
+                crate::nexus_paragraph_ui::line_spacing(ui, e, half);
+                return;
+            }
             ui.add_enabled_ui(false, |ui| {
                 let label = labelled_icon(ui, t, "pilcrow", tl!("Paragraph spacing"));
                 let tip = format!("{} — {}", tl!("Paragraph spacing"), tl!("Planned"));
@@ -394,6 +397,9 @@ pub(crate) fn panel(
             });
         });
     });
+    if editing {
+        crate::nexus_paragraph_ui::spaces(ui, t, e, width);
+    }
     // Any value the engine takes can be typed; the lists hold the common ones. Added text has
     // character spacing of its own (#4245), but no scale yet.
     row(ui, |ui| {
@@ -433,7 +439,7 @@ fn outlined<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
 }
 
 /// One row of the panel, [`ROW`] high, its controls [`GAP`] apart and centred on it.
-fn row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+pub(crate) fn row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let size = vec2(ui.available_width(), ROW);
     ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = GAP;
@@ -492,14 +498,14 @@ fn centred<'a>(ui: &egui::Ui, text: &str) -> egui::Atoms<'a> {
 }
 
 /// The arrow that lists a field's common values, centred on the 26-point field beside it.
-fn preset_arrow(ui: &mut egui::Ui, label: &str) -> egui::Response {
+pub(crate) fn preset_arrow(ui: &mut egui::Ui, label: &str) -> egui::Response {
     let (slot, _) = ui.allocate_exact_size(vec2(PRESET_LIST, 26.0), Sense::hover());
     let at = Rect::from_center_size(slot.center(), vec2(PRESET_LIST, PRESET_LIST));
     ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| icons::button(ui, "chevron-down", PRESET_LIST, false, label)).inner
 }
 
 /// One box round a value and its arrow, like a list's, so the pair reads as a single control.
-fn boxed(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn boxed(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     let t = Tokens::get(ui.ctx());
     let edge = if ui.is_enabled() { t.border } else { t.border.gamma_multiply(0.5) };
     egui::Frame::new().fill(t.field).stroke(Stroke::new(1.0, edge)).corner_radius(CornerRadius::same(4)).show(ui, |ui| {

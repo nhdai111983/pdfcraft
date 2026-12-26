@@ -309,6 +309,9 @@ fn on_same_baseline(line: &TextLine, target: &TextLine) -> bool {
 
 /// Rewrite paragraph `block` with new text (or its own) and formatting, rewrapped to its width.
 pub fn rewrite_block(doc: &mut Document, page: usize, block: usize, text: Option<&str>, style: &BlockStyle) -> Result<LineEdit, EditError> {
+    if style.push || style.space_before.is_some() || style.space_after.is_some() {
+        return crate::nexus_paragraph::rewrite(doc, page, block, text, style).map(|_| LineEdit { substituted: None });
+    }
     let edit = rewrite_block_with_limit(doc, page, block, text, style, MAX_TYPE3_GLYPHS)?;
     drop_unused_fallback_fonts(doc, page);
     Ok(edit)
@@ -858,6 +861,12 @@ struct BlockPlan<'a> {
 fn block_ops(plan: &BlockPlan<'_>, writer: &LineWriter<'_>, wrapped: &[(String, bool, usize)], show_font: String) -> Result<Vec<Op>, EditError> {
     let n = pdfcraft_content::num;
     let mut ops = vec![Op::new("q", vec![])];
+    // At a line spacing of its own the paragraph is marked as one: nothing else says that its rows,
+    // far apart, belong together and the row above or below them doesn't.
+    let marked = plan.style.line_spacing.is_some();
+    if marked {
+        ops.push(Op::new("BMC", vec![Object::name("P")]));
+    }
     ops.extend(reveal_ops(plan.block, plan.lines, plan.style, plan.emit.ctm)?);
     // Moved: a translation inside that state.
     let mut ctm = Matrix(plan.emit.ctm);
@@ -882,6 +891,9 @@ fn block_ops(plan: &BlockPlan<'_>, writer: &LineWriter<'_>, wrapped: &[(String, 
     ops.push(Op::new("ET", vec![]));
     if plan.underline {
         ops.extend(underline_ops(&state.fill, &plan.tm, plan.size, &underlines));
+    }
+    if marked {
+        ops.push(Op::new("EMC", vec![]));
     }
     ops.push(Op::new("Q", vec![]));
     Ok(ops)
@@ -964,6 +976,16 @@ pub(crate) fn rewrite_block_from(
             "selected-row alignment of existing paragraphs is not supported until it can be preserved across editing sessions".into(),
         ));
     }
+    // Rows that only wrapped are one paragraph's: justified, they fill its width, and wrap anew
+    // when it is edited again.
+    let rows = text
+        .filter(|_| {
+            // As wide as they were: only then do they wrap where they did.
+            let same_font = BlockStyle { align: None, underline: None, color: None, ..style.clone() } == BlockStyle::default();
+            style.align == Some(crate::added::Align::Justify) && same_font
+        })
+        .map(|t| crate::nexus_paragraph::joined(&b, t));
+    let text = rows.as_deref().or(text);
     // An alignment for a one-row paragraph is laid out across the column it sits in, as a
     // paragraph of that width moved to its left edge.
     let framed;
@@ -993,9 +1015,6 @@ pub(crate) fn rewrite_block_from(
     let mut res = p.dict.get(b"Resources").map(|r| doc.resolve(r)).and_then(|r| r.as_dict().cloned()).unwrap_or_default();
     let mut fonts_res = res.get(b"Font").map(|f| doc.resolve(f)).and_then(|f| f.as_dict().cloned()).unwrap_or_default();
     let dispatch = choose_rewrite_path(doc, &fonts_res, &b, &members, first, text, style)?;
-    if dispatch.use_styled_path && style.align == Some(crate::added::Align::Justify) {
-        return Err(EditError::Invalid("justification of mixed-style existing paragraphs is not supported".into()));
-    }
     if dispatch.use_styled_path {
         return rewrite_styled_block(doc, page, &b, &lines, text, style, max_glyphs);
     }

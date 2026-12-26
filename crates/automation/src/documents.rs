@@ -530,8 +530,14 @@ impl Automation {
         }))
     }
 
-    pub(crate) fn apply(&mut self, a: &Args, edit: Edit) -> Result<Value> {
+    pub(crate) fn apply(&mut self, a: &Args, mut edit: Edit) -> Result<Value> {
         let id = self.doc(a)?.id;
+        // `text_edit`'s space around the paragraph, and what stands under it.
+        if let Edit::EditTextBlock { style, .. } = &mut edit {
+            style.space_before = a.opt_num("space_before")?;
+            style.space_after = a.opt_num("space_after")?;
+            style.push = a.opt_bool("push")?.unwrap_or(false);
+        }
         self.session.apply(id, edit).map_err(failed)?;
         self.applied(a)
     }

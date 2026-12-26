@@ -580,6 +580,7 @@ impl PdfCraftApp {
                     self.choose_right_panel(Some(crate::RightPanel::Search));
                 }
             }
+            "page.number_files" => self.open_number_files(),
             "edit.find_in_folder" => self.open_folder_search(),
             "export.all_images" => self.dialog = Some(Dialog::Export(crate::export_ui::ExportKind::AllImages)),
             "edit.text" => {

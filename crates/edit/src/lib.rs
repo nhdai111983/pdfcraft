@@ -60,6 +60,9 @@ pub use images::{ArrangeOrder, ImageChange, PageImage, change_image, page_images
 pub mod bidi;
 pub mod indic;
 mod linebreak;
+mod nexus_font;
+pub use nexus_font::register_installed_font;
+pub mod nexus_paragraph;
 pub mod paragraph_align;
 pub mod text;
 pub use text::{

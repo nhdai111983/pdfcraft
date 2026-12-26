@@ -542,6 +542,19 @@ pub struct BlockStyle {
     /// How far across [`BlockStyle::cover`] may reach, whatever its padding: the edges of the words
     /// on either side that stay (user space).
     pub cover_between: Option<[f64; 2]>,
+    /// Points between the paragraph and the one above, and below, beyond the usual step from line
+    /// to line: it and what stands under it move ([`crate::nexus_paragraph`]).
+    pub space_before: Option<f64>,
+    pub space_after: Option<f64>,
+    /// What stands under the paragraph keeps its distance when it takes more or less room.
+    pub push: bool,
+}
+
+impl BlockStyle {
+    /// The style without what is about the text around the paragraph.
+    pub(crate) fn of_the_text(&self) -> BlockStyle {
+        BlockStyle { space_before: None, space_after: None, push: false, ..self.clone() }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

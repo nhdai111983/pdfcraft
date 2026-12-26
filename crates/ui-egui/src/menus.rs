@@ -196,6 +196,7 @@ const PAGES: &[&str] = &[
     "page.crop",
     "page.boxes",
     "page.number",
+    "page.number_files",
     "page.properties",
     SEP,
     "bookmark.add",

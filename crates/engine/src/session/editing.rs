@@ -759,5 +759,11 @@ fn edit_notices(edit: &Edit, prev: &pdfcraft_cos::Document, next: &pdfcraft_cos:
             notices.push(EditNotice::BackdropsLeftOff { pages });
         }
     }
+    if let Edit::EditTextBlock { page, style, .. } = edit
+        && style.push
+        && guard(|| pdfcraft_edit::nexus_paragraph::covers(prev, next, *page)).unwrap_or_default()
+    {
+        notices.push(EditNotice::TextCovers { page: *page });
+    }
     notices
 }
