@@ -43,7 +43,8 @@ pub(crate) fn complete(ed: &LineEditor, was: &Extras, style: &mut BlockStyle, in
     style.space_before = changed(ed.extras.space_before, was.space_before);
     style.space_after = changed(ed.extras.space_after, was.space_after);
     let typed = ed.has_unsaved_text();
-    if typed && ed.look.align == TextAlign::Justify {
+    // Nothing on the page says that its rows fill the width: each rewrite does.
+    if (typed || *style != BlockStyle::default()) && ed.look.align == TextAlign::Justify {
         style.align = Some(TextAlign::Justify);
     }
     // Scanned words' own text stays over its picture.
@@ -143,5 +144,23 @@ mod tests {
         assert!(!ed.has_changes(), "what the page has is where the next change starts");
         assert!(app.session.undo(app.views[0].id).is_ok());
         assert!((top(&app) - was.0).abs() < 0.01, "one Undo");
+    }
+
+    #[test]
+    fn a_justified_paragraph_stays_so_at_another_line_spacing() {
+        let mut app = app();
+        let mut ed = open(&mut app);
+        ed.look.align = TextAlign::Justify;
+        app.apply_line_format(0, ed, None);
+        let mut ed = app.views[0].line_editor.clone().unwrap();
+        assert_eq!(ed.look.align, TextAlign::Justify);
+        ed.extras.line_spacing = 2.0;
+        app.apply_line_format(0, ed, None);
+        let doc = app.session.get(app.views[0].id).unwrap();
+        let (blocks, lines) = (doc.text_blocks(0), doc.text_lines(0));
+        let right = |row: &Vec<usize>| row.iter().map(|i| lines[*i].rect[2]).fold(f64::MIN, f64::max);
+        let (_, filled) = blocks[0].rows.split_last().unwrap();
+        assert!(filled.iter().all(|r| (right(r) - blocks[0].rect[2]).abs() < 1.5), "{:?}", blocks[0].rows.iter().map(right).collect::<Vec<_>>());
+        assert_eq!(app.views[0].line_editor.as_ref().unwrap().extras.line_spacing, 2.0);
     }
 }
