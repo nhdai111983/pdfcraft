@@ -39,12 +39,16 @@ use as_markdown::{emphasis, paragraph};
 pub use as_rtf::rtf;
 pub use as_xlsx::xlsx;
 pub use clip::{ClipBuilder, ClipSpan, ClipStyle, ClipText, MAX_CLIP_HTML_BYTES, MAX_CLIP_SPANS, MAX_CLIP_TEXT_BYTES, clip_html, font_family};
-#[cfg(test)]
 use flow::list_item;
-pub use layout::{Block, Cell, Image, Page, Table};
+pub use layout::{Block, Cell, Image, Page, Table, table_count};
 #[cfg(test)]
 use layout::{LOOKUP_STEPS, MAX_COLS, body_size};
 pub(crate) use layout::{Run, flowing_paragraphs, reading_order, tables};
+
+/// Whether `text` opens like a list item: a bullet, "1." or "a)".
+pub fn starts_list_item(text: &str) -> bool {
+    list_item(text)
+}
 
 #[cfg(test)]
 mod tests;

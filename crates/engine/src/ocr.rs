@@ -161,7 +161,7 @@ const ALREADY_ON_PAGE: f32 = 0.5;
 
 /// The long side of an A4 sheet in points (a letter page's, 792, is shorter): "Downsample to"
 /// is a resolution on paper this size or smaller.
-const SHEET: f32 = 842.0;
+pub(crate) const SHEET: f32 = 842.0;
 
 /// The text of `page`'s own: its glyphs, without the words drawn as outlines or pictures that only
 /// `/ActualText` names.
@@ -431,6 +431,23 @@ pub fn tool_languages() -> Vec<ToolLanguage> {
     languages_by_engine(&tesseract_languages_probed())
 }
 
+/// [`tool_languages`] as known right now, without waiting for the probe: for the interface.
+pub fn tool_languages_now() -> Vec<ToolLanguage> {
+    languages_by_engine(&tesseract_languages())
+}
+
+/// Most languages one reading combines ("vi+en").
+const MAX_COMBINED: usize = 3;
+
+/// NexusOffice: an engine that reads `language` and can run right now, `preferred` first; `None`
+/// when there is none. `languages` is as for [`engine_for_language`]. Never waits for the probe.
+pub fn usable_engine(language: &str, preferred: EngineChoice, languages: &[ToolLanguage]) -> Option<EngineChoice> {
+    [preferred, EngineChoice::Ocrs, EngineChoice::Tesseract]
+        .into_iter()
+        .filter_map(|e| engine_for_language(language, Some(e), languages).ok())
+        .find(|e| engine_unavailable_reason(*e).is_none())
+}
+
 /// A language of [`tool_languages`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToolLanguage {
@@ -460,6 +477,21 @@ fn languages_by_engine(tesseract: &[(&'static str, &'static str)]) -> Vec<ToolLa
 /// read it is an error that says which engine does, and so is a language no engine reads.
 pub fn engine_for_language(language: &str, asked: Option<EngineChoice>, languages: &[ToolLanguage]) -> Result<EngineChoice, String> {
     let codes = || languages.iter().map(|l| l.code).collect::<Vec<_>>().join(", ");
+    // Several languages at once ("vi+en") is something only Tesseract reads.
+    if language.contains('+') {
+        let parts: Vec<&str> = language.split('+').collect();
+        let read = |code: &&str| languages.iter().any(|l| l.code == *code && l.engines.contains(&EngineChoice::Tesseract.name()));
+        return match parts.iter().find(|p| !read(p)) {
+            Some(code) => {
+                Err(format!("unsupported language {code:?} in {language:?}: the tesseract engine has no data for it (supported: {})", codes()))
+            }
+            None if parts.len() > MAX_COMBINED => Err(format!("{language:?} names more than {MAX_COMBINED} languages")),
+            None if asked == Some(EngineChoice::Ocrs) => {
+                Err(format!("the ocrs engine reads one language at a time, not {language:?}; the tesseract engine does"))
+            }
+            None => Ok(EngineChoice::Tesseract),
+        };
+    }
     let Some(found) = languages.iter().find(|l| l.code == language) else {
         let known = TESSERACT_LANGUAGES.iter().any(|l| l.0 == language);
         let hint = if known { "; the tesseract engine reads it once the program and that language's data are installed" } else { "" };
@@ -852,6 +884,21 @@ impl OcrJob {
     }
 }
 
+/// The dpi preprocessing is told a page rendered at `scale` (`width` x `height` pixels) has. The
+/// steps enlarge a low-dpi picture to 300 dpi; a page box given in pixels (one point per pixel)
+/// would then pass the size limits, and is measured as if shrunk to a sheet, as
+/// [`OcrJob::render_scale`] does.
+fn steps_dpi(scale: f32, info: &PageInfo, width: u32, height: u32) -> f32 {
+    let dpi = scale * 72.0;
+    let enlarged = |side: u32| f64::from(side) * f64::from(300.0 / dpi).max(1.0);
+    let (w, h) = (enlarged(width), enlarged(height));
+    let side = f64::from(pdfcraft_ocr::MAX_SIDE);
+    if w < side && h < side && w * h < f64::from(pdfcraft_ocr::MAX_PIXELS) {
+        return dpi;
+    }
+    dpi * (info.width.max(info.height) / SHEET).max(1.0)
+}
+
 /// [`OcrJob`] a page at a time: [`OcrSteps::next_page`] renders the next page, crops it to the
 /// region and preprocesses it; an engine reads [`OcrShot::image`], and [`OcrShot::place`] puts
 /// the words found on the page ([`OcrShot::read`] does both with the job's engines).
@@ -929,7 +976,7 @@ impl OcrSteps {
         // fixed value.
         let pre = pdfcraft_ocr::preprocess::preprocess(
             image,
-            scale * 72.0,
+            steps_dpi(scale, &info, shot.width, shot.height),
             &pdfcraft_ocr::preprocess::PreprocessOptions {
                 auto_rotate: settings.auto_rotate,
                 deskew: settings.deskew,
@@ -947,7 +994,7 @@ impl OcrSteps {
             info,
             existing,
             strategy: settings.strategy,
-            options: pdfcraft_ocr::RecognizeOptions { language: settings.language.clone() },
+            options: pdfcraft_ocr::RecognizeOptions { language: settings.language.clone(), ..Default::default() },
             output_mode: settings.output_mode,
         })
     }
@@ -988,15 +1035,36 @@ impl OcrShot {
 
     /// Recognise the image with `recognizers` (per the job's strategy) and place the words.
     pub fn read(&self, recognizers: &Recognizers) -> OcrPage {
-        let Some(image) = &self.image else { return self.place(Err("the page's image was handed to another reader".into())) };
-        let outcome = pdfcraft_ocr::recognize_with_strategy(
-            recognizers.primary.as_ref(),
-            recognizers.secondary.as_deref(),
-            self.strategy,
-            image,
-            &self.options,
-        );
-        self.place(outcome.map_err(|e| e.to_string()))
+        let image = self.image.as_ref().ok_or_else(|| "the page's image was handed to another reader".to_string());
+        self.place(image.and_then(|image| self.outcome(recognizers, image)))
+    }
+
+    fn outcome(&self, recognizers: &Recognizers, image: &OcrImage) -> Result<StrategyOutcome, String> {
+        pdfcraft_ocr::recognize_with_strategy(recognizers.primary.as_ref(), recognizers.secondary.as_deref(), self.strategy, image, &self.options)
+            .map_err(|e| e.to_string())
+    }
+
+    /// The lines recognised in `image` ([`Self::image`], or that one cleaned up), in its own pixels.
+    pub(crate) fn recognize(&self, recognizers: &Recognizers, image: &OcrImage) -> Result<Vec<Line>, String> {
+        self.outcome(recognizers, image).map(|o| o.lines)
+    }
+
+    /// The language codes the page is read in.
+    pub(crate) fn language(&self) -> &str {
+        &self.options.language
+    }
+
+    /// The pixels of [`Self::image`] per point of the page, and whether preprocessing turned the
+    /// page on its side to stand it upright.
+    pub(crate) fn frame(&self) -> (f64, bool) {
+        let (o, x) = (self.inverse.apply(0.0, 0.0), self.inverse.apply(1.0, 0.0));
+        let (dx, dy) = (x.0 - o.0, x.1 - o.1);
+        (f64::from(self.pixels_per_point) / dx.hypot(dy).max(1e-9), dy.abs() > dx.abs())
+    }
+
+    /// The displayed page's width and height in points.
+    pub(crate) fn size(&self) -> [f64; 2] {
+        [f64::from(self.info.width), f64::from(self.info.height)]
     }
 
     /// Put the lines recognised in [`Self::image`] on the page (or skip the page with the
@@ -1061,7 +1129,7 @@ fn box_writable(word: &pdfcraft_ocr::Word) -> bool {
 
 /// Crop `[x0, y0, x1, y1]` out of `image` as a new [`OcrImage`] (the sides are already clamped
 /// by [`clamp_region`]).
-fn crop(image: &pdfcraft_ocr::OcrImage, x0: u32, y0: u32, x1: u32, y1: u32) -> Option<pdfcraft_ocr::OcrImage> {
+pub(crate) fn crop(image: &pdfcraft_ocr::OcrImage, x0: u32, y0: u32, x1: u32, y1: u32) -> Option<pdfcraft_ocr::OcrImage> {
     let (w, h) = (x1.checked_sub(x0)?, y1.checked_sub(y0)?);
     let stride = image.width() as usize * 4;
     let mut out = Vec::with_capacity((w as usize).checked_mul(h as usize)?.checked_mul(4)?);
@@ -1527,6 +1595,8 @@ mod tests {
         assert_eq!(engine_for_language("vi", None, &both), Ok(Tesseract));
         assert_eq!(engine_for_language("vi", Some(Auto), &both), Ok(Tesseract));
         assert_eq!(engine_for_language("vi", Some(Tesseract), &both), Ok(Tesseract));
+        assert_eq!(engine_for_language("vi+en", Some(Auto), &both), Ok(Tesseract), "only Tesseract reads two at once");
+        assert!(engine_for_language("vi+en", Some(Ocrs), &both).is_err() && engine_for_language("vi+xx", None, &both).is_err());
         let refused = engine_for_language("vi", Some(Ocrs), &both).unwrap_err();
         assert!(refused.contains("ocrs") && refused.contains("tesseract") && refused.contains("\"vi\""), "{refused}");
         // No engine reads it: the languages that can be asked for are listed.

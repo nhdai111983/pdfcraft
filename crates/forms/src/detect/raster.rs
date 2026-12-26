@@ -100,6 +100,50 @@ pub fn shapes(rgba: &[u8], width: u32, height: u32, px_per_pt: f64) -> Shapes {
     out
 }
 
+/// NexusOffice: the ruled lines in `rgba` (as [`shapes`] takes it, with the same limits), the edges of
+/// boxes and tables included, each as its box [x0, y0, x1, y1] in the same frame: for reading a
+/// printed table off a scan. Nearly straight lines only; a line askew by more than its thickness
+/// comes in pieces.
+pub fn lines(rgba: &[u8], width: u32, height: u32, px_per_pt: f64) -> Vec<[f64; 4]> {
+    let (w, h) = (width as usize, height as usize);
+    let valid = w >= 8
+        && h >= 8
+        && px_per_pt.is_finite()
+        && (0.25..=20.0).contains(&px_per_pt)
+        && w.checked_mul(h).is_some_and(|n| n <= MAX_PIXELS && n.checked_mul(4) == Some(rgba.len()));
+    if !valid {
+        return Vec::new();
+    }
+    let ink = ink(&grey(rgba, w, h), px_per_pt);
+    let px = |pt: f64| (pt * px_per_pt).round().max(1.0) as usize;
+    let mut out = Vec::new();
+    for across in [true, false] {
+        let mask = runs(&ink, w, h, px(MIN_RULE / 2.0), px(GAP), across);
+        for c in components(&mask, w, h) {
+            let (len, thickness) = if across { (c.x1 - c.x0, c.y1 - c.y0) } else { (c.y1 - c.y0, c.x1 - c.x0) };
+            let (len, thick) = (len as f64 / px_per_pt, c.count as f64 / len.max(1) as f64 / px_per_pt);
+            // A line, not a dark area or a drawing, and not the edge of the scanned sheet.
+            if len < MIN_RULE || thick > MAX_THICKNESS || thickness as f64 / px_per_pt > 2.0 * MAX_THICKNESS {
+                continue;
+            }
+            let half = thick / 2.0;
+            let at = if across { c.y_sum as f64 / c.count.max(1) as f64 + 0.5 } else { (c.x0 + c.x1) as f64 / 2.0 } / px_per_pt;
+            let (from, to) = if across { (c.x0, c.x1) } else { (h - c.y1, h - c.y0) };
+            let (from, to) = (from as f64 / px_per_pt, to as f64 / px_per_pt);
+            if out.len() >= MAX_SHAPES {
+                return out;
+            }
+            out.push(if across {
+                let y = h as f64 / px_per_pt - at;
+                [from, y - half, to, y + half]
+            } else {
+                [at - half, from, at + half, to]
+            });
+        }
+    }
+    out
+}
+
 /// Luminance over white paper (a transparent pixel is paper).
 fn grey(rgba: &[u8], w: usize, h: usize) -> Grey {
     let v = rgba
@@ -417,6 +461,23 @@ fn components(mask: &[bool], w: usize, h: usize) -> Vec<Component> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_printed_grid_gives_every_line_and_words_give_none() {
+        let mut p = Page::new(600, 400);
+        for x in [40, 240, 440] {
+            p.fill(x, 40, x + 2, 162, 0);
+        }
+        for y in [40, 100, 160] {
+            p.fill(40, y, 442, y + 2, 0);
+        }
+        p.word(60, 60, 8);
+        let lines = lines(&p.px, 600, 400, S);
+        let (across, down): (Vec<[f64; 4]>, Vec<[f64; 4]>) = lines.iter().copied().partition(|l| l[2] - l[0] > l[3] - l[1]);
+        assert_eq!((across.len(), down.len()), (3, 3), "{lines:?}");
+        assert!(across.iter().all(|l| (l[0] - 20.0).abs() < 2.0 && (l[2] - 221.0).abs() < 2.0), "{across:?}");
+        assert!(super::lines(&p.px, 600, 399, S).is_empty(), "a picture that is not what it says gives nothing");
+    }
 
     /// A white page `w` × `h` pixels to draw a form on, two pixels to the point.
     struct Page {

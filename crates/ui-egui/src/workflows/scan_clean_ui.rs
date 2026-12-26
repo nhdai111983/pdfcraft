@@ -141,6 +141,10 @@ impl PdfCraftApp {
             self.notify_tr("Scanned pages are already being enhanced");
             return;
         }
+        if self.office_export_run.is_some() {
+            self.notify_tr("Wait for the export in progress to finish");
+            return;
+        }
         // Both jobs share the progress card and capture the same document state.
         if self.optimize_run.is_some() {
             self.notify_tr("Optimization is already running");
@@ -188,8 +192,9 @@ impl PdfCraftApp {
         self.poll_scan_clean();
     }
 
-    /// Stop a running clean-up (nothing changes).
+    /// Stop a running clean-up (nothing changes), or the scan export the progress card may show instead.
     pub fn cancel_scan_clean(&mut self) {
+        self.cancel_office_export();
         if let Some(r) = &self.scan_clean_run
             && let Ok(mut s) = r.progress.lock()
         {

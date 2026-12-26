@@ -193,11 +193,25 @@ pub struct RecognizeOptions {
     /// (Tesseract: `tesseract::language_code`, allow-listed before anything reaches a process);
     /// unknown codes fall back to the engine's default.
     pub language: String,
+    /// What the image shows.
+    pub shows: Shows,
+}
+
+/// What an image to read shows. Only an engine that says [`Recognizer::reads_numbers`] looks at it;
+/// the others read a page.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Shows {
+    #[default]
+    Page,
+    /// One line of text.
+    Line,
+    /// One number: digits and `. , % -`, nothing else is read.
+    Number,
 }
 
 impl Default for RecognizeOptions {
     fn default() -> Self {
-        RecognizeOptions { language: "en".into() }
+        RecognizeOptions { language: "en".into(), shows: Shows::Page }
     }
 }
 
@@ -212,6 +226,10 @@ pub trait Recognizer: Send + Sync {
     fn available(&self) -> bool;
     /// The languages it reads, as `(code, name)` pairs (`"en"`, `"English"`).
     fn languages(&self) -> Vec<(String, String)>;
+    /// Whether it can be told that an image shows one line or one number ([`Shows`]).
+    fn reads_numbers(&self) -> bool {
+        false
+    }
     /// Read the words in `image`, in reading order.
     fn recognize(&self, image: &OcrImage, options: &RecognizeOptions) -> Result<Vec<Line>, OcrError>;
 }

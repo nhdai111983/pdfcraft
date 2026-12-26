@@ -14,7 +14,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
-use super::{Line, OcrError, OcrImage, RecognizeOptions, Recognizer, Word};
+use super::{Line, OcrError, OcrImage, RecognizeOptions, Recognizer, Shows, Word};
 
 /// How long one recognition may run before the process is killed.
 const TIMEOUT: Duration = Duration::from_secs(120);
@@ -79,6 +79,23 @@ pub fn offered(installed: &[String]) -> Vec<(&'static str, &'static str)> {
 pub fn language_code(code: &str) -> &'static str {
     let c = code.trim().to_ascii_lowercase();
     LANGUAGE_CODES.iter().find(|(k, _)| *k == c).map(|(_, v)| *v).unwrap_or("eng")
+}
+
+/// Most languages one reading combines; every one more makes Tesseract slower and less sure.
+pub const MAX_COMBINED: usize = 3;
+
+/// NexusOffice: `codes` as Tesseract's `-l` takes them: one code, or up to [`MAX_COMBINED`] joined by
+/// `+` ("vi+en" is `vie+eng`, a Vietnamese page with English words in it), each mapped by
+/// [`language_code`] and named once.
+pub fn language_codes(codes: &str) -> String {
+    let mut out: Vec<&'static str> = Vec::new();
+    for code in codes.split('+').take(MAX_COMBINED) {
+        let mapped = language_code(code);
+        if !out.contains(&mapped) {
+            out.push(mapped);
+        }
+    }
+    out.join("+")
 }
 
 /// The user-configured program location, when valid: `$PDFCRAFT_TESSERACT` (a user
@@ -500,9 +517,13 @@ impl Recognizer for TesseractCli {
         langs.clone()
     }
 
+    fn reads_numbers(&self) -> bool {
+        true
+    }
+
     /// Write the page as a PNG and read it back as TSV.
     fn recognize(&self, image: &OcrImage, options: &RecognizeOptions) -> Result<Vec<Line>, OcrError> {
-        let lang = language_code(&options.language);
+        let lang = language_codes(&options.language);
         let png = encode_png(image)?;
         let dir = TempDir::create()?;
         let png_path = dir.path.join("page.png");
@@ -511,8 +532,16 @@ impl Recognizer for TesseractCli {
             set_private(&mut f);
             f.write_all(&png).map_err(|e| OcrError::Process(format!("writing the image failed: {e}")))?;
         }
-        // Fixed argv, no shell: tesseract <png> stdout -l <lang> tsv.
-        let tsv = self.run(&[&png_path.to_string_lossy(), "stdout", "-l", lang, "tsv"], self.timeout, self.max_output)?;
+        // Fixed argv, no shell: tesseract <png> stdout -l <lang> [what it shows] tsv.
+        let png_path = png_path.to_string_lossy();
+        let mut args = vec![&*png_path, "stdout", "-l", &lang];
+        args.extend_from_slice(match options.shows {
+            Shows::Page => &[],
+            Shows::Line => &["--psm", "7"],
+            Shows::Number => &["--psm", "7", "-c", "tessedit_char_whitelist=0123456789.,%-"],
+        });
+        args.push("tsv");
+        let tsv = self.run(&args, self.timeout, self.max_output)?;
         let (lines, truncated) = parse_tsv_bounded(&tsv);
         if truncated {
             return Err(OcrError::Recognize(format!("the {MAX_WORDS}-word limit was exceeded; the incomplete reading was rejected")));
@@ -714,6 +743,9 @@ mod tests {
         assert_eq!(language_code("nl"), "nld");
         assert_eq!(language_code("vi"), "vie", "NexusOffice: Vietnamese");
         assert_eq!(language_code("klingon"), "eng", "unknown → eng");
+        assert_eq!(language_codes("vi+en"), "vie+eng");
+        assert_eq!(language_codes("en+EN+vi"), "eng+vie", "each once");
+        assert_eq!(language_codes("--psm 0+vi"), "eng+vie", "nothing but known codes reaches the program");
         assert_eq!(language_code(""), "eng");
         // The security property: whatever the settings say, only allow-listed codes reach a
         // process.

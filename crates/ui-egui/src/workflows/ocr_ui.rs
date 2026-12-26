@@ -252,7 +252,7 @@ const SETTING_WIDTH: f32 = 260.0;
 
 /// NexusOffice: the language a dialog that was never set reads in: Vietnamese under a Vietnamese
 /// interface when it is offered (Tesseract has `vie`), else English.
-fn default_language(interface: &str, offered: &[(&'static str, &'static str)]) -> &'static str {
+pub(crate) fn default_language(interface: &str, offered: &[(&'static str, &'static str)]) -> &'static str {
     if interface.starts_with("vi") && offered.iter().any(|l| l.0 == "vi") { "vi" } else { "en" }
 }
 

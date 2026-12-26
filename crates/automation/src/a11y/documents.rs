@@ -13,7 +13,21 @@ impl Automation {
             (_, "rich") => format,
             (_, _) => return Err(ToolError::InvalidArgs("html_mode is only available for HTML exports (rich or simple)".into())),
         };
-        let export = self.doc_to_copy(a)?.export_office_checked(format);
+        let ocr = match a.opt_str("ocr")?.unwrap_or("off") {
+            "off" => None,
+            "auto" => Some(self.export_reader(a)?),
+            other => return Err(ToolError::InvalidArgs(format!("unsupported ocr {other:?} (auto or off)"))),
+        };
+        let asked = ocr.is_some();
+        let (export, no_engine) = match ocr {
+            Some(Ok(settings)) if !self.doc_to_copy(a)?.scanned_pages().is_empty() => {
+                let recognizers = pdfcraft_engine::ocr::recognizers(&settings).map_err(failed)?;
+                let job = self.session.office_job(self.doc(a)?.id, format, settings).ok_or_else(|| failed("the document could not be read"))?;
+                (job.run(&recognizers, |_, _| true).map_err(failed)?.unwrap_or_default(), None)
+            }
+            Some(Err(why)) => (self.doc_to_copy(a)?.export_office_checked(format), Some(why)),
+            _ => (self.doc_to_copy(a)?.export_office_checked(format), None),
+        };
         write_atomic(&path, &export.bytes)?;
         // Text left out to keep a hostile page bounded is said, not silent (#3120).
         let truncated: Vec<usize> = export.truncated_pages.iter().map(|p| p.saturating_add(1)).collect();
@@ -21,7 +35,25 @@ impl Automation {
         let scanned: Vec<usize> = export.scanned_pages.iter().map(|p| p.saturating_add(1)).collect();
         let mut out = json!({ "path": path.to_string_lossy(), "bytes": export.bytes.len(), "format": format.extension(),
             "truncated": !truncated.is_empty(), "truncated_pages": truncated, "scanned_pages": scanned });
+        if asked {
+            let page = |p: &usize| p.saturating_add(1);
+            out["recognized_pages"] = json!(export.recognized_pages.iter().map(page).collect::<Vec<_>>());
+            out["unread_pages"] = json!(export.unread_pages.iter().map(|(p, why)| json!({ "page": page(p), "reason": why })).collect::<Vec<_>>());
+            out["tables_as_text"] = json!(export.tables_as_text.iter().map(page).collect::<Vec<_>>());
+        }
         let mut warnings = Vec::new();
+        if let Some(why) = no_engine.filter(|_| !export.scanned_pages.is_empty()) {
+            warnings.push(format!("no text recognition engine can run, so no scanned page was read: {why}"));
+        }
+        if !export.recognized_pages.is_empty() {
+            warnings
+                .push("the text of the pages in recognized_pages was read from pictures and can be wrong: check it, the numbers above all".into());
+        }
+        if !export.tables_as_text.is_empty() {
+            warnings.push(
+                "the pages in tables_as_text have printed tables that could not be told apart cell by cell: their text is in paragraphs".into(),
+            );
+        }
         if !export.truncated_pages.is_empty() {
             use pdfcraft_engine::compare::{MAX_FORM_DEPTH, MAX_FORM_VISITS};
             warnings.push(format!(
@@ -29,15 +61,34 @@ impl Automation {
             ));
         }
         if !export.scanned_pages.is_empty() {
-            warnings.push(
-                "the pages in scanned_pages are scanned pictures whose text has not been recognized: the export has no text for them (their picture only, in the formats that keep pictures); run ocr_recognize first, then export again"
-                    .to_string(),
-            );
+            let how = if asked { "unread_pages says why" } else { "export with ocr \"auto\", or run ocr_recognize first and export again" };
+            warnings.push(format!(
+                "the pages in scanned_pages are scanned pictures whose text has not been recognized: the export has no text for them (their picture only, in the formats that keep pictures); {how}"
+            ));
         }
         if !warnings.is_empty() {
             out["warnings"] = json!(warnings);
         }
         Ok(out)
+    }
+
+    /// NexusOffice: the recognition settings `doc_export_office` with `ocr: "auto"` reads scanned
+    /// pages with, or why no engine can read them. The language is the one asked for, else
+    /// Vietnamese with English when the document says it is Vietnamese and Tesseract has both,
+    /// else English.
+    fn export_reader(&self, a: &Args) -> Result<std::result::Result<pdfcraft_engine::ocr::OcrSettings, String>> {
+        use pdfcraft_engine::ocr;
+        let languages = ocr::tool_languages();
+        let mut settings = self.ocr_settings(a)?;
+        if a.opt_str("language")?.is_none() {
+            let vietnamese = self.doc(a)?.initial_view().language.is_some_and(|l| l.to_ascii_lowercase().starts_with("vi"));
+            let both = |l: &&str| ocr::engine_for_language(l, None, &languages).is_ok();
+            settings.language = ["vi+en", "vi"].into_iter().filter(|_| vietnamese).find(both).unwrap_or("en").into();
+        }
+        Ok(match ocr::usable_engine(&settings.language, settings.engine, &languages) {
+            Some(engine) => Ok(ocr::OcrSettings { engine, ..settings }),
+            None => Err(ocr::engine_unavailable_reason(ocr::EngineChoice::Auto).unwrap_or_else(|| "no engine reads the language".into())),
+        })
     }
 
     fn pdfa_level(&self, a: &Args) -> Result<pdfcraft_engine::pdfa::Level> {
