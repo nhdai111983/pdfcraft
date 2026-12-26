@@ -133,8 +133,7 @@ const CHAR_SPACING_RANGE: std::ops::RangeInclusive<f64> = -5.0..=50.0;
 
 /// A number as the lists show it: no trailing zeros ("1.2", "100", "-0.5").
 fn number(v: f64) -> String {
-    let s = format!("{v:.2}");
-    s.trim_end_matches('0').trim_end_matches('.').to_string()
+    crate::nexus_vi::number(v, 0..=2)
 }
 
 pub(crate) fn panel(
@@ -569,7 +568,7 @@ fn font_size_input(ui: &mut egui::Ui, size: &mut f64, mixed: bool) -> bool {
     boxed(ui, |ui| {
         let id = ui.make_persistent_id("font-size-input");
         let initial_text = || {
-            if mixed || *size <= 0.0 { tl!("Mixed").to_string() } else { size.to_string() }
+            if mixed || *size <= 0.0 { tl!("Mixed").to_string() } else { crate::nexus_vi::separator(size.to_string()) }
         };
         // A selection can become mixed without changing its representative numeric size.
         let (previous, previous_mixed, mut text) =
@@ -605,7 +604,7 @@ fn font_size_input(ui: &mut egui::Ui, size: &mut f64, mixed: bool) -> bool {
                     committed = true;
                 }
                 *size = value;
-                text = size.to_string();
+                text = crate::nexus_vi::separator(size.to_string());
             } else {
                 text = initial_text();
             }
@@ -614,7 +613,7 @@ fn font_size_input(ui: &mut egui::Ui, size: &mut f64, mixed: bool) -> bool {
         let list = preset_arrow(ui, tl!("Font size"));
         egui::Popup::menu(&list).show(|ui| {
             for value in SIZES {
-                if ui.selectable_label(*size == value, format!("{value} pt")).clicked() {
+                if ui.selectable_label(*size == value, format!("{} pt", number(value))).clicked() {
                     if mixed || *size != value {
                         committed = true;
                     }
@@ -624,7 +623,7 @@ fn font_size_input(ui: &mut egui::Ui, size: &mut f64, mixed: bool) -> bool {
             }
         });
         if *size != before {
-            text = size.to_string();
+            text = crate::nexus_vi::separator(size.to_string());
         }
         ui.data_mut(|d| d.insert_temp(id, (size.to_bits(), mixed, text)));
     });
@@ -632,7 +631,7 @@ fn font_size_input(ui: &mut egui::Ui, size: &mut f64, mixed: bool) -> bool {
 }
 
 fn typed_font_size(text: &str) -> Option<f64> {
-    let value = text.trim().parse::<f64>().ok()?;
+    let value = crate::nexus_vi::parse(text)?;
     (value.is_finite() && (1.0..=500.0).contains(&value)).then_some(value)
 }
 
@@ -645,6 +644,14 @@ mod tests {
         assert_eq!(super::number(-0.5), "-0.5");
         assert_eq!(super::number(0.0), "0");
         assert_eq!(super::number(1.15), "1.15");
+        if !crate::i18n::needs_catalogs() {
+            return;
+        }
+        // As the fields beside the lists show them, and as they are typed.
+        crate::i18n::set_current(crate::i18n::Lang::from_code("vi").unwrap());
+        assert_eq!([super::number(1.15), super::number(2.0)], ["1,15", "2"]);
+        assert_eq!(super::typed_font_size("10,5"), Some(10.5));
+        crate::i18n::set_current(crate::i18n::Lang::EN);
     }
 }
 
