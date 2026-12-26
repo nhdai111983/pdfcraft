@@ -25,12 +25,12 @@ fn dialog_frame(ctx: &egui::Context) -> egui::Frame {
     egui::Frame::new()
         .fill(t.card)
         .stroke(Stroke::new(1.0, t.border))
-        .corner_radius(CornerRadius::same(10))
+        .corner_radius(CornerRadius::same(12))
         .inner_margin(egui::Margin::symmetric(DIALOG_PAD_X, DIALOG_PAD_Y))
         .shadow(ctx.global_style().visuals.window_shadow)
 }
 
-/// A modal with the card fill, a 10-point corner and room around its contents.
+/// A modal with the card fill, a 12-point corner and room around its contents.
 pub fn modal(ctx: &egui::Context, id: impl std::hash::Hash + std::fmt::Debug) -> egui::Modal {
     egui::Modal::new(egui::Id::unique(id)).frame(dialog_frame(ctx))
 }
@@ -255,7 +255,8 @@ pub fn mode_tab_width(ui: &egui::Ui, label: &str) -> f32 {
     ui.fonts_mut(|f| f.layout_no_wrap(label.to_owned(), theme::semibold(13.5), t.text).size().x) + 22.0
 }
 
-/// Rounded pill button; `primary` fills with the accent.
+/// A dialog's button; `primary` fills with the accent. NexusOffice: its corners are those of every
+/// other NexusOffice app's buttons (DESIGN_SYSTEM.md §3: controls 6 px).
 pub fn pill_button(ui: &mut egui::Ui, label: &str, primary: bool) -> Response {
     pill_button_marked(ui, label, primary, false)
 }
@@ -278,10 +279,10 @@ pub fn pill_button_marked(ui: &mut egui::Ui, label: &str, primary: bool, marked:
     } else {
         (press.fill(t.card, t.hover, t.pressed), Stroke::new(1.0, t.border))
     };
-    ui.painter().rect(rect, CornerRadius::same(14), fill, stroke, egui::StrokeKind::Inside);
+    ui.painter().rect(rect, CornerRadius::same(6), fill, stroke, egui::StrokeKind::Inside);
     if marked {
         resp.request_focus();
-        ui.painter().rect_stroke(rect.expand(2.0), CornerRadius::same(16), Stroke::new(2.0, t.accent), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(rect.expand(2.0), CornerRadius::same(8), Stroke::new(2.0, t.accent), egui::StrokeKind::Outside);
     }
     let body = rect.translate(press.offset());
     ui.painter().galley(body.center() - label_galley.size() / 2.0, label_galley, text_color);

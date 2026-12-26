@@ -1,19 +1,19 @@
-use super::{Align, CloseRequest, Layout, PdfCraftApp, Tokens, theme, widgets};
+use super::{CloseRequest, PdfCraftApp, Tokens, theme, widgets};
 
 /// The buttons of the "Save changes?" prompt, in the order they sit on screen, left to right.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum PromptButton {
-    DontSave,
-    Cancel,
     #[default]
     Save,
+    DontSave,
+    Cancel,
 }
 
 impl PromptButton {
-    const ORDER: [PromptButton; 3] = [PromptButton::DontSave, PromptButton::Cancel, PromptButton::Save];
+    const ORDER: [PromptButton; 3] = [PromptButton::Save, PromptButton::DontSave, PromptButton::Cancel];
 
     fn position(self) -> usize {
-        Self::ORDER.iter().position(|b| *b == self).unwrap_or(2)
+        Self::ORDER.iter().position(|b| *b == self).unwrap_or(0)
     }
 
     /// The button `by` places to the right (negative: left). Arrow keys stop at the ends.
@@ -173,17 +173,16 @@ pub(super) fn save_prompt(app: &mut PdfCraftApp, ctx: &egui::Context) {
         ui.add_space(6.0);
         ui.label(egui::RichText::new(tl!("Your changes will be lost if you don't save them.")).color(t.text_muted));
         ui.add_space(14.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        crate::nexus_button_row::show(ui, false, |ui| {
             let chosen = app.save_prompt_button;
             if widgets::pill_button_marked(ui, tl!("Save"), true, chosen == PromptButton::Save).clicked() {
                 choice = Some(Some(true));
             }
-            if widgets::pill_button_marked(ui, tl!("Cancel"), false, chosen == PromptButton::Cancel).clicked() {
-                choice = Some(None);
-            }
-            ui.add_space(24.0);
             if widgets::pill_button_marked(ui, tl!("Don't save"), false, chosen == PromptButton::DontSave).clicked() {
                 choice = Some(Some(false));
+            }
+            if widgets::pill_button_marked(ui, tl!("Cancel"), false, chosen == PromptButton::Cancel).clicked() {
+                choice = Some(None);
             }
         });
     });
@@ -256,7 +255,7 @@ pub(super) fn link_prompt(app: &mut PdfCraftApp, ctx: &egui::Context) {
             .small(),
         );
         ui.add_space(14.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        crate::nexus_button_row::show(ui, false, |ui| {
             if widgets::pill_button(ui, tl!("Cancel"), true).clicked() {
                 choice = Some(false);
             }
@@ -298,7 +297,7 @@ pub(super) fn full_screen_prompt(app: &mut PdfCraftApp, ctx: &egui::Context) {
             .wrap(),
         );
         ui.add_space(14.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        crate::nexus_button_row::show(ui, false, |ui| {
             if widgets::pill_button(ui, tl!("Not now"), true).clicked() {
                 choice = Some(false);
             }
@@ -339,7 +338,7 @@ pub(super) fn remote_link_prompt(app: &mut PdfCraftApp, ctx: &egui::Context) {
         ui.add_space(8.0);
         ui.label(tl!("Only allow this if you trust the source document."));
         ui.add_space(14.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        crate::nexus_button_row::show(ui, false, |ui| {
             if widgets::pill_button(ui, tl!("Cancel"), true).clicked() {
                 choice = Some(false);
             }
@@ -400,7 +399,7 @@ fn password_modal(
             ui.label(egui::RichText::new(crate::nexus_errors::say_shown(e)).color(egui::Color32::from_rgb(0xD1, 0x3B, 0x3B)));
         }
         ui.add_space(12.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        crate::nexus_button_row::show(ui, false, |ui| {
             if widgets::pill_button(ui, ok, true).clicked() {
                 answer = Some(PasswordAnswer::Submit);
             }
@@ -448,12 +447,12 @@ mod prompt_button_tests {
     #[test]
     fn opens_on_save_and_arrows_stop_at_the_ends() {
         assert_eq!(PromptButton::default(), Save);
-        assert_eq!(Save.step(1), Save);
-        assert_eq!(Save.step(-1), Cancel);
-        assert_eq!(Cancel.step(-1), DontSave);
-        assert_eq!(DontSave.step(-1), DontSave);
-        assert_eq!(DontSave.step(1000), Save, "a long step clamps");
-        assert_eq!(Save.step(isize::MIN), DontSave, "and so does a huge negative one");
+        assert_eq!(Save.step(-1), Save);
+        assert_eq!(Save.step(1), DontSave);
+        assert_eq!(DontSave.step(1), Cancel);
+        assert_eq!(Cancel.step(1), Cancel);
+        assert_eq!(Save.step(1000), Cancel, "a long step clamps");
+        assert_eq!(Cancel.step(isize::MIN), Save, "and so does a huge negative one");
     }
 
     #[test]
@@ -461,7 +460,7 @@ mod prompt_button_tests {
         assert_eq!(Save.cycle(false), DontSave);
         assert_eq!(DontSave.cycle(true), Save);
         assert_eq!(Cancel.cycle(false), Save);
-        assert_eq!(Cancel.cycle(true), DontSave);
+        assert_eq!(Save.cycle(true), Cancel);
     }
 
     #[test]

@@ -1408,7 +1408,7 @@ pub(crate) fn image_panel(ui: &mut egui::Ui, t: &Tokens, img: &pdfcraft_engine::
             // Up to what the opposite side leaves. Applied when the drag ends: one undo step.
             let room = (most - crop.get((k + 2) % 4).copied().unwrap_or(0.0)).max(0.0);
             let Some(side) = crop.get_mut(k) else { continue };
-            let r = ui.add(egui::DragValue::new(side).range(0.0..=room).clamp_existing_to_range(false).speed(0.5).suffix("%"));
+            let r = ui.add(crate::nexus_vi::drag(egui::DragValue::new(side).range(0.0..=room).clamp_existing_to_range(false).speed(0.5).suffix("%")));
             changed |= r.drag_stopped() || (r.changed() && !r.dragged());
         }
     });

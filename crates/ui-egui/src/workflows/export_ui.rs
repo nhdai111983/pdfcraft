@@ -5,7 +5,6 @@
 
 use std::sync::{Arc, Mutex};
 
-use egui::{Align, Layout};
 use pdfcraft_engine::export::{ExportSource, Exporter, ImageFormat};
 
 use crate::marks_ui::PageRange;
@@ -41,13 +40,13 @@ pub type ExportStatus = Arc<Mutex<Option<(usize, usize, Option<String>)>>>;
 pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, kind: ExportKind) -> (bool, bool) {
     let count = app.active_ids().and_then(|(_, id)| app.session.get(id)).map(|d| d.info.pages.len()).unwrap_or(0);
     let d = &mut app.export_draft;
-    ui.label(
-        egui::RichText::new(match kind {
+    crate::nexus_title::show(
+        ui,
+        match kind {
             ExportKind::Image => tl!("Export to Image"),
             ExportKind::Text => tl!("Export to Text"),
             ExportKind::AllImages => tl!("Export All Images"),
-        })
-        .font(theme::semibold(18.0)),
+        },
     );
     ui.add_space(8.0);
     if kind == ExportKind::Image {
@@ -77,7 +76,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, kind: E
             });
             if let ImageFormat::Jpeg { .. } = d.format {
                 ui.label(tl!("Quality"));
-                if ui.add(egui::Slider::new(&mut quality, 10..=100)).changed() {
+                if ui.add(crate::nexus_vi::slider(egui::Slider::new(&mut quality, 10..=100))).changed() {
                     d.format = ImageFormat::Jpeg { quality };
                 }
             }
@@ -112,7 +111,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, kind: E
     d.range.ui(ui, count);
     ui.add_space(12.0);
     let (mut apply, mut cancel) = (false, false);
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    crate::nexus_button_row::show(ui, false, |ui| {
         let ok = !d.range.pages(count).is_empty();
         if ui.add_enabled_ui(ok, |ui| widgets::pill_button(ui, tl!("Export"), true)).inner.clicked() {
             apply = true;

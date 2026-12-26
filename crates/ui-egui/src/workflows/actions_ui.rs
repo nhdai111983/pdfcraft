@@ -238,7 +238,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool
     if app.wizard.editing.is_some() {
         return edit_body(ui, app, t);
     }
-    ui.label(egui::RichText::new(tl!("Action Wizard")).font(theme::semibold(18.0)));
+    crate::nexus_title::show(ui, tl!("Action Wizard"));
     ui.add_space(8.0);
     let actions = app.all_actions();
     if app.wizard.selected.as_ref().is_none_or(|s| !actions.iter().any(|a| &a.name == s)) {
@@ -292,15 +292,16 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool
                 app.wizard.selected = None;
             }
         }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if widgets::pill_button(ui, tl_ctx!("action wizard", "Start"), true).clicked() {
-                close = true;
-                app.start_selected_action();
-            }
-            if widgets::pill_button(ui, tl!("Close"), false).clicked() {
-                close = true;
-            }
-        });
+    });
+    ui.add_space(8.0);
+    crate::nexus_button_row::show(ui, false, |ui| {
+        if widgets::pill_button(ui, tl_ctx!("action wizard", "Start"), true).clicked() {
+            close = true;
+            app.start_selected_action();
+        }
+        if widgets::pill_button(ui, tl!("Close"), false).clicked() {
+            close = true;
+        }
     });
     close
 }
@@ -309,7 +310,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool
 /// unique and non-empty and at least one step exists.
 fn edit_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
     let Some((original, a)) = app.wizard.editing.as_mut() else { return false };
-    ui.label(egui::RichText::new(if original.is_some() { tl!("Edit Action") } else { tl!("New Action") }).font(theme::semibold(18.0)));
+    crate::nexus_title::show(ui, if original.is_some() { tl!("Edit Action") } else { tl!("New Action") });
     ui.add_space(8.0);
     egui::Grid::new("action-edit").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
         let name_label = ui.label(tl!("Action name:"));
@@ -371,7 +372,7 @@ fn edit_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
     let (mut done, mut cancel) = (false, false);
     let ok = !name.is_empty() && !taken && !a.steps.is_empty();
     ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        crate::nexus_button_row::show(ui, false, |ui| {
             if ui.add_enabled_ui(ok, |ui| widgets::pill_button(ui, tl!("Save"), true)).inner.clicked() {
                 done = true;
             }

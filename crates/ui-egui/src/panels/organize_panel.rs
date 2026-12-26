@@ -193,7 +193,7 @@ pub(crate) fn panel(app: &mut PdfCraftApp, ui: &mut egui::Ui, t: &Tokens) {
 /// Returns (OK, Cancel).
 pub(crate) fn page_props_body(ui: &mut egui::Ui, d: &mut crate::PagePropsDraft) -> (bool, bool) {
     use pdfcraft_engine::TabOrder;
-    ui.label(egui::RichText::new(tl!("Page Properties")).font(theme::semibold(18.0)));
+    crate::nexus_title::show(ui, tl!("Page Properties"));
     widgets::section_title(ui, tl!("Tab Order"));
     for (order, label) in [
         (TabOrder::Row, tl!("Use Row Order")),
@@ -205,7 +205,7 @@ pub(crate) fn page_props_body(ui: &mut egui::Ui, d: &mut crate::PagePropsDraft) 
     }
     let (mut ok, mut cancel) = (false, false);
     ui.add_space(12.0);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    crate::nexus_button_row::show(ui, false, |ui| {
         ok = ui.add_enabled_ui(d.tab_order.is_some(), |ui| widgets::pill_button(ui, tl!("OK"), true)).inner.clicked();
         cancel = widgets::pill_button(ui, tl!("Cancel"), false).clicked();
     });

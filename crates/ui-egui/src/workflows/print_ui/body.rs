@@ -114,7 +114,7 @@ pub(crate) fn body(
     thumb: &mut dyn FnMut(usize) -> Option<egui::TextureId>,
 ) -> (bool, bool) {
     ui.set_width(820.0);
-    ui.label(egui::RichText::new(tl!("Print")).font(theme::semibold(18.0)));
+    crate::nexus_title::show(ui, tl!("Print"));
     ui.add_space(8.0);
     let settings = d.settings(sizes.len(), labels);
     let laid = settings.as_ref().ok().map(|s| print::layout(sizes, s));
@@ -440,7 +440,7 @@ pub(crate) fn body(
                         if ui.add(widgets::radio(custom, tl!("Custom scale:"))).clicked() {
                             d.size = SizeMode::Custom(d.custom_scale);
                         }
-                        ui.add_enabled(custom, egui::DragValue::new(&mut d.custom_scale).range(CUSTOM_SCALE).suffix(" %"))
+                        ui.add_enabled(custom, crate::nexus_vi::drag(egui::DragValue::new(&mut d.custom_scale).range(CUSTOM_SCALE).suffix(" %")))
                             .accessible_name(tl!("Custom scale"));
                     });
                 }
@@ -455,9 +455,9 @@ pub(crate) fn body(
                 Handling::Poster => {
                     ui.horizontal(|ui| {
                         let scale_label = ui.label(tl!("Tile scale:"));
-                        ui.add(egui::DragValue::new(&mut d.poster_scale).range(10.0..=1000.0).suffix(" %")).labelled_by(scale_label.id);
+                        ui.add(crate::nexus_vi::drag(egui::DragValue::new(&mut d.poster_scale).range(10.0..=1000.0).suffix(" %"))).labelled_by(scale_label.id);
                         let overlap_label = ui.label(tl!("Overlap:"));
-                        ui.add(egui::DragValue::new(&mut d.overlap).range(0.0..=144.0).suffix(" pt")).labelled_by(overlap_label.id);
+                        ui.add(crate::nexus_vi::drag(egui::DragValue::new(&mut d.overlap).range(0.0..=144.0).suffix(" pt"))).labelled_by(overlap_label.id);
                         ui.add(widgets::checkbox(&mut d.cut_marks, tl!("Cut marks")));
                     });
                 }
@@ -534,7 +534,7 @@ pub(crate) fn body(
                         ui.label(tl!("Binding:"));
                         combo(ui, "binding", tl!("Binding:"), &mut d.binding, &[(Binding::Left, tl!("Left")), (Binding::Right, tl!("Right"))], 80.0);
                         let creep_label = ui.label(tl!("Creep:"));
-                        ui.add(egui::DragValue::new(&mut d.creep).range(0.0..=print::MAX_CREEP).speed(0.05).suffix(" pt"))
+                        ui.add(crate::nexus_vi::drag(egui::DragValue::new(&mut d.creep).range(0.0..=print::MAX_CREEP).speed(0.05).suffix(" pt")))
                             .labelled_by(creep_label.id)
                             .on_hover_text(tl!("Moves each sheet's pages toward the fold by this much more than the sheet outside it, so the margins match once the booklet is folded and trimmed."));
                     });
@@ -693,7 +693,7 @@ pub(crate) fn body(
     }); // end ScrollArea (#4252, #5317)
     ui.add_space(12.0);
     let (mut go, mut cancel) = (false, false);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    crate::nexus_button_row::show(ui, false, |ui| {
         let looking = still_looking(d);
         let waiting_paper = d.papers_loading();
         let label = if d.printer.is_some() || looking { tl!("Print") } else { tl!("Save as PDF") };

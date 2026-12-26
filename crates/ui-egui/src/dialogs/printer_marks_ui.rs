@@ -5,7 +5,7 @@
 use pdfcraft_engine::{Edit, PrinterMarks};
 
 use crate::pageboxes::Range;
-use crate::theme::{self, Tokens};
+use crate::theme::Tokens;
 use crate::{PdfCraftApp, widgets};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -67,7 +67,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
     let count = app.session.get(id).map(|d| d.info.pages.len()).unwrap_or(0);
     let current = app.views[i].current;
     let d = &mut app.printer_marks_draft;
-    ui.label(egui::RichText::new(tl!("Add printer marks")).font(theme::semibold(18.0)));
+    crate::nexus_title::show(ui, tl!("Add printer marks"));
     ui.add_space(8.0);
     widgets::section_title(ui, tl!("Marks"));
     let mut all = d.all();
@@ -85,11 +85,13 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
     });
     ui.horizontal(|ui| {
         let weight_label = ui.label(tl!("Line weight"));
-        let weights = [(0.25, "0.25 pt"), (0.5, "0.50 pt"), (1.0, "1.00 pt")];
-        let shown = weights.iter().find(|(w, _)| (*w - d.settings.line_weight).abs() < 1e-6).map_or("0.25 pt", |(_, l)| l);
+        // In the interface's decimal separator, as the number fields are.
+        let weights = [0.25, 0.5, 1.0].map(|w| (w, format!("{} pt", crate::nexus_vi::number(w, 2..=2))));
+        let shown =
+            weights.iter().find(|(w, _)| (*w - d.settings.line_weight).abs() < 1e-6).or(weights.first()).map(|(_, l)| l.clone()).unwrap_or_default();
         let combo = craft_ui::ComboBox::from_id_salt("marks-weight").selected_text(shown).width(100.0).show_ui(ui, |ui| {
-            for (w, l) in weights {
-                ui.selectable_value(&mut d.settings.line_weight, w, l);
+            for (w, l) in &weights {
+                ui.selectable_value(&mut d.settings.line_weight, *w, l);
             }
         });
         combo.response.labelled_by(weight_label.id);
@@ -125,7 +127,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
     ui.add_space(12.0);
     let (mut go, mut cancel) = (false, false);
     let ready = d.any() && count > 0;
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    crate::nexus_button_row::show(ui, false, |ui| {
         if ui.add_enabled_ui(ready, |ui| widgets::pill_button(ui, tl!("Add"), true)).inner.clicked() {
             go = true;
         }

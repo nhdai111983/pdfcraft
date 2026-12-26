@@ -1540,7 +1540,9 @@ fn space_audit_numbers_line_up_under_their_headers() {
     let right = |label: &str| h.get_by_label(label).rect().right();
     assert!((right("Percentage") - right("100.00%")).abs() < 1.0, "{} vs {}", right("Percentage"), right("100.00%"));
     assert!((right("Bytes") - right(&total)).abs() < 1.0, "{} vs {}", right("Bytes"), right(&total));
-    assert!(right("100.00%") < right("OK") + 1.0, "the table stays inside the dialog");
+    // The one button stands in the middle: the table ends no further from it than it starts.
+    let (left, ok) = (h.get_by_label("Content Streams").rect().left(), h.get_by_label("OK").rect().center().x);
+    assert!(right("100.00%") - ok < ok - left + 1.0, "the table stays inside the dialog");
 }
 
 #[test]

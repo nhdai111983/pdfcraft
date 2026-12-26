@@ -207,8 +207,8 @@ fn preferences_dialog_scrollbar_spacing_and_controls() {
     assert!(on_screen(ok, 600.0));
     // Header title and search box are vertically aligned
     assert!((title.center().y - search.center().y).abs() <= 2.0);
-    // Search box right edge is aligned within the dialog
-    assert!(search.max.x <= ok.max.x);
+    // OK stands in the middle of the dialog, and the search box ends as far from it as the title starts
+    assert!((search.max.x - ok.center().x - (ok.center().x - title.min.x)).abs() <= 2.0, "{title:?} {ok:?} {search:?}");
 }
 
 #[test]

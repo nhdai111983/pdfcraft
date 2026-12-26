@@ -5,7 +5,7 @@
 use pdfcraft_engine::{Edit, Hairlines};
 
 use crate::pageboxes::Range;
-use crate::theme::{self, Tokens};
+use crate::theme::Tokens;
 use crate::units::Unit;
 use crate::{PdfCraftApp, widgets};
 
@@ -38,7 +38,9 @@ fn width_field(ui: &mut egui::Ui, pts: &mut f64, unit: Unit, label: egui::Id) {
     let mut v = *pts * k;
     let step = 0.001 * k;
     if ui
-        .add(egui::DragValue::new(&mut v).range(0.0..=Hairlines::MAX_POINTS * k).speed(step.max(0.0005)).fixed_decimals(unit.decimals().max(3)))
+        .add(crate::nexus_vi::drag(
+            egui::DragValue::new(&mut v).range(0.0..=Hairlines::MAX_POINTS * k).speed(step.max(0.0005)).fixed_decimals(unit.decimals().max(3)),
+        ))
         .labelled_by(label)
         .changed()
     {
@@ -54,7 +56,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
     let current = app.views[i].current;
     let unit = app.units;
     let d = &mut app.hairlines_draft;
-    ui.label(egui::RichText::new(tl!("Fix hairlines")).font(theme::semibold(18.0)));
+    crate::nexus_title::show(ui, tl!("Fix hairlines"));
     ui.add_space(8.0);
     egui::Grid::new("hairlines").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
         let label = ui.label(tl!("Narrower than")).id;
@@ -93,7 +95,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
     ui.add_space(12.0);
     let (mut go, mut cancel) = (false, false);
     let ready = count > 0 && d.settings.width > 0.0;
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    crate::nexus_button_row::show(ui, false, |ui| {
         if ui.add_enabled_ui(ready, |ui| widgets::pill_button(ui, tl!("Fix"), true)).inner.clicked() {
             go = true;
         }
