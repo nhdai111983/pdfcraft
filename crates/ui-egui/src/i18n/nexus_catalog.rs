@@ -123,7 +123,6 @@ const ROWS: &[(&str, &str)] = &[
     ("The first page reads {text}", "Trang đầu ghi {text}"),
     ("The prefix and the suffix can have {n} characters each", "Tiền tố và hậu tố dài tối đa {n} ký tự mỗi phần"),
     ("The prefix and the suffix are one line each", "Tiền tố và hậu tố chỉ được một dòng mỗi phần"),
-    ("The prefix and the suffix can't have the character {c}", "Tiền tố và hậu tố không được có ký tự {c}"),
     ("No font here can write the character {c}", "Không có phông chữ nào viết được ký tự {c}"),
     ("Numbering… file {d} of {t}", "Đang đánh số… tệp {d} trên {t}"),
     ("Reading the files…", "Đang đọc các tệp…"),

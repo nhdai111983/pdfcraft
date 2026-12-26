@@ -179,6 +179,14 @@ pub const SELECTION: Color32 = Color32::from_rgb(0x4F, 0x46, 0xE5);
 pub const INFO: Color32 = Color32::from_rgb(0x25, 0x63, 0xEB);
 /// Errors and failures (invalid signatures, failed checks): 4.8:1 on white.
 pub const ERROR: Color32 = Color32::from_rgb(0xDC, 0x26, 0x26);
+/// Text that says what went wrong, on the surfaces of `kind`: 4.5:1 or more on each, also a
+/// selected row's, where plain red is too dark (or [`ERROR`] too light).
+pub fn error_text(kind: ThemeKind) -> Color32 {
+    match kind {
+        ThemeKind::Light => Color32::from_rgb(0xB9, 0x1C, 0x1C),
+        ThemeKind::Dark => Color32::from_rgb(0xFC, 0xA5, 0xA5),
+    }
+}
 /// Warnings (a signature with problems, a file that needs attention).
 pub const WARNING: Color32 = Color32::from_rgb(0xD9, 0x77, 0x06);
 /// Success (valid signatures).
@@ -643,6 +651,7 @@ pub fn apply(ctx: &egui::Context, kind: ThemeKind) {
     v.selection.stroke = Stroke::new(1.0, t.accent);
     v.hyperlink_color = t.accent_text;
     v.override_text_color = Some(t.text);
+    v.error_fg_color = error_text(kind);
     v.window_corner_radius = CornerRadius::same(12);
     v.menu_corner_radius = CornerRadius::same(8);
     v.window_shadow = egui::Shadow { offset: [0, 8], blur: 28, spread: 0, color: Color32::from_black_alpha(if t.dark() { 110 } else { 38 }) };

@@ -113,6 +113,10 @@ fn files_are_numbered_in_the_order_shown() {
     assert!(h.query_by_label("1 tệp không đánh số được:").is_some());
     assert!(h.query_by_label("hong.pdf: bị hỏng hoặc không phải PDF").is_some());
     picture(&mut h, "danh-so-xong.png");
+    // What the run says is in the window, and the window in the screen.
+    let window = h.get_by_role_and_label(egui::accesskit::Role::Window, "Đánh số trang qua nhiều tệp").rect();
+    assert!(h.ctx.content_rect().contains_rect(window), "{window:?}");
+    assert!(window.contains_rect(h.get_by_label("hong.pdf: bị hỏng hoặc không phải PDF").rect()));
     let mut out: Vec<_> = std::fs::read_dir(dir.0.join("out")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
     out.sort();
     assert_eq!(out, ["tap 1.pdf", "tap 10.pdf", "tap 2.pdf"]);
@@ -126,7 +130,12 @@ fn files_are_numbered_in_the_order_shown() {
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
     assert_eq!(h.state().views[0].texts[&0].find("HĐ-0009").len(), 1);
-    h.run_steps(5);
+    h.state_mut().run_wps_item("nx.fit_page");
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    while std::time::Instant::now() < end {
+        h.run_steps(1);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
     picture(&mut h, "ban-da-danh-so.png");
 }
 
@@ -138,15 +147,18 @@ fn settings_that_cannot_be_used_are_said() {
     let mut h = window(&dir, "vi", &["tap 1.pdf", "hong.pdf"], egui::vec2(560.0, 640.0), true);
     with(|s| {
         s.folder = Some(dir.0.join("out"));
-        s.numbering.prefix = "Quyển #".into();
+        s.numbering.prefix = "Quyển \u{10FFFD}".into();
     });
     h.run_steps(3);
     picture(&mut h, "danh-so-hep-toi.png");
-    assert!(h.query_by_label("Tiền tố và hậu tố không được có ký tự #").is_some());
+    assert!(h.query_by_label("Không có phông chữ nào viết được ký tự \u{10FFFD}").is_some());
     let button = h.query_all_by_label("Đánh số trang").last().unwrap();
     assert!(button.accesskit_node().is_disabled());
     let window = h.get_by_role_and_label(egui::accesskit::Role::Window, "Đánh số trang qua nhiều tệp").rect();
     assert!(h.ctx.content_rect().contains_rect(window), "{window:?}");
+    let close = h.query_all_by_label("Đóng").last().unwrap().rect();
+    let middle = (button.rect().left() + close.right()) / 2.0;
+    assert!((middle - window.center().x).abs() < 2.0, "the answers stand in the middle: {middle} of {window:?}");
     for inside in [button.rect(), h.get_by_label("Lưu bản sao vào…").rect(), h.get_by_label_contains("1. tap 1.pdf").rect()] {
         assert!(window.contains_rect(inside), "{inside:?} in {window:?}");
     }
@@ -172,4 +184,24 @@ fn cancel_stops_before_the_next_file_and_keeps_the_copies() {
     let (ended, done) = with(|s| (s.ended, s.files.iter().filter(|f| f.out.is_some()).count()));
     assert_eq!((ended, std::fs::read_dir(dir.0.join("out")).unwrap().count()), (Some(false), done));
     assert!(done < names.len() && h.query_by_label_contains("Stopped before the end.").is_some());
+}
+
+/// What can't be done is said in a colour that reads on every surface it stands on, here and in
+/// the folder search.
+#[test]
+fn errors_read_on_both_themes() {
+    let light = |c: egui::Color32| {
+        let [r, g, b] = [c.r(), c.g(), c.b()].map(|v| {
+            let v = f64::from(v) / 255.0;
+            if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        });
+        0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05
+    };
+    for kind in [theme::ThemeKind::Light, theme::ThemeKind::Dark] {
+        let t = Tokens::for_kind(kind);
+        let error = light(theme::error_text(kind));
+        for surface in [t.card, t.panel, t.chrome, t.field, t.selected, t.hover].map(light) {
+            assert!(error.max(surface) / error.min(surface) >= 4.5, "{kind:?}: {}", error.max(surface) / error.min(surface));
+        }
+    }
 }
