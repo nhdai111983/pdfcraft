@@ -1869,9 +1869,6 @@ fn status_bar(app: &mut PdfCraftApp, ui: &mut Ui, t: &Tokens) {
                         view.set_fit(Fit::Width);
                     }
                     ui.add_space(6.0);
-                    if icons::button(ui, "zoom-in", 22.0, false, tx("Zoom in")).clicked() {
-                        view.zoom_step(true);
-                    }
                     let zoom = if view.zoom.is_finite() { (view.zoom * 100.0).round().clamp(0.0, 100_000.0) as u32 } else { 100 };
                     let resp = ui.add(
                         egui::Button::new(egui::RichText::new(format!("{zoom}%")).font(theme::medium(12.0)).color(t.text))
@@ -1886,7 +1883,17 @@ fn status_bar(app: &mut PdfCraftApp, ui: &mut Ui, t: &Tokens) {
                             }
                         }
                     });
-                    if icons::button(ui, "zoom-out", 22.0, false, tx("Zoom out")).clicked() {
+                    if icons::button(ui, "plus", 22.0, false, tx("Zoom in")).clicked() {
+                        view.zoom_step(true);
+                    }
+                    let mut percent = zoom.clamp(10, 800) as f32;
+                    let rail = crate::nexus_zoom::slider(ui, egui::Slider::new(&mut percent, 10.0..=800.0).logarithmic(true).show_value(false));
+                    let said = tl!("Zoom");
+                    rail.widget_info(|| egui::WidgetInfo::slider(true, f64::from(zoom), said));
+                    if rail.changed() {
+                        view.set_zoom(percent.round() / 100.0);
+                    }
+                    if icons::button(ui, "minus", 22.0, false, tx("Zoom out")).clicked() {
                         view.zoom_step(false);
                     }
                 });
