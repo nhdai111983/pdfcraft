@@ -272,7 +272,8 @@ fn list_width(blocks: &[TextBlock], at: usize, text: &str, style: &BlockStyle, c
     let block = blocks.get(at).filter(|b| upright(b) && style.hanging)?;
     let marks = |text: &str| text.split('\n').map(|row| crate::nexus_list::lead(row).chars().count()).max().unwrap_or(0);
     let more = marks(text).saturating_sub(marks(&block.editor_text));
-    if more == 0 || joins(block).iter().any(Option::is_some) {
+    // A single line has the room up to the margin already.
+    if more == 0 || block.lines.len() == 1 || joins(block).iter().any(Option::is_some) {
         return None;
     }
     // Digits, dots, bullets and spaces are all narrower than this.
