@@ -291,15 +291,17 @@ pub(crate) fn show(app: &mut PdfCraftApp, ctx: &egui::Context) {
     let t = Tokens::get(ctx);
     let (mut open, mut choice, mut escape) = (true, None, false);
     let area = ctx.content_rect();
+    // Low in the window: a result is shown in the middle of it, and must not be covered.
+    let (width, height) = (720.0_f32.min(area.width() - 24.0), (area.height() * 0.36).clamp(260.0, 420.0));
     egui::Window::new(tl!("Search in a folder"))
         .id(egui::Id::unique("nexus_folder_search"))
         .open(&mut open)
         .collapsible(false)
         .resizable(true)
-        .default_size([620.0, (area.height() - 220.0).clamp(280.0, 520.0)])
+        .default_size([width, height])
         .min_width(420.0)
         .min_height(240.0)
-        .default_pos(egui::pos2((area.center().x - 310.0).max(12.0), 120.0))
+        .default_pos(egui::pos2(area.center().x - width / 2.0, area.bottom() - height - 60.0))
         .show(ctx, |ui| {
             widgets::begin_dialog(ui);
             (choice, escape) = body(ui, &mut s, &t);
@@ -539,6 +541,11 @@ fn results(ui: &mut egui::Ui, s: &mut State, t: &Tokens) -> Option<Choice> {
     let rows = rows(s);
     let mut choice = None;
     let mut fold = None;
+    // Every row is as high as `show_rows` reckons, or the last ones would be out of reach.
+    let spacing = ui.spacing_mut();
+    spacing.item_spacing.y = 2.0;
+    spacing.interact_size.y = ROW;
+    spacing.button_padding.y = 2.0;
     egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, ROW, rows.len(), |ui, range| {
         for row in rows.get(range).unwrap_or_default() {
             let line = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| {

@@ -115,6 +115,8 @@ fn a_result_opens_its_file_at_the_match() {
     assert_eq!(a.views[a.active.unwrap()].current, 2);
     assert!(WINDOW.with_borrow(Option::is_some), "the list stays for the next result");
     // The other match of the same page, in the file already open.
+    let window = h.get_by_label("Include subfolders").rect();
+    assert!(window.top() > h.ctx.content_rect().center().y, "the match, shown in the middle, is not covered");
     let open = h.state().views.len();
     result(&h, 0).click();
     wait(&mut h, "the first match is shown", |h| current(h.state()) == Some((2, 0)));
@@ -136,6 +138,9 @@ fn a_host_that_opens_the_file_in_a_new_tab_shows_the_match_there() {
     let mut h = window(a);
     search(&mut h, &dir, "hoa don", "Tìm");
     picture(&mut h, "ket-qua.png");
+    // The rows are as high as the list reckons, so its end can be scrolled to.
+    let step = result(&h, 1).rect().top() - result(&h, 0).rect().top();
+    assert!((step - ROW - 2.0).abs() < 1.0, "{step}");
     assert!(h.query_by_label("1 tệp không tìm được").is_some());
     assert!(h.query_by_label_contains("bị hỏng hoặc không phải PDF").is_some());
     result(&h, 1).click();

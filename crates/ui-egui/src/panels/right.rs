@@ -7,6 +7,7 @@ use super::{
 /// Draw the selected right-hand panel and apply its navigation, layer, bookmark or edit actions.
 pub fn right_panel(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     let t = Tokens::get(ui.ctx());
+    let wps = app.wps;
     let Some((index, id)) = app.active_ids() else { return };
     let Some(panel) = app.right else { return };
     let mut nav: Option<Nav> = None;
@@ -305,9 +306,9 @@ pub fn right_panel(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                         panel_edit = edit;
                     }
                     RightPanel::Search => {
-                        // NexusOffice: options of ours, over the panel's own.
-                        if let Some(find) = view.find.as_mut() {
-                            ui.horizontal(|ui| crate::nexus_folder_search::find_options(ui, find));
+                        // NexusOffice: options of ours, over the panel's own (upstream's layout has none).
+                        if let Some(find) = view.find.as_mut().filter(|_| wps) {
+                            crate::widgets::row(ui, 28.0, |ui| crate::nexus_folder_search::find_options(ui, find));
                         }
                         crate::search_ui::panel(ui, &t, view, info.pages.len());
                     }
