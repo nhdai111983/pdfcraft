@@ -18,25 +18,28 @@ pub(crate) fn section(app: &mut PdfCraftApp, ui: &mut egui::Ui, t: &Tokens) {
     }
     crate::widgets::section_title(ui, tl!("Align and distribute"));
     let mut chosen = None;
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-        for (how, label) in [
-            (Arrange::Left, tl!("Align left edges")),
-            (Arrange::Centre, tl!("Align centres")),
-            (Arrange::Right, tl!("Align right edges")),
-            (Arrange::Top, tl!("Align top edges")),
-            (Arrange::Middle, tl!("Align middles")),
-            (Arrange::Bottom, tl!("Align bottom edges")),
-            (Arrange::Across, tl!("Distribute across")),
-            (Arrange::Down, tl!("Distribute down")),
-        ] {
-            let enabled = count >= how.least();
-            let resp = ui.add_enabled_ui(enabled, |ui| button(ui, t, how, label)).inner;
-            if resp.on_disabled_hover_text(format!("{label} — {}", tl!("Select at least three objects"))).clicked() {
-                chosen = Some(how);
+    let align = [
+        (Arrange::Left, tl!("Align left edges")),
+        (Arrange::Centre, tl!("Align centres")),
+        (Arrange::Right, tl!("Align right edges")),
+        (Arrange::Top, tl!("Align top edges")),
+        (Arrange::Middle, tl!("Align middles")),
+        (Arrange::Bottom, tl!("Align bottom edges")),
+    ];
+    let distribute = [(Arrange::Across, tl!("Distribute across")), (Arrange::Down, tl!("Distribute down"))];
+    // Two rows: one of all eight is wider than the panel.
+    for row in [align.as_slice(), distribute.as_slice()] {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for &(how, label) in row {
+                let enabled = count >= how.least();
+                let resp = ui.add_enabled_ui(enabled, |ui| button(ui, t, how, label)).inner;
+                if resp.on_disabled_hover_text(format!("{label} — {}", tl!("Select at least three objects"))).clicked() {
+                    chosen = Some(how);
+                }
             }
-        }
-    });
+        });
+    }
     if let Some(how) = chosen {
         app.views[i].objects.arrange(how);
     }
@@ -125,6 +128,10 @@ mod tests {
         h.run_steps(8);
         h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
         h.run_steps(4);
+        let edge = h.get_by_label("Close panel").rect().right();
+        for last in ["Align bottom edges", "Distribute down"] {
+            assert!(h.get_by_label(last).rect().right() <= edge, "{last} is inside the panel");
+        }
         let before = objects(&h);
         click(&mut h, "Align left edges");
         let after = objects(&h);
