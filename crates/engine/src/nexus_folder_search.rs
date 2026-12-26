@@ -200,7 +200,8 @@ fn normal(s: &str, ignore_marks: bool) -> Cow<'_, str> {
 /// The page with the marks that are glyphs of their own put on the letter before them, and its
 /// letters as [`normal`] writes them. Every glyph keeps its place, a moved mark as an empty one.
 fn normal_page(page: &PageText, ignore_marks: bool) -> Cow<'_, PageText> {
-    if page.glyphs.iter().all(|g| g.text.is_ascii()) {
+    // Ready-made letters need no work unless their marks are ignored: most pages, on each key typed.
+    if page.glyphs.iter().all(|g| g.text.is_ascii() || !ignore_marks && !g.text.chars().any(is_mark)) {
         return Cow::Borrowed(page);
     }
     let mut out = page.clone();
