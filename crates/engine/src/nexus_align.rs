@@ -85,11 +85,17 @@ impl Arrange {
     }
 }
 
+/// What aligning does: the edit, one step to undo, and how far each object goes in user space.
+#[derive(Clone, Debug)]
+pub struct Arranged {
+    pub edit: Edit,
+    pub offsets: Vec<[f64; 2]>,
+}
+
 impl Document {
     /// The edit that aligns or distributes `targets` (from [`Document::editable_objects`]) of
-    /// `page`, one step to undo, with how far each goes in user space; `None` when all are in
-    /// place already.
-    pub fn arrange_objects(&self, page: usize, targets: &[ObjectTarget], how: Arrange) -> Result<Option<(Edit, Vec<[f64; 2]>)>, String> {
+    /// `page`; `None` when all are in place already.
+    pub fn arrange_objects(&self, page: usize, targets: &[ObjectTarget], how: Arrange) -> Result<Option<Arranged>, String> {
         let least = how.least();
         if targets.len() < least {
             return Err(format!("select at least {least} objects"));
@@ -121,7 +127,7 @@ impl Document {
             .filter(|(_, offset)| **offset != [0.0, 0.0])
             .map(|(target, offset)| Edit::MoveObjects { page, objects: vec![*target], offset: *offset })
             .collect();
-        Ok((!edits.is_empty()).then(|| (Edit::Batch { label: how.label().into(), edits }, offsets)))
+        Ok((!edits.is_empty()).then(|| Arranged { edit: Edit::Batch { label: how.label().into(), edits }, offsets }))
     }
 }
 
@@ -179,8 +185,8 @@ mod tests {
                 s.apply(id, Edit::MoveObjects { page: 0, objects: vec![*target], offset: [i as f64 * 17.0, -(i as f64) * 40.0] }).unwrap();
             }
             let before = doc(&s);
-            let (edit, _) = s.get(id).unwrap().arrange_objects(0, &targets, if turned { Arrange::Top } else { Arrange::Left }).unwrap().unwrap();
-            s.apply(id, edit).unwrap();
+            let arranged = s.get(id).unwrap().arrange_objects(0, &targets, if turned { Arrange::Top } else { Arrange::Left }).unwrap().unwrap();
+            s.apply(id, arranged.edit).unwrap();
             let after = doc(&s);
             let texts = |objects: &[EditableObject]| objects.iter().map(|o| o.text.clone()).collect::<Vec<_>>();
             assert_eq!(texts(&before), texts(&after));

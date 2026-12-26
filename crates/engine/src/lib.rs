@@ -42,7 +42,7 @@ pub mod model3d;
 pub mod nexus;
 mod nexus_align;
 pub mod nexus_folder_search;
-pub use nexus_align::Arrange;
+pub use nexus_align::{Arrange, Arranged};
 mod object_clip;
 pub mod ocr;
 mod open;

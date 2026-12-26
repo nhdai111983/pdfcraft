@@ -438,7 +438,7 @@ impl Automation {
         }
         let names = || Arrange::NAMES.map(|(n, _)| n).join(", ");
         let how = Arrange::named(name).ok_or_else(|| bad(format!("arrange must be one of {}", names())))?;
-        let Some((edit, offsets)) = self.doc(a)?.arrange_objects(page, targets, how).map_err(failed)? else {
+        let Some(pdfcraft_engine::Arranged { edit, offsets }) = self.doc(a)?.arrange_objects(page, targets, how).map_err(failed)? else {
             return Ok(json!({ "moved": 0 }));
         };
         let mut result = self.apply(a, edit)?;

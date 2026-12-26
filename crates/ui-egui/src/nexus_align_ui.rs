@@ -11,7 +11,7 @@ const BUTTON: f32 = 30.0;
 
 /// The page's buttons for the selection of the active document, with two objects or more.
 pub(crate) fn section(app: &mut PdfCraftApp, ui: &mut egui::Ui, t: &Tokens) {
-    let Some((i, id)) = app.active_ids() else { return };
+    let Some((i, _)) = app.active_ids() else { return };
     let count = app.views[i].objects.count();
     if count < 2 {
         return;
@@ -37,11 +37,8 @@ pub(crate) fn section(app: &mut PdfCraftApp, ui: &mut egui::Ui, t: &Tokens) {
             }
         }
     });
-    let Some(how) = chosen else { return };
-    let Some(doc) = app.session.get(id) else { return };
-    let view = &mut app.views[i];
-    if view.pending_edit.is_none() {
-        view.pending_edit = view.objects.arrange(doc, how);
+    if let Some(how) = chosen {
+        app.views[i].objects.arrange(how);
     }
 }
 
@@ -95,39 +92,51 @@ pub(crate) fn covers_message(page: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pdfcraft_engine::Edit;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+    use pdfcraft_engine::{Edit, EditableObject};
+
+    fn objects(h: &Harness<'_, PdfCraftApp>) -> Vec<EditableObject> {
+        let app = h.state();
+        app.session.get(app.views[0].id).unwrap().editable_objects(0).unwrap()
+    }
+
+    fn click(h: &mut Harness<'_, PdfCraftApp>, label: &str) {
+        h.get_by_label(label).click();
+        h.run_steps(6);
+    }
 
     /// Three paragraphs, each further right: Align left edges moves them in one step, and they
     /// stay selected for the next button.
     #[test]
     fn the_selection_is_aligned_in_one_step_and_kept() {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
-        let bytes = app.session.create_from_text("Letter", "One.\n\nThe second paragraph.\n\nThe third.").unwrap();
-        app.open_bytes("letter.pdf", None, bytes.as_ref().clone()).unwrap();
-        let id = app.views[0].id;
-        let objects = |app: &PdfCraftApp| app.session.get(id).unwrap().editable_objects(0).unwrap();
-        for (i, o) in objects(&app).into_iter().enumerate().skip(1) {
-            app.session.apply(id, Edit::MoveObjects { page: 0, objects: vec![o.target], offset: [20.0 * i as f64, 0.0] }).unwrap();
-        }
-        let ctx = egui::Context::default();
-        let arrange = |app: &mut PdfCraftApp, how: Arrange| {
-            let doc = app.session.get(id).unwrap();
-            app.views[0].objects.prepare(doc, true, &ctx, Default::default());
-            if app.views[0].objects.count() == 0 {
-                crate::object_ui::select_all(&mut app.views[0], doc);
+        let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(|_| {
+            let mut app = PdfCraftApp::new();
+            app.set_option("language", "en").unwrap();
+            let bytes = app.session.create_from_text("Letter", "One.\n\nThe second paragraph.\n\nThe third.").unwrap();
+            app.open_bytes("letter.pdf", None, bytes.as_ref().clone()).unwrap();
+            let id = app.views[0].id;
+            for (i, o) in app.session.get(id).unwrap().editable_objects(0).unwrap().into_iter().enumerate().skip(1) {
+                app.session.apply(id, Edit::MoveObjects { page: 0, objects: vec![o.target], offset: [20.0 * i as f64, 0.0] }).unwrap();
             }
-            app.views[0].objects.arrange(doc, how)
-        };
-        let before = objects(&app);
-        let edit = arrange(&mut app, Arrange::Left).unwrap();
-        assert!(app.apply_edit(edit));
-        let after = objects(&app);
+            assert!(app.execute("edit.edit_text"));
+            app
+        });
+        h.run_steps(8);
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.run_steps(4);
+        let before = objects(&h);
+        click(&mut h, "Align left edges");
+        let after = objects(&h);
         assert!(after.iter().all(|o| (o.rect[0] - before[0].rect[0]).abs() < 0.1), "{after:?}");
-        assert!(arrange(&mut app, Arrange::Left).is_none(), "in place already");
-        assert_eq!(app.views[0].objects.count(), before.len(), "still selected");
-        assert!(app.views[0].objects.notice.is_some());
+        h.get_by_label("3 objects selected");
+        click(&mut h, "Align right edges");
+        let right = objects(&h);
+        assert!(right.iter().all(|o| (o.rect[2] - right[0].rect[2]).abs() < 0.1), "{right:?}");
+        let app = h.state_mut();
+        let id = app.views[0].id;
         app.session.undo(id).unwrap();
-        assert_eq!(objects(&app), before, "one Undo");
+        app.session.undo(id).unwrap();
+        assert_eq!(objects(&h), before, "a step for each");
     }
 }

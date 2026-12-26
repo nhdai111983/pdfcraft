@@ -29,6 +29,7 @@ pub(crate) struct ObjectSelection {
     /// A paragraph (page, block) to select once the document is at hand: Esc in the inline
     /// editor asks for it, and the next `prepare` selects it.
     select_paragraph: Option<(usize, usize)>,
+    arrange: Option<pdfcraft_engine::Arrange>,
 }
 
 #[derive(Clone, Copy)]
@@ -108,6 +109,7 @@ impl ObjectSelection {
         self.gesture = None;
         self.pending = None;
         self.select_paragraph = None;
+        self.arrange = None;
     }
 
     /// Select paragraph `block` of `page` as an object at the next `prepare`, as Acrobat does
@@ -180,12 +182,19 @@ impl ObjectSelection {
         Edit::MoveObjects { page, objects: self.selected.iter().map(|o| o.target).collect(), offset }
     }
 
-    /// NexusOffice: the edit that aligns or distributes the selection, which follows it; `None` when
-    /// all of it is in place or it can't be, which is said.
-    pub(crate) fn arrange(&mut self, doc: &Document, how: pdfcraft_engine::Arrange) -> Option<Edit> {
+    /// NexusOffice: align or distribute the selection ([`Self::arranged`], after the next
+    /// [`Self::prepare`], which forgets what an edit asked for before it expects).
+    pub(crate) fn arrange(&mut self, how: pdfcraft_engine::Arrange) {
+        self.arrange = Some(how);
+    }
+
+    /// The edit [`Self::arrange`] asked for, which the selection follows; `None` when all of it is
+    /// in place or it can't be, which is said.
+    pub(crate) fn arranged(&mut self, doc: &Document) -> Option<Edit> {
+        let how = self.arrange.take()?;
         let (page, targets) = self.selection()?;
         match doc.arrange_objects(page, &targets, how) {
-            Ok(Some((edit, offsets))) => {
+            Ok(Some(pdfcraft_engine::Arranged { edit, offsets })) => {
                 let mut expected = self.selected.clone();
                 for (object, offset) in expected.iter_mut().zip(offsets) {
                     object.rect = [object.rect[0] + offset[0], object.rect[1] + offset[1], object.rect[2] + offset[0], object.rect[3] + offset[1]];
