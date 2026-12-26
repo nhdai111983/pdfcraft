@@ -297,7 +297,56 @@ pub(crate) fn font_family(base_font: &str) -> String {
     out
 }
 
+/// `r` (user space) on the visible page of `info`, in points, y up.
+fn visible_rect(info: &pdfcraft_render::PageInfo, r: [f64; 4]) -> [f64; 4] {
+    let a = info.user_to_view(r[0] as f32, r[1] as f32);
+    let b = info.user_to_view(r[2] as f32, r[3] as f32);
+    [a[0].min(b[0]) as f64, (info.height - a[1].max(b[1])) as f64, a[0].max(b[0]) as f64, (info.height - a[1].min(b[1])) as f64]
+}
+
+/// A paragraph of the page of `info` as the exports take it.
+fn exported_block(info: &pdfcraft_render::PageInfo, b: pdfcraft_edit::TextBlock) -> pdfcraft_export::Block {
+    let (bold, italic) = weight_and_slant(&b.base_font);
+    // `text` is trimmed; the editor text keeps the source's own spaces.
+    let space_around = [b.editor_text.starts_with(char::is_whitespace), b.editor_text.ends_with(char::is_whitespace)];
+    pdfcraft_export::Block {
+        space_around,
+        text: b.text,
+        rect: visible_rect(info, b.rect),
+        size: b.size * display_unit(info),
+        bold,
+        italic,
+        color: b.color,
+        rotation: b.rotation - f64::from(info.rotation),
+        font: font_family(&b.base_font),
+    }
+}
+
+/// NexusOffice: the text watermarks of a document (Add watermark), and its pages' text without them.
+struct Watermarks {
+    without: pdfcraft_cos::Document,
+    of_page: Vec<Option<pdfcraft_edit::nexus_watermark::TextWatermark>>,
+}
+
 impl crate::Document {
+    fn text_watermarks(&self) -> Option<Watermarks> {
+        let (without, of_page) = pdfcraft_edit::nexus_watermark::apart(&self.editor.as_ref()?.cos).ok().flatten()?;
+        Some(Watermarks { without, of_page })
+    }
+
+    /// Takes each page's watermark out of its text in `pages` and returns it.
+    fn take_watermarks(&self, pages: &mut [pdfcraft_export::Page]) -> Vec<Option<pdfcraft_export::Watermark>> {
+        let Some(marks) = self.text_watermarks() else { return Vec::new() };
+        let taken = self.info.pages.iter().zip(pages).zip(marks.of_page).enumerate().map(|(i, ((info, page), mark))| {
+            let mark = mark?;
+            // A page that can't be read without its watermark stays as it was.
+            let own = pdfcraft_edit::reading_blocks(&marks.without, i).ok()?;
+            page.blocks = own.into_iter().filter(|b| !b.text.trim().is_empty()).map(|b| exported_block(info, b)).collect();
+            Some(pdfcraft_export::Watermark { lines: mark.blocks.into_iter().map(|b| exported_block(info, b)).collect(), opacity: mark.opacity })
+        });
+        taken.collect()
+    }
+
     /// The pages as paragraphs and images (for Word, HTML and RTF export), including what
     /// form XObjects draw.
     pub fn export_pages(&self) -> Vec<pdfcraft_export::Page> {
@@ -333,35 +382,11 @@ impl crate::Document {
             .map(|(i, info)| {
                 // Export uses the visible page in points, y up. Raw PDF coordinates include
                 // CropBox offsets and precede /Rotate and /UserUnit.
-                let visible_rect = |r: [f64; 4]| {
-                    let a = info.user_to_view(r[0] as f32, r[1] as f32);
-                    let b = info.user_to_view(r[2] as f32, r[3] as f32);
-                    [a[0].min(b[0]) as f64, (info.height - a[1].max(b[1])) as f64, a[0].max(b[0]) as f64, (info.height - a[1].min(b[1])) as f64]
-                };
+                let visible_rect = |r: [f64; 4]| visible_rect(info, r);
                 let unit = display_unit(info);
                 let reading = pdfcraft_edit::reading_blocks_checked(cos, i).unwrap_or_default();
                 let forms_unread = reading.truncated;
-                let blocks = reading
-                    .blocks
-                    .into_iter()
-                    .filter(|b| !b.text.trim().is_empty())
-                    .map(|b| {
-                        let (bold, italic) = weight_and_slant(&b.base_font);
-                        // `text` is trimmed; the editor text keeps the source's own spaces.
-                        let space_around = [b.editor_text.starts_with(char::is_whitespace), b.editor_text.ends_with(char::is_whitespace)];
-                        pdfcraft_export::Block {
-                            space_around,
-                            text: b.text,
-                            rect: visible_rect(b.rect),
-                            size: b.size * unit,
-                            bold,
-                            italic,
-                            color: b.color,
-                            rotation: b.rotation - f64::from(info.rotation),
-                            font: font_family(&b.base_font),
-                        }
-                    })
-                    .collect();
+                let blocks = reading.blocks.into_iter().filter(|b| !b.text.trim().is_empty()).map(|b| exported_block(info, b)).collect();
                 let placed = if images { pdfcraft_edit::reading_images(cos, i).unwrap_or_default() } else { Vec::new() };
                 let mut over_budget = false;
                 let images = placed
@@ -412,7 +437,9 @@ impl crate::Document {
 
     /// The pages (0-based) an export has no words for: pictures of a page with no text of their own.
     pub fn scanned_pages(&self) -> Vec<usize> {
-        let Some(cos) = self.editor.as_ref().map(|e| &e.cos) else { return Vec::new() };
+        let marks = self.text_watermarks();
+        // NexusOffice: a watermark over a scan is not the scan's own text.
+        let Some(cos) = marks.as_ref().map(|m| &m.without).or(self.editor.as_ref().map(|e| &e.cos)) else { return Vec::new() };
         let blank = |i: usize| pdfcraft_edit::reading_blocks_checked(cos, i).unwrap_or_default().blocks.iter().all(|b| b.text.trim().is_empty());
         self.info.pages.iter().enumerate().filter(|(i, info)| crate::scan_fields::is_scan(self, *i, info) && blank(*i)).map(|(i, _)| i).collect()
     }
@@ -422,6 +449,8 @@ impl crate::Document {
         // RTF, Markdown and Excel leave pictures out.
         let (mut pages, truncated_pages) =
             self.export_pages_checked(!matches!(format, OfficeFormat::Rtf | OfficeFormat::Markdown | OfficeFormat::Xlsx), MAX_EXPORT_IMAGE_BYTES);
+        // NexusOffice: a text watermark is no paragraph of the document.
+        let watermarks = self.take_watermarks(&mut pages);
         let title = self.info.title.clone().unwrap_or_else(|| self.name.trim_end_matches(".pdf").to_string());
         // Word and HTML name the document's language (`/Lang`), so spelling is checked in it, and Excel
         // reads its numbers by it.
@@ -440,8 +469,14 @@ impl crate::Document {
             recognized_pages.push(*i);
             false
         });
+        // These set every text where it stands on the page; Excel, RTF and Markdown have no place for it.
+        if matches!(format, OfficeFormat::Pptx | OfficeFormat::Html | OfficeFormat::HtmlSimple) {
+            for (page, mark) in pages.iter_mut().zip(&watermarks) {
+                page.blocks.extend(mark.iter().flat_map(|m| m.lines.iter().cloned()));
+            }
+        }
         let bytes = match format {
-            OfficeFormat::Docx => pdfcraft_export::docx_with_language(&pages, &title, language.as_deref()),
+            OfficeFormat::Docx => pdfcraft_export::docx_with_watermarks(&pages, &title, language.as_deref(), &watermarks),
             OfficeFormat::Xlsx => pdfcraft_export::xlsx_with_language(&pages, &title, language.as_deref()),
             OfficeFormat::Pptx => pdfcraft_export::pptx(&pages, &title),
             OfficeFormat::Html => pdfcraft_export::html_with_language(&pages, &title, language.as_deref()).into_bytes(),

@@ -1,6 +1,7 @@
 use super::as_html::language_tag;
 use super::layout::{Align, Image, Item, Page, Table, body_font, body_size, items, paragraph_align, reading_order, text_column};
 use crate::nexus_letterhead::split_head;
+use crate::nexus_watermark::{self, Watermark};
 use craft_opc::{PackageOut, RT_BASE, RelOut, RelsOut};
 use craft_xml::{Writer, esc};
 
@@ -261,11 +262,12 @@ fn word_page_size(page: &Page) -> (i64, i64) {
     (twips(page.width), twips(page.height))
 }
 
-fn section(page: &Page) -> String {
+/// `header`: the reference to the section's header, or nothing.
+fn section(page: &Page, header: &str) -> String {
     let (pw, ph) = word_page_size(page);
     let (mx, my) = ((pw / 8).min(1440), (ph / 8).min(1440));
     format!(
-        "<w:sectPr><w:type w:val=\"nextPage\"/><w:pgSz w:w=\"{pw}\" w:h=\"{ph}\"/><w:pgMar w:top=\"{my}\" w:right=\"{mx}\" w:bottom=\"{my}\" w:left=\"{mx}\" w:header=\"{}\" w:footer=\"{}\" w:gutter=\"0\"/></w:sectPr>",
+        "<w:sectPr>{header}<w:type w:val=\"nextPage\"/><w:pgSz w:w=\"{pw}\" w:h=\"{ph}\"/><w:pgMar w:top=\"{my}\" w:right=\"{mx}\" w:bottom=\"{my}\" w:left=\"{mx}\" w:header=\"{}\" w:footer=\"{}\" w:gutter=\"0\"/></w:sectPr>",
         my / 2,
         my / 2
     )
@@ -313,6 +315,12 @@ pub fn docx(pages: &[Page], title: &str) -> Vec<u8> {
 /// it): the default language of its text, so Word checks the spelling in that language rather
 /// than in its own. A language that is not a well formed tag is left out.
 pub fn docx_with_language(pages: &[Page], title: &str, language: Option<&str>) -> Vec<u8> {
+    docx_with_watermarks(pages, title, language, &[])
+}
+
+/// NexusOffice: [`docx_with_language`] with the text watermark of each page, which `pages` don't
+/// hold: a watermark of the Word document, behind the text, instead of a text box among it.
+pub fn docx_with_watermarks(pages: &[Page], title: &str, language: Option<&str>, watermarks: &[Option<Watermark>]) -> Vec<u8> {
     let mut body = String::new();
     let mut media: Vec<(String, &Image)> = Vec::new();
     // Word needs a paragraph between adjacent tables and after the last one in the body.
@@ -320,6 +328,7 @@ pub fn docx_with_language(pages: &[Page], title: &str, language: Option<&str>) -
     let mut shape_id = 0usize;
     // The family most text is set in is the document's default; runs in another name their own.
     let default_font = body_font(pages).unwrap_or_default();
+    let headers = nexus_watermark::Headers::new(watermarks);
     // The head of a Vietnamese letter stands in two columns, side by side.
     let heads: Vec<_> = pages.iter().map(split_head).collect();
     for (page_index, (page, head)) in pages.iter().zip(&heads).enumerate() {
@@ -398,13 +407,13 @@ pub fn docx_with_language(pages: &[Page], title: &str, language: Option<&str>) -
         if page_index + 1 < pages.len() {
             body.push_str(&format!(
                 "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"20\" w:lineRule=\"exact\"/>{}</w:pPr></w:p>",
-                section(page)
+                section(page, &headers.reference(page_index))
             ));
         } else {
             if after_table || page.blocks.is_empty() && page.images.is_empty() {
                 body.push_str("<w:p><w:pPr><w:spacing w:after=\"0\" w:line=\"20\" w:lineRule=\"exact\"/></w:pPr></w:p>");
             }
-            body.push_str(&section(page));
+            body.push_str(&section(page, &headers.reference(page_index)));
         }
         after_table = false;
     }
@@ -434,6 +443,7 @@ xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawin
         });
         pkg.binary(&format!("word/media/{name}"), image_mime(im.ext), im.bytes.to_vec());
     }
+    headers.add_to(&mut pkg, &mut doc_rels);
     if page_colour.is_some() {
         doc_rels.items.push(RelOut { id: "rIdSettings".into(), ty: format!("{RT_BASE}settings"), target: "settings.xml".into(), external: false });
     }

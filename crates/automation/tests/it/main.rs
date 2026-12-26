@@ -23,6 +23,7 @@ mod nexus_ocr_languages;
 mod nexus_redact_leftovers;
 mod nexus_replace_stand_in;
 mod nexus_vn_patterns;
+mod nexus_watermark_text;
 mod office;
 mod optimize_content_boundaries;
 mod page_actions;
