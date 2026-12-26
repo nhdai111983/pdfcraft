@@ -43,6 +43,8 @@ thiserror = { workspace = true }
 url = "2.5"
 idna = "1.1"
 icu_properties = "2.3"
+# NexusOffice: letters with marks in one form, for the search in a folder. Already in the graph (collate).
+icu_normalizer = { workspace = true }
 unicode-segmentation = "1.13"
 chrono = { workspace = true }
 

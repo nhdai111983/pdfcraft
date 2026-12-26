@@ -150,6 +150,7 @@ const EDIT: &[&str] = &[
     "edit.find",
     "edit.replace",
     "edit.advanced_search",
+    "edit.find_in_folder",
     SEP,
     "edit.column_select",
     "edit.snapshot",

@@ -16,8 +16,10 @@ pub(crate) const FIELD_TEXT_INSET: f32 = FIELD_MARGIN.left as f32;
 const FIELD_MIN_HEIGHT: f32 = 30.0;
 /// Least width of a [`pill_button`], so a short label ("OK") is as easy to hit as a long one.
 const PILL_MIN_WIDTH: f32 = 72.0;
+/// Room beside a [`pill_button`]'s label, both sides together.
+const PILL_SIDES: f32 = 26.0;
 /// Padding inside every modal.
-const DIALOG_PAD_X: i8 = 20;
+pub(crate) const DIALOG_PAD_X: i8 = 20;
 const DIALOG_PAD_Y: i8 = 16;
 
 fn dialog_frame(ctx: &egui::Context) -> egui::Frame {
@@ -261,6 +263,11 @@ pub fn pill_button(ui: &mut egui::Ui, label: &str, primary: bool) -> Response {
     pill_button_marked(ui, label, primary, false)
 }
 
+/// NexusOffice: how wide [`pill_button`] is with `label`, for what shares its line.
+pub(crate) fn pill_width(ui: &egui::Ui, label: &str) -> f32 {
+    (text_width(ui, label, &theme::medium(12.5)) + PILL_SIDES).max(PILL_MIN_WIDTH)
+}
+
 /// [`pill_button`] that, when `marked`, is the keyboard's choice: it takes egui focus (so
 /// assistive tech follows it) and shows a ring in the accent colour around the pill.
 pub fn pill_button_marked(ui: &mut egui::Ui, label: &str, primary: bool, marked: bool) -> Response {
@@ -270,7 +277,7 @@ pub fn pill_button_marked(ui: &mut egui::Ui, label: &str, primary: bool, marked:
     // Dialog buttons are translated UI text: an explicit RTL base keeps an Arabic label right
     // to left even when its first strong character is Latin or a placeholder.
     let label_galley = crate::bidi::layout_ui(ui, label.to_owned(), font, text_color);
-    let w = (label_galley.size().x + 26.0).max(PILL_MIN_WIDTH);
+    let w = (label_galley.size().x + PILL_SIDES).max(PILL_MIN_WIDTH);
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     let press = theme::Press::track(ui, &resp);
