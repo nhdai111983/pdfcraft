@@ -19,7 +19,7 @@ const PILL_MIN_WIDTH: f32 = 72.0;
 /// Room beside a [`pill_button`]'s label, both sides together.
 const PILL_SIDES: f32 = 26.0;
 /// Padding inside every modal.
-pub(crate) const DIALOG_PAD_X: i8 = 20;
+const DIALOG_PAD_X: i8 = 20;
 const DIALOG_PAD_Y: i8 = 16;
 
 fn dialog_frame(ctx: &egui::Context) -> egui::Frame {
@@ -30,6 +30,15 @@ fn dialog_frame(ctx: &egui::Context) -> egui::Frame {
         .corner_radius(CornerRadius::same(12))
         .inner_margin(egui::Margin::symmetric(DIALOG_PAD_X, DIALOG_PAD_Y))
         .shadow(ctx.global_style().visuals.window_shadow)
+}
+
+/// NexusOffice: a movable window's contents with the room a dialog has at its sides, counting the
+/// window's own margin.
+pub(crate) fn window_room(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui)) {
+    let own = ui.style().spacing.window_margin;
+    let side = |own: i8| DIALOG_PAD_X.saturating_sub(own).max(0);
+    let room = egui::Margin { left: side(own.left), right: side(own.right), top: 8, bottom: 8 };
+    egui::Frame::NONE.inner_margin(room).show(ui, content);
 }
 
 /// A modal with the card fill, a 12-point corner and room around its contents.

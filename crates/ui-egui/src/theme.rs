@@ -92,7 +92,7 @@ impl Tokens {
                 titlebar: Color32::from_rgb(0xE9, 0xED, 0xF2),
                 chrome: Color32::from_rgb(0xF8, 0xFA, 0xFC),
                 panel: Color32::from_rgb(0xF8, 0xFA, 0xFC),
-                pasteboard: Color32::from_rgb(0xF1, 0xF5, 0xF9),
+                pasteboard: Color32::from_rgb(0xE9, 0xED, 0xF2),
                 card: Color32::from_rgb(0xFF, 0xFF, 0xFF),
                 border: Color32::from_rgb(0xCB, 0xD5, 0xE1),
                 divider: Color32::from_rgb(0xE2, 0xE8, 0xF0),
@@ -179,6 +179,14 @@ pub const SELECTION: Color32 = Color32::from_rgb(0x4F, 0x46, 0xE5);
 pub const INFO: Color32 = Color32::from_rgb(0x25, 0x63, 0xEB);
 /// Errors and failures (invalid signatures, failed checks): 4.8:1 on white.
 pub const ERROR: Color32 = Color32::from_rgb(0xDC, 0x26, 0x26);
+/// Text that says what went wrong, on the surfaces of `kind`: 4.5:1 or more on each, also a
+/// selected row's, where plain red is too dark (or [`ERROR`] too light).
+pub fn error_text(kind: ThemeKind) -> Color32 {
+    match kind {
+        ThemeKind::Light => Color32::from_rgb(0xB9, 0x1C, 0x1C),
+        ThemeKind::Dark => Color32::from_rgb(0xFC, 0xA5, 0xA5),
+    }
+}
 /// Warnings (a signature with problems, a file that needs attention).
 pub const WARNING: Color32 = Color32::from_rgb(0xD9, 0x77, 0x06);
 /// Success (valid signatures).
@@ -643,6 +651,7 @@ pub fn apply(ctx: &egui::Context, kind: ThemeKind) {
     v.selection.stroke = Stroke::new(1.0, t.accent);
     v.hyperlink_color = t.accent_text;
     v.override_text_color = Some(t.text);
+    v.error_fg_color = error_text(kind);
     v.window_corner_radius = CornerRadius::same(12);
     v.menu_corner_radius = CornerRadius::same(8);
     v.window_shadow = egui::Shadow { offset: [0, 8], blur: 28, spread: 0, color: Color32::from_black_alpha(if t.dark() { 110 } else { 38 }) };
@@ -680,6 +689,9 @@ pub fn apply(ctx: &egui::Context, kind: ThemeKind) {
         s.spacing.item_spacing = egui::vec2(8.0, 6.0);
         s.spacing.button_padding = egui::vec2(10.0, 5.0);
         s.spacing.menu_margin = egui::Margin::same(6);
+        // NexusOffice: a thin rail and a round handle, as in every NexusOffice app.
+        s.visuals.handle_shape = egui::style::HandleShape::Circle;
+        s.spacing.slider_rail_height = 4.0;
         s.spacing.scroll.bar_width = 8.0;
         s.spacing.scroll.floating = true;
         s.spacing.scroll.floating_width = 3.0;

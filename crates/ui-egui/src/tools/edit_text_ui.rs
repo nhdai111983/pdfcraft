@@ -370,6 +370,16 @@ impl LineEditor {
         style
     }
 
+    /// Where the rows of its text only wrapped.
+    pub(crate) fn wraps(&self) -> Vec<usize> {
+        self.source.as_ref().map(|(b, _)| pdfcraft_engine::paragraph_wraps(b, &self.text)).unwrap_or_default()
+    }
+
+    /// The paragraph's text on the page.
+    pub(crate) fn on_page(&self) -> &str {
+        &self.original
+    }
+
     /// The spacing the paragraph has on its page now is what the next change starts from.
     pub(crate) fn measured(&mut self, at: &pdfcraft_engine::ParagraphSpacing) {
         crate::nexus_paragraph_ui::measure(self, at);
@@ -1101,6 +1111,7 @@ pub(crate) fn overlay(ctx: &egui::Context, keys: PageKeys, view: &mut DocView, i
                     }
                 }
                 if r.changed() {
+                    crate::nexus_paragraph_ui::entered(ui.ctx(), input, ed, &before);
                     ed.follow_typed_rows(ctx, &before, place);
                     // The next pass measures the updated draft with the Apply/Save rewrite.
                     ctx.request_repaint();

@@ -533,10 +533,28 @@ impl Automation {
     pub(crate) fn apply(&mut self, a: &Args, mut edit: Edit) -> Result<Value> {
         let id = self.doc(a)?.id;
         // `text_edit`'s space around the paragraph, and what stands under it.
-        if let Edit::EditTextBlock { style, .. } = &mut edit {
+        if let Edit::EditTextBlock { page, block, text, style } = &mut edit {
             style.space_before = a.opt_num("space_before")?;
             style.space_after = a.opt_num("space_after")?;
             style.push = a.opt_bool("push")?.unwrap_or(false);
+            if let Some(kind) = a.opt_str("list")? {
+                use pdfcraft_engine::lists;
+                let kind = match kind {
+                    "bullet" => Some(lists::ListKind::Bullet),
+                    "number" => Some(lists::ListKind::Number),
+                    "none" => None,
+                    other => return Err(ToolError::InvalidArgs(format!("unknown list {other:?} (bullet, number, none)"))),
+                };
+                // Without `text`, the paragraph's own rows.
+                if a.opt_str("text")?.is_none()
+                    && let Some(own) = self.doc(a)?.text_blocks(*page).get(*block)
+                {
+                    text.clone_from(&own.reflow_text);
+                }
+                let last = lists::items(text, &[]).len().saturating_sub(1);
+                *text = lists::set(text, &[], 0..=last, kind);
+                (style.hanging, style.push) = (true, a.opt_bool("push")?.unwrap_or(true));
+            }
         }
         self.session.apply(id, edit).map_err(failed)?;
         self.applied(a)

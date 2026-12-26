@@ -114,8 +114,12 @@ pub(crate) fn date_formats(english: &'static [&'static str]) -> &'static [&'stat
 
 /// `v` with `decimals`, with a decimal comma in Vietnamese.
 pub(crate) fn number(v: f64, decimals: std::ops::RangeInclusive<usize>) -> String {
-    let s = egui::emath::format_with_decimals_in_range(v, decimals);
-    if vi() { s.replace('.', ",") } else { s }
+    separator(egui::emath::format_with_decimals_in_range(v, decimals))
+}
+
+/// `number`, a written number, with the interface's decimal separator.
+pub(crate) fn separator(number: String) -> String {
+    if vi() { number.replace('.', ",") } else { number }
 }
 
 /// A typed number: a decimal comma is accepted (and a dot, as typed on any keyboard).

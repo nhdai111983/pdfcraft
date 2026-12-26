@@ -64,6 +64,7 @@ mod nexus_align;
 pub use nexus_align::move_each;
 mod nexus_font;
 pub use nexus_font::register_installed_font;
+pub mod nexus_list;
 pub mod nexus_paragraph;
 pub mod paragraph_align;
 pub mod text;
@@ -88,12 +89,13 @@ pub use added::{
 
 mod apply;
 mod marks;
+pub mod nexus_watermark;
 mod place;
 
 pub use apply::{add_background, add_header_footer, add_watermark, marks_present, remove_marks};
 #[cfg(test)]
 use marks::bates_start;
-pub use marks::{Background, Context, HeaderFooter, MarkKind, MarkSource, Watermark, expand};
+pub use marks::{Background, Context, HeaderFooter, MarkKind, MarkSource, Watermark, escape_affix, expand};
 use marks::{matrix_number, n};
 pub(crate) use place::undrawable;
 #[cfg(test)]

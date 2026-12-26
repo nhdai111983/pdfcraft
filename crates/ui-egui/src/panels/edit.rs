@@ -277,7 +277,7 @@ fn format_section(app: &mut PdfCraftApp, ui: &mut egui::Ui, t: &Tokens) {
         let shown = fmt.font_shown;
         let mixed_size = fmt.size.is_none();
         // A selection aligns the rows it touches; the caret alone, the whole paragraph.
-        let paragraphs = crate::format_text_ui::Paragraphs { text: &ed.text, selection: ed.selection.clone(), tidy: false };
+        let paragraphs = crate::format_text_ui::Paragraphs { text: &ed.text, selection: ed.selection.clone(), tidy: false, wraps: ed.wraps() };
         let out = crate::format_text_ui::panel(
             ui,
             t,
@@ -290,6 +290,10 @@ fn format_section(app: &mut PdfCraftApp, ui: &mut egui::Ui, t: &Tokens) {
             ed.choose_size(ed.look.size);
         }
         let mut changed = out.changed;
+        if let Some(kind) = out.list {
+            crate::nexus_paragraph_ui::toggle_list(&mut ed, kind);
+            changed = true;
+        }
         if let Some(script) = out.script {
             changed |= crate::edit_text_ui::toggle_script(&mut ed.text, &mut ed.selection, script);
         }
@@ -326,7 +330,7 @@ fn format_section(app: &mut PdfCraftApp, ui: &mut egui::Ui, t: &Tokens) {
             crate::content_ui::hint(ui, t);
         }
         let mut style = draft.style.clone();
-        let paragraphs = crate::format_text_ui::Paragraphs { text: &draft.text, selection: draft.selection.clone(), tidy: true };
+        let paragraphs = crate::format_text_ui::Paragraphs { text: &draft.text, selection: draft.selection.clone(), tidy: true, wraps: Vec::new() };
         let out = added_text_format(ui, t, &mut style, Some(paragraphs));
         if let Some(script) = out.script {
             let mut toggled = draft.clone();

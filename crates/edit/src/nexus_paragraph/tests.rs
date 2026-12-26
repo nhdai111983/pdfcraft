@@ -151,3 +151,41 @@ fn a_paragraph_stays_one_at_any_line_spacing_and_apart_from_its_heading() {
         assert_eq!(spaced(&doc, "The first").lines, Some(lines));
     }
 }
+
+#[test]
+fn a_list_item_that_wraps_hangs_in_one_style_and_in_several() {
+    let item = "- An item long enough to go on to a second row of the page and to a third one";
+    for bold in [false, true] {
+        let mut doc = page(&[(item, 50.0, 420.0), ("- Another item", 50.0, 408.0)], "");
+        let i = index(&doc, "- An item");
+        let ranges = if bold {
+            vec![crate::RangeStyle {
+                range: 2..9,
+                family: None,
+                resource: None,
+                size: None,
+                color: Some([1.0, 0.0, 0.0]),
+                underline: None,
+                char_spacing: None,
+                scale: None,
+            }]
+        } else {
+            Vec::new()
+        };
+        let style = BlockStyle { width: Some(150.0), hanging: true, ranges, align: Some(Align::Justify), ..Default::default() };
+        rewrite_block(&mut doc, 0, i, Some(&format!("{item}\n- Its next one")), &style).unwrap();
+        let (blocks, lines) = (text_blocks(&doc, 0).unwrap(), text_lines(&doc, 0).unwrap());
+        let list = &blocks[index(&doc, "- An item")];
+        assert_eq!(list.editor_text.matches("\n- ").count(), 1, "both items in one paragraph: {list:?}");
+        let side = |at: usize| {
+            list.rows
+                .iter()
+                .map(|r| r.iter().map(|i| lines[*i].rect).reduce(|a, b| [a[0].min(b[0]), 0.0, a[2].max(b[2]), 0.0]).unwrap()[at])
+                .collect::<Vec<_>>()
+        };
+        let (left, right) = (side(0), side(2));
+        assert!(left.len() >= 4, "{list:?}");
+        assert!(left[1] > left[0] + 5.0 && (left[2] - left[1]).abs() < 0.1 && (left[left.len() - 1] - left[0]).abs() < 0.1, "bold {bold}: {left:?}");
+        assert!(right[0] < 200.5 && (right[1] - right[0]).abs() < 3.5, "bold {bold}: the rows that wrap end at one edge {right:?}");
+    }
+}

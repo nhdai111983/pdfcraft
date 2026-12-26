@@ -1768,6 +1768,7 @@ pub fn tools() -> Vec<ToolDef> {
                     "line_spacing": { "type": "number", "description": "Multiple of the font size (1.2 is ordinary)." },
                     "space_before": { "type": "number", "minimum": 0, "maximum": 500, "description": "Paragraph only: points between it and the paragraph above, beyond the usual line step. The paragraph and the text and pictures below it move." },
                     "space_after": { "type": "number", "minimum": 0, "maximum": 500, "description": "Paragraph only: points between it and the paragraph below; what stands below moves." },
+                    "list": { "type": "string", "enum": ["bullet", "number", "none"], "description": "Paragraph only: make each line of the paragraph (of text, or its own) an item of a bulleted or numbered list, or take the marks off. Rows that wrap start under the item's text; what stands below is moved (push defaults to true)." },
                     "push": { "type": "boolean", "description": "Paragraph only: what stands below keeps its distance when the paragraph takes more or less room (default false; space_before and space_after always do). Moved down to the first wide gap; refused when it would cover a table or a picture that stays, or run off the page, except for typing, which then warns." },
                     "dx": { "type": "number", "description": "Paragraph only: move right by this many points (negative: left)." },
                     "dy": { "type": "number", "description": "Paragraph only: move up by this many points (negative: down)." },
