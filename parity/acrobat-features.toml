@@ -2044,11 +2044,11 @@ title = "Bulleted and numbered lists"
 area = "C"
 tier = "P1"
 milestone = "M7"
-status = "planned"
-commands = []
-tools = []
-evidence = []
-notes = ""
+status = "partial"
+commands = ["edit.edit_text"]
+tools = ["text_edit"]
+evidence = ["crates/edit/src/nexus_paragraph/tests.rs::a_list_item_that_wraps_hangs_in_one_style_and_in_several", "crates/ui-egui/src/nexus_paragraph_ui.rs::a_list_is_put_on_the_page_hangs_and_stays_one_paragraph", "crates/automation/tests/it/automation.rs::a_paragraph_is_made_a_list_through_tools"]
+notes = "Bulleted list and Numbered list in Format text turn the selected paragraphs of the text being edited into items, or back; wrapped rows hang under the item's words, numbers count on from the item above, Enter starts the next item and Enter in an empty one ends the list. A page has no list objects: items are rows that start with a mark, so a list from another program is recognised by its marks. Not yet: levels, other numbering styles, right-to-left items, and several text boxes at once."
 
 [[feature]]
 id = "edit.add-text"

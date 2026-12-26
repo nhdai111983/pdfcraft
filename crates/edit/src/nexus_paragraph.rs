@@ -36,6 +36,8 @@ pub struct Spacing {
     pub after: Option<f64>,
     /// Its lines but the last end at one edge.
     pub justified: bool,
+    /// It has a list's items.
+    pub list: bool,
 }
 
 fn upright(block: &TextBlock) -> bool {
@@ -84,7 +86,13 @@ pub fn spacing(blocks: &[TextBlock], lines: &[TextLine], at: usize) -> Spacing {
     let before = above.and_then(|b| baselines(b, lines).last().and_then(|y| gap(y - first, leading(if rows.len() > 1 { block } else { b }, lines))));
     let after = below.and_then(|b| baselines(b, lines).first().and_then(|y| gap(last - y, leading(if b.rows.len() > 1 { b } else { block }, lines))));
     let multiple = (rows.len() > 1 && block.size > 0.0).then(|| (leading(block, lines) / block.size * 100.0).round() / 100.0);
-    Spacing { lines: multiple, before, after, justified: justified(block, lines) }
+    Spacing {
+        lines: multiple,
+        before,
+        after,
+        justified: justified(block, lines),
+        list: block.editor_text.split('\n').any(crate::nexus_list::is_item),
+    }
 }
 
 /// For each newline of the block's `editor_text`, what a wrap put there took the place of (a space,
@@ -108,36 +116,50 @@ fn joins(block: &TextBlock) -> Vec<Option<String>> {
 /// rows that only wrapped joined again, so that they wrap anew. Rows typed or split since end where
 /// they were ended.
 pub fn joined(block: &TextBlock, draft: &str) -> String {
+    let breaks = breaks(block, draft);
+    let mut out = String::with_capacity(draft.len());
+    for (i, row) in draft.split('\n').enumerate() {
+        match i.checked_sub(1).and_then(|b| breaks.get(b)).map(Option::as_ref) {
+            None => {}
+            // A space typed at the row's end is already there.
+            Some(Some(join)) if !(join == " " && out.ends_with([' ', '\n'])) => out.push_str(join),
+            Some(Some(_)) => {}
+            Some(None) => out.push('\n'),
+        }
+        out.push_str(row);
+    }
+    out
+}
+
+/// Where in `draft` its rows only wrapped: the places of those `\n`.
+pub fn wraps(block: &TextBlock, draft: &str) -> Vec<usize> {
+    draft.match_indices('\n').zip(breaks(block, draft)).filter(|(_, b)| b.is_some()).map(|((at, _), _)| at).collect()
+}
+
+/// For each newline of `draft`, what it took the place of when the row only wrapped ([`joins`]).
+fn breaks(block: &TextBlock, draft: &str) -> Vec<Option<String>> {
     let joins = joins(block);
     let old: Vec<&str> = block.editor_text.split('\n').collect();
     let new: Vec<&str> = draft.split('\n').collect();
     let same = old.len() == new.len();
     let head = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
     let tail = old.iter().rev().zip(new.iter().rev()).take_while(|(a, b)| a == b).count();
-    let mut out = String::with_capacity(draft.len());
-    for (i, row) in new.iter().enumerate() {
-        out.push_str(row);
-        if i + 1 == new.len() {
-            break;
-        }
+    let was = |i: usize| {
         // The row's place among the old ones: counted from the top above a change, and from the
         // end below it.
         let from_end = new.len() - i;
-        let was = if same || i < head {
+        if same || i < head {
             Some(i)
         } else if from_end <= tail + 1 {
             old.len().checked_sub(from_end)
         } else {
             None
-        };
-        match was.and_then(|w| joins.get(w)).and_then(Option::as_ref) {
-            // A space typed at the row's end is already there.
-            Some(join) if !(join == " " && row.ends_with(' ')) => out.push_str(join),
-            Some(_) => {}
-            None => out.push('\n'),
         }
-    }
-    out
+    };
+    // Enter at the end of a row: its old break is the one after the new row.
+    let again = |i: usize, w: usize| was(i.saturating_add(1)) == Some(w);
+    let place = |i: usize| was(i).filter(|w| i.saturating_add(2) >= new.len() || !again(i, *w));
+    (0..new.len().saturating_sub(1)).map(|i| place(i).and_then(|w| joins.get(w)).cloned().flatten()).collect()
 }
 
 /// Objects that stand side by side, and so move together.
@@ -244,11 +266,30 @@ fn shift(doc: &mut Document, page: usize, objects: &[EditableObject], down: f64)
     Ok(())
 }
 
+/// The width of paragraph `at` when `text` makes a list of it and none of its rows wrapped: its box
+/// is as wide as its widest row, which has to stay whole beside its mark where there is room.
+fn list_width(blocks: &[TextBlock], at: usize, text: &str, style: &BlockStyle, crop: [f64; 4]) -> Option<f64> {
+    let block = blocks.get(at).filter(|b| upright(b) && style.hanging)?;
+    let marks = |text: &str| text.split('\n').map(|row| crate::nexus_list::lead(row).chars().count()).max().unwrap_or(0);
+    let more = marks(text).saturating_sub(marks(&block.editor_text));
+    // A single line has the room up to the margin already.
+    if more == 0 || block.lines.len() == 1 || joins(block).iter().any(Option::is_some) {
+        return None;
+    }
+    // Digits, dots, bullets and spaces are all narrower than this.
+    let mark = more as f64 * 0.65 * style.size.unwrap_or(block.size);
+    let beside = |b: &&TextBlock| b.rect[0] >= block.rect[2] && b.rect[1] < block.rect[3] && block.rect[1] < b.rect[3];
+    let edge = blocks.iter().filter(beside).map(|b| b.rect[0]).fold(crop[2], f64::min) - block.size;
+    let own = block.rect[2] - block.rect[0];
+    let width = (own + mark).min(edge - block.rect[0]);
+    (width > own).then_some(width)
+}
+
 /// Rewrites paragraph `at` as [`rewrite_block`] does, with [`BlockStyle::space_before`] and
 /// [`BlockStyle::space_after`], and with what stands under it moved to keep its distance
 /// ([`BlockStyle::push`]). All or nothing.
 pub fn rewrite(doc: &mut Document, page: usize, at: usize, text: Option<&str>, style: &BlockStyle) -> Result<(), EditError> {
-    let plain = style.of_the_text();
+    let mut plain = style.of_the_text();
     let lines = text_lines(doc, page)?;
     let blocks = text_blocks(doc, page)?;
     let block =
@@ -259,11 +300,13 @@ pub fn rewrite(doc: &mut Document, page: usize, at: usize, text: Option<&str>, s
     }
     let asked = spaces.iter().any(Option::is_some);
     // Rows that only wrapped wrap anew, and are not ended by hand from now on.
-    let formatted = asked || style.line_spacing.is_some() || style.size.is_some();
+    let formatted = asked || style.line_spacing.is_some() || style.size.is_some() || style.hanging;
     let rows = text.filter(|_| formatted && style.ranges.is_empty() && style.sources.is_empty()).map(|t| joined(block, t));
     let unchanged =
         plain == BlockStyle::default() && text.is_none_or(|t| [&block.editor_text, &block.text, &block.reflow_text].iter().any(|own| *own == t));
     let text = rows.as_deref().or(text);
+    let crop = pdfcraft_model::pages(doc).get(page).map(|p| p.crop(doc)).ok_or(EditError::NoSuchPage(page))?;
+    plain.width = plain.width.or_else(|| list_width(&blocks, at, text?, style, crop));
     if !upright(block) || style.offset.is_some_and(|[_, dy]| dy != 0.0) {
         if asked {
             return Err(EditError::Invalid("the space around turned or moved text can't be set".into()));
@@ -282,7 +325,6 @@ pub fn rewrite(doc: &mut Document, page: usize, at: usize, text: Option<&str>, s
     let under = bands(block, at, &objects);
     let room = under.first().map_or(f64::INFINITY, |b| block.rect[1] - b.top);
     let needed = formatted || (grown > STEP && room - grown < -0.05 * block.size);
-    let crop = pdfcraft_model::pages(doc).get(page).map(|p| p.crop(doc)).ok_or(EditError::NoSuchPage(page))?;
     let rules = page_rules(doc, page).unwrap_or_default();
     let pushed = if needed { push(block, under, &rules, crop, down) } else { Push::Move(Vec::new()) };
     let moving = match pushed {

@@ -373,6 +373,20 @@ fn group_layout(lines: &[TextLine], mixed: bool, rules: &[[f64; 4]]) -> Vec<Text
         let Some(first) = row.first().and_then(|i| lines.get(*i)) else { continue };
         let (Some(rect), Some(frame)) = (row_rect(row, lines), frame_row_rect(row, lines)) else { continue };
         let joins = blocks.last().is_some_and(|block| {
+            // NexusOffice: a row this application wrote under another one of its paragraph says so,
+            // however wide the line spacing it was given, and also when it is a list's next item.
+            let above = blocks.last().and_then(|b| b.rows.last());
+            if mixed
+                && (first.soft_break || first.hard_break)
+                && let (Some(prev), Some(pr)) =
+                    (above.and_then(|r| r.first()).and_then(|i| lines.get(*i)), above.and_then(|r| frame_row_rect(r, lines)))
+            {
+                let gap = prev.frame_origin().1 - first.frame_origin().1;
+                let near = gap > first.size.min(prev.size) * 0.4 && gap < prev.size.max(first.size).max(1.0) * 8.0;
+                if same_plane(prev, first) && near && pr[0] < frame[2] && frame[0] < pr[2] {
+                    return true;
+                }
+            }
             // A bullet of its own opens a list item (#2564): such a row is a new paragraph, and
             // letting it join is what made an edit of the row above delete this item and the ones
             // after it.
@@ -387,19 +401,6 @@ fn group_layout(lines: &[TextLine], mixed: bool, rules: &[[f64; 4]]) -> Vec<Text
             }
             let gap = prev.frame_origin().1 - first.frame_origin().1;
             let tol = prev.size.max(first.size).max(1.0);
-            // NexusOffice: a row this application wrote under another one of its paragraph says so,
-            // however wide the line spacing it was given.
-            let written = first.soft_break || first.hard_break;
-            if mixed
-                && written
-                && same_plane(prev, first)
-                && gap > first.size.min(prev.size) * 0.4
-                && gap < tol * 8.0
-                && pr[0] < frame[2]
-                && frame[0] < pr[2]
-            {
-                return true;
-            }
             // The block opens with a list marker and this row sits further right: the item's text
             // is at a hanging indent, so the row it wrapped onto continues it (#2564). A row at
             // the block's own left edge is already covered by the match on `pr[0]`. Both boxes are
