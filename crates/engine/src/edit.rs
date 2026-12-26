@@ -528,7 +528,7 @@ pub enum Edit {
     },
     /// NexusOffice: a full font program installed on the user's machine, embeddable by its own
     /// permissions (OS/2.fsType), loaded so edited text keeps a subset's face
-    /// ([pdfcraft_edit::text::register_installed_font]).
+    /// ([pdfcraft_edit::register_installed_font]).
     RegisterInstalledFont {
         page: usize,
         bytes: Arc<Vec<u8>>,

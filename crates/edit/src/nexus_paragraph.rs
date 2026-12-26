@@ -264,7 +264,7 @@ pub fn rewrite(doc: &mut Document, page: usize, at: usize, text: Option<&str>, s
     let unchanged =
         plain == BlockStyle::default() && text.is_none_or(|t| [&block.editor_text, &block.text, &block.reflow_text].iter().any(|own| *own == t));
     let text = rows.as_deref().or(text);
-    if !upright(block) || style.offset.is_some() {
+    if !upright(block) || style.offset.is_some_and(|[_, dy]| dy != 0.0) {
         if asked {
             return Err(EditError::Invalid("the space around turned or moved text can't be set".into()));
         }
