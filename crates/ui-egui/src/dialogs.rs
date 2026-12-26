@@ -102,6 +102,7 @@ pub fn show(app: &mut PdfCraftApp, ctx: &egui::Context) {
     // NexusOffice: a window beside the document, under the dialogs.
     app.reveal_folder_result();
     crate::nexus_folder_search::show(app, ctx);
+    crate::nexus_number_files::show(app, ctx);
     dialogs(app, ctx);
     // Above Document Properties when Security's Unlock… asked for it; script prompts stay on top.
     unlock(app, ctx);

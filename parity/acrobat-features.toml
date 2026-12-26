@@ -2611,7 +2611,7 @@ status = "partial"
 commands = ["edit.bates", "edit.header_footer"]
 tools = ["doc_header_footer"]
 evidence = ["crates/edit/src/tests.rs::tokens_expand"]
-notes = "Bates ▸ Add opens Header & Footer with a Bates number; no multi-file batch yet"
+notes = "Bates ▸ Add opens Header & Footer with a Bates number; several files: edit.bates-multi-file"
 
 [[feature]]
 id = "edit.bates-multi-file"
@@ -2619,11 +2619,11 @@ title = "Bates numbering across multiple files"
 area = "C"
 tier = "P1"
 milestone = "M7"
-status = "partial"
-commands = []
+status = "shipped"
+commands = ["page.number_files"]
 tools = ["doc_bates_multi"]
-evidence = ["crates/automation/tests/it/automation.rs::bates_numbers_continue_across_files_and_report_preflight_and_permission_failures"]
-notes = "The headless batch tool allocates inclusive intervals in input order and reports per-file failures; it refuses existing output paths. Missing: a GUI batch dialog (Acrobat sets this up from Header & Footer ▸ Add Bates numbering with a file list), so it is reachable only through `doc_bates_multi`."
+evidence = ["crates/automation/tests/it/automation.rs::bates_numbers_continue_across_files_and_report_preflight_and_permission_failures", "crates/engine/src/nexus_number_files/tests.rs::the_numbers_run_on_from_file_to_file", "crates/ui-egui/src/nexus_number_files_tests.rs::files_are_numbered_in_the_order_shown"]
+notes = "Pages ▸ Number pages across files… (also from the numbering dialog): a list of files in order with the first and last number of each, prefix, suffix, first number, digits, position and size; copies go to a folder, nothing is replaced, and files that can't be numbered (password, signed, damaged) are named with the reason. Headless: `doc_bates_multi`, always at the bottom centre."
 
 [[feature]]
 id = "edit.bates-remove"

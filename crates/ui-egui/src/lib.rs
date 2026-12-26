@@ -44,6 +44,7 @@ mod nexus_button_row;
 pub mod nexus_errors;
 mod nexus_folder_search;
 mod nexus_installed_font;
+mod nexus_number_files;
 mod nexus_office_export;
 mod nexus_paragraph_ui;
 pub mod nexus_save_prompt;
