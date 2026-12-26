@@ -1426,7 +1426,7 @@ fn draw_stamp(context: &AppearanceContext<'_>, mut drawing: AppearanceDrawing) -
                 .get(b"PCStampText")
                 .and_then(Object::as_string)
                 .map(PdfString::to_text)
-                .filter(|t| !t.trim().is_empty() && t.chars().count() <= crate::MAX_STAMP_TEXT);
+                .filter(|t| !t.trim().is_empty() && t.chars().count() <= crate::StampKind::MAX_TEXT);
             return Some(turned(stamp(
                 said.as_deref().unwrap_or(kind.label()),
                 sign_here,
