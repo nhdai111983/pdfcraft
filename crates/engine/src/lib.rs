@@ -41,6 +41,7 @@ mod live_scripts;
 pub mod model3d;
 pub mod nexus;
 pub mod nexus_folder_search;
+pub mod nexus_number_files;
 mod object_clip;
 pub mod ocr;
 mod open;

@@ -479,6 +479,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, kind: M
     d.hf.font = crate::nexus_vi::default_family(d.hf.font);
     d.wm.font = crate::nexus_vi::default_family(d.wm.font);
     let mut browse = false;
+    let mut several = false;
     let verb = if d.replace { tl!("Update") } else { tl!("Add") };
     let title = match kind {
         MarkKind::HeaderFooter if d.bates => tl!("Bates numbering").to_string(),
@@ -578,6 +579,8 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, kind: M
                 ui.label(tl!("Start page number"));
                 ui.add(egui::DragValue::new(&mut d.hf.start_number).range(1..=999_999));
             });
+            // NexusOffice: the numbers of several files in one go.
+            several = d.bates && !cfg!(target_arch = "wasm32") && ui.button(tl!("Number pages across files…")).clicked();
             ui.add(widgets::checkbox(&mut d.hf.shrink, tl!("Shrink the page content to make room for the header and footer")));
         }
         MarkKind::Watermark => {
@@ -829,6 +832,10 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, kind: M
     }
     #[cfg(target_arch = "wasm32")]
     let _ = browse;
+    if several {
+        app.open_number_files();
+        cancel = true;
+    }
     (apply, cancel)
 }
 
