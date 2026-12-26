@@ -76,6 +76,21 @@ fn the_numbers_run_on_from_file_to_file() {
     assert!(before == after, "the files read are left as they were");
 }
 
+/// Whatever is typed is what is written, also what the numbers' own notation is made of.
+#[test]
+fn a_prefix_can_have_any_character() {
+    let dir = Dir::new("odd");
+    let files = [dir.pdf("a.pdf", 1)];
+    for odd in ["HS#", "<<1>>", "100%23 #", "a>>b<<", "%"] {
+        let numbering = Numbering { prefix: odd.into(), suffix: odd.into(), digits: 3, ..Default::default() };
+        assert_eq!(numbering.problem(), None, "{odd}");
+        let mut out = Vec::new();
+        run(&listed(&files, 5), &numbering, &dir.0.join("out"), &AtomicBool::new(false), &mut |_, r| out.push(r.unwrap()));
+        let want = format!("{odd}005{odd}");
+        assert!(texts(&out[0], &want).1.is_some(), "{want}: {:?}", texts(&out[0], &want).0);
+    }
+}
+
 #[test]
 fn nothing_that_exists_is_replaced() {
     let dir = Dir::new("keep");
@@ -127,10 +142,7 @@ fn a_cancelled_run_keeps_what_is_done() {
 #[test]
 fn settings_that_would_not_be_written_as_shown_are_refused() {
     let with = |prefix: &str| Numbering { prefix: prefix.into(), ..Default::default() }.problem();
-    assert_eq!(
-        (with("A#"), with("<<1>>"), with("a\nb")),
-        (Some(Unusable::Reserved('#')), Some(Unusable::Reserved('<')), Some(Unusable::Reserved('\n')))
-    );
+    assert_eq!(with("a\nb"), Some(Unusable::ControlCharacter));
     assert_eq!(with(&"a".repeat(MAX_AFFIX + 1)), Some(Unusable::TooLong));
     assert_eq!(with("\u{10FFFD}"), Some(Unusable::Undrawable('\u{10FFFD}')));
     assert_eq!(with("Hồ sơ số "), None);

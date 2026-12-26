@@ -386,7 +386,10 @@ pub fn expand(template: &str, page_number: u32, count: usize, bates: u64, cx: &C
                 // Bates Number#digits#start#prefix#suffix (start is applied by the caller).
                 let parts: Vec<&str> = t.split('#').collect();
                 let digits = parts.get(1).and_then(|d| d.parse::<usize>().ok()).unwrap_or(6).clamp(1, 15);
-                format!("{}{:0digits$}{}", parts.get(3).unwrap_or(&""), bates, parts.get(4).unwrap_or(&""))
+                // NexusOffice: `Bates Number~` has its prefix and suffix escaped ([`escape_affix`]).
+                let escaped = parts.first().is_some_and(|name| name.ends_with('~'));
+                let affix = |i: usize| parts.get(i).map(|a| if escaped { unescape_affix(a) } else { (*a).to_string() }).unwrap_or_default();
+                format!("{}{:0digits$}{}", affix(3), bates, affix(4))
             }
             _ => {
                 // Not a token: emit one `<` and retry, so a later token is still found.
@@ -400,6 +403,27 @@ pub fn expand(template: &str, page_number: u32, count: usize, bates: u64, cx: &C
     }
     out.push_str(rest);
     out
+}
+
+/// NexusOffice: the characters of a prefix or suffix that would end it, or the token, there, and
+/// how a `<<Bates Number~#…>>` token writes them.
+const AFFIX_ESCAPES: [(char, &str); 4] = [('%', "%25"), ('#', "%23"), ('<', "%3C"), ('>', "%3E")];
+
+/// NexusOffice: a prefix or suffix as a `<<Bates Number~#digits#start#prefix#suffix>>` token takes
+/// it, whatever characters it has.
+pub fn escape_affix(affix: &str) -> String {
+    affix.chars().fold(String::new(), |mut out, c| {
+        match AFFIX_ESCAPES.iter().find(|(plain, _)| *plain == c) {
+            Some((_, escaped)) => out.push_str(escaped),
+            None => out.push(c),
+        }
+        out
+    })
+}
+
+fn unescape_affix(affix: &str) -> String {
+    // The percent sign last, so what it starts isn't read as another escape.
+    AFFIX_ESCAPES.iter().rev().fold(affix.to_string(), |s, (plain, escaped)| s.replace(escaped, plain.encode_utf8(&mut [0; 4])))
 }
 
 /// The Bates start number in a template (`<<Bates Number#digits#start#…>>`), if any.

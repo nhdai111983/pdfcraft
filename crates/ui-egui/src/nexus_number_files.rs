@@ -11,7 +11,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 
-use egui::Color32;
 use pdfcraft_engine::nexus_number_files::{self as engine, Fault, MAX_DIGITS, MAX_FILES, MAX_START, Numbering, Span, Unusable};
 
 use crate::nexus_folder_search::fit_middle;
@@ -68,6 +67,9 @@ struct State {
     failed: Option<String>,
     /// More files were chosen than are numbered in one go.
     too_many: bool,
+    /// How high everything under the list was, so the list leaves room for just that and the
+    /// window keeps its size when a run ends with more to say.
+    below: f32,
     /// The egui pass that drew it last: two apps in one window draw it once.
     drawn: Option<u64>,
 }
@@ -88,6 +90,7 @@ impl State {
             ended: None,
             failed: None,
             too_many: false,
+            below: 240.0,
             drawn: None,
         }
     }
@@ -174,6 +177,7 @@ fn start(s: &mut State, ctx: &egui::Context, inline: bool) {
     let spans = s.spans();
     s.changed();
     s.failed = None;
+    s.below += 40.0;
     let ids: Vec<u64> = s.files.iter().zip(&spans).filter(|(_, span)| span.is_some()).map(|(f, _)| f.id).collect();
     let files: Vec<(PathBuf, Span)> = s.files.iter().zip(&spans).filter_map(|(f, span)| Some((f.path.clone(), (*span)?))).collect();
     let cancel = Arc::new(AtomicBool::new(false));
@@ -214,6 +218,9 @@ fn receive(s: &mut State) {
             Said::End(all) => {
                 s.job = None;
                 s.ended = Some(all);
+                // Room for what it says before it is drawn: measured short, it would stretch the
+                // window, which then stays so.
+                s.below += 160.0;
             }
         }
     }
@@ -239,6 +246,7 @@ enum Choice {
     Folder,
     Start,
     Cancel,
+    Close,
     Show(PathBuf),
 }
 
@@ -263,6 +271,7 @@ pub(crate) fn show(app: &mut PdfCraftApp, ctx: &egui::Context) {
         .default_size([width, height])
         .min_width(width.min(480.0))
         .min_height(height.min(440.0))
+        .max_height(area.height() - 24.0)
         .default_pos(area.center() - egui::vec2(width, height) / 2.0)
         .show(ctx, |ui| {
             widgets::begin_dialog(ui);
@@ -283,6 +292,7 @@ pub(crate) fn show(app: &mut PdfCraftApp, ctx: &egui::Context) {
         }
         Some(Choice::Add) => pick(app, true),
         Some(Choice::Folder) => pick(app, false),
+        Some(Choice::Close) => open = false,
         None => {}
     }
     if open {
@@ -342,11 +352,13 @@ fn name(path: &Path) -> String {
 fn body(ui: &mut egui::Ui, s: &mut State, t: &Tokens) -> Option<Choice> {
     let mut choice = None;
     let running = s.job.is_some();
+    let mut list_end = 0.0;
     ui.add_enabled_ui(!running, |ui| {
         list_buttons(ui, s, &mut choice);
-        // The settings and the state of things keep their room under the list.
-        let below = 240.0;
-        let height = (ui.available_height() - below).max(4.0 * ROW);
+        let height = (ui.available_height() - s.below).max(4.0 * ROW);
+        // Without the frame round the list, which counts as under it: left out, the window would
+        // grow by it on every frame.
+        list_end = ui.cursor().top() + height;
         list(ui, s, t, height);
         ui.add_space(8.0);
         settings(ui, s, t);
@@ -368,6 +380,11 @@ fn body(ui: &mut egui::Ui, s: &mut State, t: &Tokens) -> Option<Choice> {
     ui.separator();
     if let Some(chosen) = status(ui, s, t) {
         choice = Some(chosen);
+    }
+    let below = ui.min_rect().bottom() - list_end;
+    if (below - s.below).abs() > 0.5 {
+        s.below = below;
+        ui.ctx().request_repaint();
     }
     choice
 }
@@ -532,66 +549,79 @@ fn settings(ui: &mut egui::Ui, s: &mut State, t: &Tokens) {
                 Unusable::TooLong => {
                     crate::i18n::fmt(tl!("The prefix and the suffix can have {n} characters each"), &[("n", &engine::MAX_AFFIX.to_string())])
                 }
-                Unusable::Reserved(c) if c.is_control() => tl!("The prefix and the suffix are one line each").to_string(),
-                Unusable::Reserved(c) => crate::i18n::fmt(tl!("The prefix and the suffix can't have the character {c}"), &[("c", &c.to_string())]),
+                Unusable::ControlCharacter => tl!("The prefix and the suffix are one line each").to_string(),
                 Unusable::Undrawable(c) => crate::i18n::fmt(tl!("No font here can write the character {c}"), &[("c", &c.to_string())]),
             };
-            ui.colored_label(error(ui), line);
+            ui.colored_label(ui.visuals().error_fg_color, line);
         }
     }
 }
 
-fn error(ui: &egui::Ui) -> Color32 {
-    ui.visuals().error_fg_color
-}
-
-/// The run: its button, how far it is, and what became of each file it could not do.
+/// How far the run is, or how it ended with what became of each file it could not do, and under it
+/// the window's answers.
 fn status(ui: &mut egui::Ui, s: &State, t: &Tokens) -> Option<Choice> {
     let mut choice = None;
     if let Some(job) = &s.job {
-        ui.horizontal(|ui| {
+        let done = job.done.saturating_add(1).min(job.files);
+        ui.label(crate::i18n::fmt(tl!("Numbering… file {d} of {t}"), &[("d", &done.to_string()), ("t", &job.files.to_string())]));
+        let part = if job.files == 0 { 0.0 } else { job.done as f32 / job.files as f32 };
+        ui.add(egui::ProgressBar::new(part).desired_height(4.0));
+        ui.add_space(8.0);
+        crate::nexus_button_row::show(ui, false, |ui| {
             if widgets::pill_button(ui, tl!("Cancel"), false).clicked() {
                 choice = Some(Choice::Cancel);
             }
-            let done = job.done.saturating_add(1).min(job.files);
-            ui.label(crate::i18n::fmt(tl!("Numbering… file {d} of {t}"), &[("d", &done.to_string()), ("t", &job.files.to_string())]));
         });
-        let part = if job.files == 0 { 0.0 } else { job.done as f32 / job.files as f32 };
-        ui.add(egui::ProgressBar::new(part).desired_height(4.0));
         return choice;
     }
     let reading = s.files.iter().any(|f| f.pages.is_none());
-    let usable = s.files.iter().any(|f| matches!(f.pages, Some(Ok(_))));
-    let ready = usable && !reading && s.folder.is_some() && s.numbering.problem().is_none();
-    let written: Vec<&PathBuf> = s.files.iter().filter_map(|f| f.out.as_ref()?.as_ref().ok()).collect();
-    ui.horizontal(|ui| {
-        if ui.add_enabled_ui(ready, |ui| widgets::pill_button(ui, tl!("Number pages"), true)).inner.clicked() {
-            choice = Some(Choice::Start);
-        }
-        if let Some(first) = written.first()
-            && widgets::pill_button(ui, tl!("Open folder"), false).clicked()
-        {
-            choice = Some(Choice::Show((*first).clone()));
-        }
-        if reading {
+    if reading {
+        ui.horizontal(|ui| {
             ui.spinner();
             ui.label(tl!("Reading the files…"));
-        }
-    });
+        });
+    }
     if let Some(e) = &s.failed {
-        ui.colored_label(error(ui), crate::nexus_errors::say_once(e));
+        ui.colored_label(ui.visuals().error_fg_color, crate::nexus_errors::say_once(e));
     }
     if s.too_many {
         ui.label(crate::i18n::fmt(tl!("Only the first {n} files were added"), &[("n", &MAX_FILES.to_string())]));
     }
-    let Some(all) = s.ended else { return choice };
+    if let Some(all) = s.ended {
+        choice = ending(ui, s, t, all);
+    }
+    let usable = s.files.iter().any(|f| matches!(f.pages, Some(Ok(_))));
+    let ready = usable && !reading && s.folder.is_some() && s.numbering.problem().is_none();
+    ui.add_space(8.0);
+    crate::nexus_button_row::show(ui, false, |ui| {
+        if ui.add_enabled_ui(ready, |ui| widgets::pill_button(ui, tl!("Number pages"), true)).inner.clicked() {
+            choice = Some(Choice::Start);
+        }
+        if widgets::pill_button(ui, tl!("Close"), false).clicked() {
+            choice = Some(Choice::Close);
+        }
+    });
+    choice
+}
+
+/// What the last run did: `all` when it came to every file.
+fn ending(ui: &mut egui::Ui, s: &State, t: &Tokens, all: bool) -> Option<Choice> {
+    let mut choice = None;
+    let written: Vec<&PathBuf> = s.files.iter().filter_map(|f| f.out.as_ref()?.as_ref().ok()).collect();
     let mut line = count(written.len(), "{n} numbered copy was written.", "{n} numbered copies were written.");
     if !all {
         line = format!("{} {line}", tl!("Stopped before the end."));
     }
-    let said = ui.label(egui::RichText::new(line).font(theme::semibold(12.5)));
-    // The run ends away from the focus: said to a screen reader.
-    ui.ctx().accesskit_node_builder(said.id, |node| node.set_live(egui::accesskit::Live::Polite));
+    ui.horizontal(|ui| {
+        let said = ui.label(egui::RichText::new(line).font(theme::semibold(12.5)));
+        // The run ends away from the focus: said to a screen reader.
+        ui.ctx().accesskit_node_builder(said.id, |node| node.set_live(egui::accesskit::Live::Polite));
+        if let Some(first) = written.first()
+            && ui.button(tl!("Open folder")).clicked()
+        {
+            choice = Some(Choice::Show((*first).clone()));
+        }
+    });
     let refused: Vec<(&File, &Fault)> = s
         .files
         .iter()
@@ -600,16 +630,24 @@ fn status(ui: &mut egui::Ui, s: &State, t: &Tokens) -> Option<Choice> {
     if refused.is_empty() {
         return choice;
     }
-    ui.colored_label(error(ui), count(refused.len(), "{n} file could not be numbered:", "{n} files could not be numbered:"));
-    ui.spacing_mut().item_spacing.y = 0.0;
-    egui::ScrollArea::vertical().id_salt("number-refused").auto_shrink([false, false]).show_rows(ui, 20.0, refused.len(), |ui, range| {
-        for (f, fault) in refused.get(range).unwrap_or_default() {
-            let text = format!("{}: {}", name(&f.path), why(fault));
-            let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 20.0), egui::Sense::hover());
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text.as_str()));
-            widgets::paint_left(ui, rect.left_center(), &text, theme::regular(12.5), t.text, rect.width());
-            r.on_hover_text(text.as_str());
-        }
+    let title = count(refused.len(), "{n} file could not be numbered:", "{n} files could not be numbered:");
+    ui.colored_label(ui.visuals().error_fg_color, title);
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        egui::ScrollArea::vertical().id_salt("number-refused").auto_shrink([false, true]).max_height(80.0).show_rows(
+            ui,
+            20.0,
+            refused.len(),
+            |ui, range| {
+                for (f, fault) in refused.get(range).unwrap_or_default() {
+                    let text = format!("{}: {}", name(&f.path), why(fault));
+                    let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 20.0), egui::Sense::hover());
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text.as_str()));
+                    widgets::paint_left(ui, rect.left_center(), &text, theme::regular(12.5), t.text, rect.width());
+                    r.on_hover_text(text.as_str());
+                }
+            },
+        );
     });
     choice
 }

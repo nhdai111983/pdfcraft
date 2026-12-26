@@ -26,11 +26,12 @@ mod flow;
 mod layout;
 mod nexus_letterhead;
 mod nexus_numbers;
+mod nexus_watermark;
 
 pub(crate) use as_docx::hex;
 #[cfg(test)]
 use as_docx::{MAX_MEDIA, docx_table};
-pub use as_docx::{docx, docx_with_language};
+pub use as_docx::{docx, docx_with_language, docx_with_watermarks};
 pub(crate) use as_html::esc;
 #[cfg(test)]
 use as_html::{allowed, base64};
@@ -46,6 +47,7 @@ pub use layout::{Block, Cell, Image, Page, Table, table_count};
 #[cfg(test)]
 use layout::{LOOKUP_STEPS, MAX_COLS, body_size};
 pub(crate) use layout::{Run, flowing_paragraphs, reading_order, tables};
+pub use nexus_watermark::Watermark;
 
 /// Whether `text` opens like a list item: a bullet, "1." or "a)".
 pub fn starts_list_item(text: &str) -> bool {

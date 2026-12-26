@@ -51,9 +51,8 @@ impl Default for Numbering {
 pub enum Unusable {
     /// The prefix or suffix is longer than [`MAX_AFFIX`].
     TooLong,
-    /// The prefix or suffix has a character with a meaning in the numbers' own notation, or that
-    /// ends the line.
-    Reserved(char),
+    /// The prefix or suffix has a character that ends the line, or another control character.
+    ControlCharacter,
     /// No font at hand draws this character.
     Undrawable(char),
 }
@@ -70,8 +69,8 @@ impl Numbering {
             if affix.chars().count() > MAX_AFFIX {
                 return Some(Unusable::TooLong);
             }
-            if let Some(c) = affix.chars().find(|c| matches!(c, '#' | '<' | '>') || c.is_control()) {
-                return Some(Unusable::Reserved(c));
+            if affix.chars().any(char::is_control) {
+                return Some(Unusable::ControlCharacter);
             }
         }
         self.settings(1).first_undrawable().map(Unusable::Undrawable)
@@ -81,7 +80,8 @@ impl Numbering {
         let mut out = HeaderFooter { font: self.font, font_size: self.font_size, margins: [36.0; 4], ..HeaderFooter::default() };
         let digits = self.digits.clamp(1, MAX_DIGITS);
         if let Some(text) = out.text.get_mut(self.place) {
-            *text = format!("<<Bates Number#{digits}#{first}#{}#{}>>", self.prefix, self.suffix);
+            let [prefix, suffix] = [&self.prefix, &self.suffix].map(|a| pdfcraft_edit::escape_affix(a));
+            *text = format!("<<Bates Number~#{digits}#{first}#{prefix}#{suffix}>>");
         }
         out
     }
