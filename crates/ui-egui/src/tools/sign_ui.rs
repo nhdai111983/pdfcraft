@@ -557,11 +557,11 @@ impl PdfCraftApp {
             // the step stays pending, and is taken back if signing ends without a signature.
             let field = opts.field.clone();
             let pending = app.presign.take();
-            let signed = match app.session.sign(doc_id, &id, opts) {
+            let signed = match app.sign_and_stamp(doc_id, &id, opts) {
                 Ok(s) => s,
                 Err(e) => {
                     app.presign = pending;
-                    return Err(e.to_string());
+                    return Err(e);
                 }
             };
             if let Err(e) = crate::editing::write_atomically(&path.to_string_lossy(), signed.as_slice()) {

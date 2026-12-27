@@ -10,11 +10,15 @@
 mod drivers;
 #[cfg(not(target_arch = "wasm32"))]
 mod pkcs11;
+#[cfg(not(target_arch = "wasm32"))]
+mod timestamp;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use drivers::{Driver, known};
 #[cfg(not(target_arch = "wasm32"))]
 pub use pkcs11::{Listing, Unusable, list, open};
+#[cfg(not(target_arch = "wasm32"))]
+pub use timestamp::Server;
 
 /// How a token's identity is written in the list of digital IDs: `token:<fingerprint>|<driver>`.
 pub const PREFIX: &str = "token:";

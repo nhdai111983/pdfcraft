@@ -4955,6 +4955,7 @@ version = "0.21.1"
 dependencies = [
  "cryptoki",
  "pdfcraft-sign",
+ "ureq",
  "zeroize",
 ]
 
