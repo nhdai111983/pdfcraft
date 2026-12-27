@@ -5856,11 +5856,11 @@ title = "Pattern sets per locale"
 area = "G"
 tier = "P1"
 milestone = "M8"
-status = "planned"
+status = "shipped"
 commands = []
-tools = []
-evidence = []
-notes = ""
+tools = ["redact_mark"]
+evidence = ["crates/automation/tests/it/nexus_vn_patterns.rs::vietnamese_patterns_mark_dates_phones_identity_numbers_and_tax_codes"]
+notes = "Two sets: the U.S. and international patterns, and the Vietnamese ones (dates in words, phone numbers without separators, citizen identity numbers, tax codes). They are offered side by side rather than chosen by a locale."
 
 [[feature]]
 id = "protect.redact-partial-words"
@@ -6072,11 +6072,11 @@ title = "Block opening risky attachment types"
 area = "G"
 tier = "P1"
 milestone = "M12"
-status = "planned"
+status = "shipped"
 commands = []
 tools = []
-evidence = []
-notes = ""
+evidence = ["crates/ui-egui/tests/it/attachment_row.rs::double_clicking_a_pdf_attachment_opens_it_in_a_new_tab", "crates/ui-egui/tests/it/attachment_row.rs::double_clicking_another_attachment_saves_it"]
+notes = "Stricter than a list of blocked types: only an attachment whose bytes are a PDF opens, in a tab. Any other file, whatever its name, is offered to save and never handed to another program; on Windows the saved copy keeps the document's mark of the web. There is no list to edit, so no type can be allowed."
 
 [[feature]]
 id = "protect.url-access-control"
