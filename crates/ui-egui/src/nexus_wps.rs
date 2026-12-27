@@ -484,6 +484,8 @@ pub fn groups(tab: WpsTab) -> &'static [&'static [Item]] {
                 &[
                     small("page.number", "Number pages"),
                     small("page.crop", "Crop"),
+                    small("page.size", "Page size"),
+                    small("page.cut_margins", "Cut margins"),
                     small("bookmark.add", "New bookmark"),
                     small("bookmark.from_structure", "Bookmarks from structure"),
                 ],
@@ -2903,6 +2905,8 @@ pub(crate) mod tests {
         let said = |tab: WpsTab, id: &str| groups(tab).iter().flat_map(|g| g.iter()).find(|i| i.id == id).map(|i| tx(i.label));
         assert_eq!(said(WpsTab::Pages, "page.cut"), Some("Cắt để dán"));
         assert_eq!(said(WpsTab::Pages, "page.crop"), Some("Xén lề trang"));
+        assert_eq!(said(WpsTab::Pages, "page.size"), Some("Khổ trang"));
+        assert_eq!(said(WpsTab::Pages, "page.cut_margins"), Some("Cắt lề trắng"));
         assert_eq!(said(WpsTab::Edit, "page.crop"), Some("Xén lề trang"));
         assert_eq!(said(WpsTab::Protect, "redact.mark"), Some("Che nội dung"));
         assert_eq!(said(WpsTab::Protect, "redact.search"), Some("Tìm và che"));
