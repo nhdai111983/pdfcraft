@@ -75,7 +75,7 @@ const ROWS: &[(&str, &str)] = &[
     ("Less", "Ít hơn"),
     // The refusal of every form command, not only Flatten: Import data, Tab order, Properties.
     ("This document has no form fields to flatten", "Tài liệu này không có trường biểu mẫu nào"),
-    ("This document has no comments to flatten", "Tài liệu này không có bình luận nào"),
+    ("This document has no comments to flatten", "Tài liệu này không có nhận xét nào"),
     ("Print pages", "In trang"),
     ("Add 3D model", "Thêm mô hình 3D"),
     ("Automatically tag text", "Tự gắn thẻ cho chữ"),
@@ -185,7 +185,7 @@ const ROWS: &[(&str, &str)] = &[
     ("Background removal", "Làm trắng nền"),
     (
         "Cleans up the scanned pictures in place: recognized text, comments and links on the pages stay as they are.",
-        "Làm sạch ảnh quét ngay trên trang: chữ đã nhận dạng, bình luận và liên kết trên các trang được giữ nguyên.",
+        "Làm sạch ảnh quét ngay trên trang: chữ đã nhận dạng, nhận xét và liên kết trên các trang được giữ nguyên.",
     ),
     ("Close menu", "Đóng menu"),
     ("Custom scale", "Tỷ lệ tùy chỉnh"),
@@ -592,7 +592,7 @@ const ROWS: &[(&str, &str)] = &[
     ("too long for its table cell", "quá dài so với ô bảng"),
     ("{n} set smaller to fit its table cell", "{n} chỗ thu nhỏ chữ cho vừa ô bảng"),
     // Labels the click sweep of 2026-12-23 found in English (#59; #61 dropped them by mistake).
-    ("Has comments", "Có bình luận"),
+    ("Has comments", "Có nhận xét"),
     ("Has bookmarks", "Có dấu trang"),
     ("Has form fields", "Có trường biểu mẫu"),
     ("Has layers", "Có lớp"),
