@@ -59,6 +59,11 @@ pub enum Edit {
         which: PageBox,
         spec: BoxSpec,
     },
+    /// NexusOffice: put `pages` on another paper size, what they show moved with it.
+    ChangePageSize {
+        pages: Vec<usize>,
+        size: crate::nexus_page_size::PageSize,
+    },
     /// Set or remove the page transition and display time of pages (ISO 32000-2 §12.4.4),
     /// Organize ▸ Page Transitions.
     SetTransition {

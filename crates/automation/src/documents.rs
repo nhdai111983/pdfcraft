@@ -532,6 +532,12 @@ impl Automation {
 
     pub(crate) fn apply(&mut self, a: &Args, mut edit: Edit) -> Result<Value> {
         let id = self.doc(a)?.id;
+        // `page_set_box` with a paper, or for the white margins.
+        if let Edit::SetPageBox { pages, .. } = &edit
+            && let Some(own) = self.nexus_page_size(a, pages)?
+        {
+            edit = own;
+        }
         // `text_edit`'s space around the paragraph, and what stands under it.
         if let Edit::EditTextBlock { page, block, text, style } = &mut edit {
             style.space_before = a.opt_num("space_before")?;

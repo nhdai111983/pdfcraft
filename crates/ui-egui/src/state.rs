@@ -123,6 +123,8 @@ pub enum Dialog {
     BookmarksFromTextStyles,
     /// Set Page Boxes (crop, trim, bleed, art, media).
     PageBoxes,
+    /// NexusOffice: change the page size (`false`), or cut white margins (`true`).
+    PageSize(bool),
     /// Add / Update Header and Footer, Watermark, Background.
     Marks(pdfcraft_engine::MarkKind),
     /// Export a PDF ▸ Image / Text.

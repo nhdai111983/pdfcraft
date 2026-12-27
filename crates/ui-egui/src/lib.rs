@@ -49,6 +49,7 @@ mod nexus_icons;
 mod nexus_installed_font;
 mod nexus_number_files;
 mod nexus_office_export;
+mod nexus_page_size;
 mod nexus_paragraph_ui;
 pub mod nexus_save_prompt;
 #[cfg(test)]
@@ -830,6 +831,7 @@ pub struct PdfCraftApp {
     pub text_style_draft: bookmark_styles_ui::TextStyleDraft,
     /// Set Page Boxes dialog state.
     pub boxes_draft: pageboxes::BoxesDraft,
+    page_size: nexus_page_size::Draft,
     /// Header & footer / watermark / background dialog state.
     pub marks_draft: marks_ui::MarksDraft,
     /// The Update dialogs' preview page without the marks they replace.

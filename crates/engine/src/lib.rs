@@ -43,6 +43,7 @@ pub mod nexus;
 mod nexus_align;
 pub mod nexus_folder_search;
 pub mod nexus_number_files;
+pub mod nexus_page_size;
 pub use nexus_align::{Arrange, Arranged};
 mod object_clip;
 pub mod ocr;

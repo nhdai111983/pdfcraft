@@ -20,6 +20,7 @@ mod model_3d;
 mod model_render;
 mod nexus_folder_find;
 mod nexus_ocr_languages;
+mod nexus_page_size;
 mod nexus_redact_leftovers;
 mod nexus_replace_stand_in;
 mod nexus_vn_patterns;
