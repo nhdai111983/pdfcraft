@@ -233,6 +233,7 @@ impl PdfCraftApp {
             sign_draft: None,
             presign: None,
             digital_ids: Vec::new(),
+            timestamp: Default::default(),
             sig_expanded: Vec::new(),
             a11y_options: a11y_ui::A11yOptions::default(),
             ocr_draft: ocr_ui::OcrDraft::default(),

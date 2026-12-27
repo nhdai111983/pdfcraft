@@ -55,6 +55,7 @@ pub mod nexus_save_prompt;
 #[cfg(test)]
 mod nexus_save_prompt_tests;
 mod nexus_search;
+mod nexus_timestamp;
 mod nexus_title;
 mod nexus_token;
 mod nexus_vi;
@@ -637,6 +638,8 @@ pub struct PdfCraftApp {
     pub(crate) presign: Option<(DocId, usize)>,
     /// Digital ID files the user has created or added.
     pub digital_ids: Vec<DigitalIdEntry>,
+    /// NexusOffice: whether signatures get a timestamp, and from which server.
+    pub timestamp: nexus_timestamp::Choice,
     /// Signatures panel: expanded entries (field names).
     pub sig_expanded: Vec<String>,
     /// Accessibility Checker: options, the last check, and rules skipped by hand.

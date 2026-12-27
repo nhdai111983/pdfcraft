@@ -6364,11 +6364,11 @@ title = "Configure timestamp servers"
 area = "H"
 tier = "P1"
 milestone = "M9"
-status = "planned"
+status = "partial"
 commands = []
 tools = []
-evidence = []
-notes = ""
+evidence = ["crates/ui-egui/src/nexus_timestamp.rs::a_signature_gets_the_servers_timestamp_and_the_choice_is_kept"]
+notes = "Sign with a Digital ID ▸ Add a timestamp: one server at a time, by address or from two public ones; the choice is kept. Missing: a list of servers, servers that ask for a password, automation tool."
 
 [[feature]]
 id = "sign.pades-bt"
@@ -6380,7 +6380,7 @@ status = "partial"
 commands = []
 tools = []
 evidence = ["crates/sign/tests/it/pdf.rs::signing_with_a_timestamp_embeds_a_verified_rfc3161_token"]
-notes = "Sign with an embedded RFC 3161 token (sign_with_timestamp): imprint and TSA signature verified at signing and validation time, trusted time reported. Missing: timestamp-server configuration and a fetcher (transport is caller-injected), the standalone document timestamp, automation tool."
+notes = "Sign with an embedded RFC 3161 token (sign_with_timestamp): imprint and TSA signature verified at signing and validation time, trusted time reported. The Sign dialog asks an RFC 3161 server over HTTP. Missing: automation tool."
 
 [[feature]]
 id = "sign.ltv"

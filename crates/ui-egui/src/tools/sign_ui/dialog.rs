@@ -506,6 +506,8 @@ fn sign_as(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
         ui.end_row();
     });
     ui.add_space(6.0);
+    app.timestamp.ui(ui, t.text_muted);
+    ui.add_space(6.0);
     error(ui, &d.error);
     ui.horizontal(|ui| {
         crate::nexus_button_row::show(ui, false, |ui| {

@@ -18,3 +18,5 @@ zeroize.workspace = true
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # Safe wrapper of the PKCS #11 C interface (Apache-2.0).
 cryptoki = "0.12.1"
+# Timestamp servers. The features craft-update takes: certificates come from the system, not a bundle.
+ureq = { version = "3.5", default-features = false, features = ["rustls-no-provider", "_ring", "platform-verifier"] }

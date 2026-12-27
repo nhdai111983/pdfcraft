@@ -442,6 +442,9 @@ pub const EXACT: &[(&str, &str)] = &[
     ("the token doesn't hold the private key of this certificate", "token không có khóa riêng của chứng thư này"),
     ("the token doesn't say which of its keys belongs to this certificate", "token không cho biết khóa nào thuộc về chứng thư này"),
     ("the token can't sign with this hash", "token không ký được với kiểu băm này"),
+    // timestamp servers (`pdfcraft_nexus_token`)
+    ("the timestamp server's address must start with http:// or https://", "địa chỉ máy chủ dấu thời gian phải bắt đầu bằng http:// hoặc https://"),
+    ("this address isn't a timestamp server", "địa chỉ này không phải máy chủ dấu thời gian"),
     // signing with the Windows certificate store (`pdfcraft_sign::windows`)
     ("it has no private key in the store", "chứng thư không có khóa riêng trong kho"),
     (
@@ -561,6 +564,14 @@ pub const PATTERNS: &[Pattern] = &[
     p("the token's key couldn't be found: {e}", "không tìm được khóa trên token: {e}", "nexus-token/src/pkcs11.rs"),
     p("the token didn't sign: {e}", "token không ký: {e}", "nexus-token/src/pkcs11.rs"),
     p("the token answered {detail}", "token báo lỗi (chi tiết: {detail})", "nexus-token/src/pkcs11.rs"),
+    // Timestamp servers.
+    p(
+        "the timestamp server didn't answer: {e}",
+        "máy chủ dấu thời gian không trả lời; kiểm tra mạng, hoặc bỏ chọn dấu thời gian (chi tiết: {e})",
+        "nexus-token/src/timestamp.rs",
+    ),
+    p("the timestamp server refused with code {status}", "máy chủ dấu thời gian từ chối, mã {status}", "nexus-token/src/timestamp.rs"),
+    p("the timestamp server's answer broke off: {e}", "máy chủ dấu thời gian trả lời dở dang (chi tiết: {e})", "nexus-token/src/timestamp.rs"),
     // Signing with the Windows certificate store (`pdfcraft_sign::windows`) and its errors.
     p(
         "the Windows certificate store key couldn't be opened for signing (is the smart card or token connected?): {e}",
@@ -819,6 +830,7 @@ mod tests {
         ("platform/src/staging.rs", include_str!("../../platform/src/staging.rs")),
         ("sign/src/windows.rs", include_str!("../../sign/src/windows.rs")),
         ("nexus-token/src/pkcs11.rs", include_str!("../../nexus-token/src/pkcs11.rs")),
+        ("nexus-token/src/timestamp.rs", include_str!("../../nexus-token/src/timestamp.rs")),
         ("sign/src/lib.rs", include_str!("../../sign/src/lib.rs")),
         ("print/src/spool.rs", include_str!("../../print/src/spool.rs")),
         ("print/src/sheets.rs", include_str!("../../print/src/sheets.rs")),
