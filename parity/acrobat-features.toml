@@ -3247,11 +3247,11 @@ title = "Remove white margins"
 area = "D"
 tier = "P2"
 milestone = "M4"
-status = "planned"
-commands = []
-tools = []
-evidence = []
-notes = ""
+status = "shipped"
+commands = ["page.cut_margins"]
+tools = ["page_set_box"]
+evidence = ["crates/engine/src/nexus_page_size/tests.rs::white_margins_go_and_the_text_stays", "crates/ui-egui/src/nexus_page_size.rs::margins_are_cut_when_the_pages_were_looked_at", "crates/automation/tests/it/nexus_page_size.rs::white_margins_are_cut_and_more_is_left_when_asked"]
+notes = "Each chosen page is cropped to what is drawn on it, with a margin of one's choice left. The crop box alone changes, so Set Page Boxes brings the margins back. Blank pages stay as they are."
 
 [[feature]]
 id = "organize.change-page-size"
@@ -3259,11 +3259,11 @@ title = "Change page size"
 area = "D"
 tier = "P2"
 milestone = "M11"
-status = "planned"
-commands = []
-tools = []
-evidence = []
-notes = ""
+status = "shipped"
+commands = ["page.size"]
+tools = ["page_set_box"]
+evidence = ["crates/engine/src/nexus_page_size/tests.rs::a_page_moves_to_the_new_paper_with_what_it_shows", "crates/engine/src/nexus_page_size/tests.rs::comments_and_destinations_move_with_the_page", "crates/ui-egui/src/nexus_page_size.rs::the_chosen_pages_go_on_the_chosen_paper", "crates/automation/tests/it/nexus_page_size.rs::pages_go_on_another_paper_and_back"]
+notes = "A3, A4, A5, B5, Letter, Legal, Tabloid or a size of one's own, for all, the current or a range of pages. The content is scaled to fit or kept at its size in the middle; comments, links, form fields and destinations move along; wide pages get the paper turned."
 
 [[feature]]
 id = "organize.page-transitions"

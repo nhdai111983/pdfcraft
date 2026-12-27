@@ -431,6 +431,7 @@ pub fn groups(tab: WpsTab) -> &'static [&'static [Item]] {
                 ],
                 &[small("edit.links_from_urls", "Links from URLs"), small("edit.remove_links", "Remove links")],
                 &[big("page.crop", "Crop"), small("page.number", "Number pages"), small("page.boxes", "Page boxes")],
+                &[big("page.size", "Page size"), small("page.cut_margins", "Cut margins")],
                 &[small("file.properties", "Properties"), small("file.word_count", "Word count")],
             ];
             G

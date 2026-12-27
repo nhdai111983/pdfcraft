@@ -167,6 +167,7 @@ fn dialogs(app: &mut PdfCraftApp, ctx: &egui::Context) {
             Dialog::Preferences => PREFERENCES_WIDTH,
             Dialog::About => 820.0,
             Dialog::PinTool => 540.0,
+            Dialog::PageSize(_) => 400.0,
             _ => 520.0,
         });
         if dialog_body(ui, app, dialog, &mut req) {
@@ -494,6 +495,10 @@ fn dialog_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, dialog: Dialog, req: &m
             req.apply = go;
             req.boxes_now = req.apply;
             req.close = req.apply || cancel;
+            return false;
+        }
+        Dialog::PageSize(margins) => {
+            req.close = crate::nexus_page_size::body(ui, app, margins);
             return false;
         }
         Dialog::Protect => {

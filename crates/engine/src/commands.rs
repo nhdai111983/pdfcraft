@@ -433,6 +433,9 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("page.extract", "Extract pages…", PAGES, None, PageExtraction, "file-output"),
     c("page.split", "Split document…", PAGES, None, PageExtraction, "scissors"),
     c("page.number", "Number pages…", PAGES, None, Assembly, "hash"),
+    // NexusOffice: another paper size, and what is white round the text.
+    c("page.size", "Change page size…", PAGES, None, Assembly, "maximize-2"),
+    c("page.cut_margins", "Cut white margins…", PAGES, None, Assembly, "crop"),
     // NexusOffice: numbers that run on through several files, onto copies of them.
     c("page.number_files", "Number pages across files…", PAGES, None, Nothing, "hash"),
     c("prepress.marks", "Add printer marks…", None, None, Modification, "ruler"),

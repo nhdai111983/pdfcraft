@@ -1217,7 +1217,7 @@ pub fn tools() -> Vec<ToolDef> {
         t(
             "page_set_box",
             "Set page boxes / crop",
-            "Set a page box (crop by default; also trim, bleed, art, media) on pages: either margins in points from the media box [left, bottom, right, top], or an absolute rect in points from the top-left of the displayed page. Omit both to reset the box to its default. Undoable.",
+            "Set a page box (crop by default; also trim, bleed, art, media) on pages: either margins in points from the media box [left, bottom, right, top], or an absolute rect in points from the top-left of the displayed page. Omit both to reset the box to its default. paper instead puts the pages on another size (a name, or [width, height] in points) with their content, comments, links and fields moved along: scaled to fit unless fit is false, the paper turned for wide pages unless turn is false. white_margins: true crops each page to what is on it, keeping keep points of white round it. Undoable.",
         )
         .cmd("page.boxes")
         .with(schema(
@@ -1227,6 +1227,11 @@ pub fn tools() -> Vec<ToolDef> {
                 "box": { "type": "string", "enum": ["crop", "trim", "bleed", "art", "media"] },
                 "margins": { "type": "array", "items": { "type": "number", "minimum": 0 }, "minItems": 4, "maxItems": 4 },
                 "rect": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+                "paper": { "description": "A3, A4, A5, B5, Letter, Legal or Tabloid, or [width, height] in points" },
+                "fit": { "type": "boolean" },
+                "turn": { "type": "boolean" },
+                "white_margins": { "type": "boolean" },
+                "keep": { "type": "number", "minimum": 0 },
             }),
             &["doc"],
         )),
