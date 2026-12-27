@@ -1,0 +1,20 @@
+[package]
+name = "pdfcraft-nexus-token"
+description = "NexusOffice: signing with a USB token or smart card through its PKCS #11 driver"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+pdfcraft-sign = { workspace = true }
+zeroize.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Safe wrapper of the PKCS #11 C interface (Apache-2.0).
+cryptoki = "0.12.1"

@@ -6172,11 +6172,11 @@ title = "Sign with PKCS#11 tokens and smart cards"
 area = "H"
 tier = "P1"
 milestone = "M9"
-status = "planned"
+status = "partial"
 commands = []
 tools = []
-evidence = []
-notes = ""
+evidence = ["crates/nexus-token/tests/softhsm.rs::a_token_lists_signs_and_refuses", "crates/ui-egui/src/nexus_token.rs::a_document_is_signed_with_a_token"]
+notes = "Sign with a Digital ID, Use a Digital ID on a USB token: the token's driver is found by its maker's file name or chosen, its certificates are listed without a PIN, and the PIN is asked for each signature, tried once and never kept. RSA (hashed by the token, or DigestInfo when it can't) and ECDSA P-256 and P-384. Tested with SoftHSM 2 (crates/nexus-token/tests/softhsm.sh); OpenSSL and Poppler accept the signatures. Partial: no real token has been tried, and there is no headless tool."
 
 [[feature]]
 id = "sign.self-signed-id"

@@ -59,6 +59,8 @@ pub const KEY_ALGORITHMS: [(&str, &str); 4] =
 pub struct NewIdDraft {
     /// `true`: create a self-signed ID; `false`: use an ID from a file.
     pub create: bool,
+    /// NexusOffice: a digital ID on a USB token instead.
+    pub token: crate::nexus_token::Draft,
     pub name: String,
     pub unit: String,
     pub organization: String,
@@ -76,6 +78,7 @@ impl Default for NewIdDraft {
     fn default() -> Self {
         Self {
             create: true,
+            token: crate::nexus_token::Draft::default(),
             name: String::new(),
             unit: String::new(),
             organization: String::new(),
@@ -509,6 +512,8 @@ impl PdfCraftApp {
             keychain_id(&entry.path)?
         } else if entry.path.starts_with("windows:") {
             windows_id(&entry.path)?
+        } else if crate::nexus_token::is_token(&entry.path) {
+            crate::nexus_token::open(&entry.path, &d.password)?
         } else {
             let bytes = std::fs::read(&entry.path).map_err(|e| format!("{}: {e}", entry.path))?;
             sign::pkcs12::open(&bytes, &d.password).map_err(|e| match e {
