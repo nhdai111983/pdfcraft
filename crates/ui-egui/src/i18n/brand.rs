@@ -30,7 +30,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, OnceLock};
 
 /// Upstream name → the name NexusOffice shows, in the order they are replaced.
-const NAMES: [(&str, &str); 2] = [("PdfCraft", "Nexus PDF"), ("ArtCraft", "Nexus Offices")];
+///
+/// The last two are a word, not a name: craft-i18n's Vietnamese says both "bình luận" and "nhận
+/// xét" for a comment, and the other Nexus editors say "nhận xét". No other language has either.
+const NAMES: [(&str, &str); 4] = [("PdfCraft", "Nexus PDF"), ("ArtCraft", "Nexus Offices"), ("Bình luận", "Nhận xét"), ("bình luận", "nhận xét")];
 
 pub(super) fn names_upstream(s: &str) -> bool {
     NAMES.iter().any(|(from, _)| s.contains(from))
@@ -207,6 +210,19 @@ mod tests {
         assert!(matches!(brand("Giới thiệu"), Cow::Borrowed("Giới thiệu")));
         // Identifiers and variables keep upstream's spelling.
         assert!(matches!(brand("pdfcraft:open PDFCRAFT_MODELS pdfcraft-cli"), Cow::Borrowed(_)));
+    }
+
+    /// One Vietnamese word for a comment, whichever row a label comes from.
+    #[test]
+    fn a_comment_has_one_vietnamese_name() {
+        if !super::super::needs_catalogs() {
+            return;
+        }
+        let vi = Lang::from_code("vi").expect("Vietnamese");
+        for key in ["Comments", "Add comment", "Copy comment", "Delete comment", "Has comments", "Comments panel"] {
+            let shown = tr(vi, key).to_lowercase();
+            assert!(shown.contains("nhận xét") && !shown.contains("bình luận"), "{key} → {shown}");
+        }
     }
 
     /// Lookups brand in every language, English included, and still fall back to the label.
