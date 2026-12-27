@@ -535,7 +535,13 @@ fn sign_as(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
                 return true;
             }
             Err(e) => {
+                let ids = &app.digital_ids;
                 if let Some(d) = app.sign_draft.as_mut() {
+                    // A failed signing on a token clears the PIN, so pressing Sign again does not
+                    // spend another of the few tries the token allows before it locks.
+                    if d.selected.and_then(|i| ids.get(i)).is_some_and(|id| crate::nexus_token::is_token(&id.path)) {
+                        zeroize::Zeroize::zeroize(&mut d.password);
+                    }
                     d.error = Some(e);
                 }
             }
