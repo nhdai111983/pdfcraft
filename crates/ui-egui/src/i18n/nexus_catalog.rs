@@ -53,6 +53,20 @@ const ROWS: &[(&str, &str)] = &[
     ("The Windows store's digital IDs couldn't be listed: {e}", "Không thể liệt kê các chứng thư số của kho Windows: {e}"),
     ("There is no folder to save the digital ID in.", "Không có thư mục nào để lưu chứng thư số."),
     ("Use a Digital ID from a file", "Dùng chứng thư số từ một tệp"),
+    ("Use a Digital ID on a USB token", "Dùng chứng thư số trên USB Token"),
+    ("Token driver", "Trình điều khiển token"),
+    ("None found", "Không tìm thấy"),
+    (
+        "Plug the token in first. The driver comes with the token's own program; choose only a file its maker gave you, since it runs inside this app.",
+        "Cắm token trước. Trình điều khiển đi kèm phần mềm của token; chỉ chọn tệp do nhà cung cấp token đưa, vì tệp đó chạy ngay trong ứng dụng này.",
+    ),
+    ("USB token  ·  ", "USB Token  ·  "),
+    ("Token PIN", "Mã PIN của token"),
+    ("A few wrong PINs lock the token. The PIN is not kept.", "Nhập sai mã PIN vài lần thì token bị khóa. Mã PIN không được lưu lại."),
+    ("Choose the token's driver.", "Chọn trình điều khiển của token."),
+    ("There is no certificate for signing on this token.", "Token này không có chứng thư nào dùng để ký."),
+    ("A USB token can't be used in the browser.", "Không dùng được USB Token trong trình duyệt."),
+    ("this digital ID can't be read", "không đọc được chứng thư số này"),
     // QC 2026-12-23. Redaction is "che" (to cover) everywhere, as the strip's "Tìm và che" says:
     // craft-i18n's "Xóa nội dung nhạy cảm" and "đánh dấu xóa" read as deleting.
     ("Redact", "Che nội dung"),

@@ -23,6 +23,8 @@ craft-quit = { workspace = true, features = ["egui"] }
 pdfcraft-fonts = { workspace = true }
 pdfcraft-collate = { workspace = true }
 pdfcraft-engine = { workspace = true }
+# NexusOffice: digital IDs on USB tokens.
+pdfcraft-nexus-token = { workspace = true }
 pdfcraft-cos = { workspace = true }
 pdfcraft-content = { workspace = true }
 pdfcraft-ocr = { workspace = true }

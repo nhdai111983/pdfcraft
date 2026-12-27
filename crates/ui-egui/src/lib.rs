@@ -56,6 +56,7 @@ pub mod nexus_save_prompt;
 mod nexus_save_prompt_tests;
 mod nexus_search;
 mod nexus_title;
+mod nexus_token;
 mod nexus_vi;
 pub mod nexus_wps;
 mod nexus_zoom;

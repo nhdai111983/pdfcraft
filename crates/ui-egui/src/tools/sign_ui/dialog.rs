@@ -65,6 +65,8 @@ fn choose(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
                 tl!("Keychain  ·  ").to_string()
             } else if e.path.starts_with("windows:") {
                 tl!("Windows store  ·  ").to_string()
+            } else if crate::nexus_token::is_token(&e.path) {
+                tl!("USB token  ·  ").to_string()
             } else {
                 String::new()
             };
@@ -148,11 +150,12 @@ fn configure(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
     // Browse… is desktop-only.
     #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
     let mut browse = false;
-    widgets::radio_value(ui, &mut d.new_id.create, false, tl!("Use a Digital ID from a file"));
-    widgets::radio_value(ui, &mut d.new_id.create, true, tl!("Create a new Digital ID (self-signed, saved to a password-protected file)"));
+    crate::nexus_token::ways(ui, &mut d.new_id.create, &mut d.new_id.token);
     ui.add_space(8.0);
     let n = &mut d.new_id;
-    if n.create {
+    if n.token.on {
+        browse = n.token.ui(ui, t.text_muted);
+    } else if n.create {
         egui::Grid::new("new-id").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
             for (label, value) in [
                 (tl!("Name"), &mut n.name),
@@ -173,12 +176,17 @@ fn configure(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
             )
             .labelled_by(l.id);
             ui.end_row();
-            ui.label(tl!("Key Algorithm"));
-            craft_ui::ComboBox::from_id_salt("key-alg").icon(crate::nexus_combo::chevron).selected_text(KEY_ALGORITHMS[n.key].0).show_ui(ui, |ui| {
-                for (i, (label, _)) in KEY_ALGORITHMS.iter().enumerate() {
-                    ui.selectable_value(&mut n.key, i, *label);
-                }
-            });
+            let l = ui.label(tl!("Key Algorithm"));
+            craft_ui::ComboBox::from_id_salt("key-alg")
+                .icon(crate::nexus_combo::chevron)
+                .selected_text(KEY_ALGORITHMS[n.key].0)
+                .show_ui(ui, |ui| {
+                    for (i, (label, _)) in KEY_ALGORITHMS.iter().enumerate() {
+                        ui.selectable_value(&mut n.key, i, *label);
+                    }
+                })
+                .response
+                .labelled_by(l.id);
             ui.end_row();
             let l = ui.label(tl!("Password"));
             ui.add(crate::widgets::line(&mut n.password).password(true).desired_width(200.0)).labelled_by(l.id);
@@ -227,7 +235,14 @@ fn configure(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
     });
     if go {
         let create = app.sign_draft.as_ref().is_some_and(|d| d.new_id.create);
-        let result = if create { app.create_digital_id() } else { app.import_digital_id() };
+        let token = app.sign_draft.as_ref().is_some_and(|d| d.new_id.token.on);
+        let result = if token {
+            app.import_token_ids()
+        } else if create {
+            app.create_digital_id()
+        } else {
+            app.import_digital_id()
+        };
         let Some(d) = app.sign_draft.as_mut() else { return true };
         match result {
             Ok(i) => {
@@ -242,14 +257,24 @@ fn configure(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
     // The picker answers on a later frame, into the draft if the same dialog is still open.
     #[cfg(not(target_arch = "wasm32"))]
     if browse {
-        let dialog = rfd::AsyncFileDialog::new().add_filter_any_case(tl!("Digital ID"), &["p12", "pfx"]);
+        let token = app.sign_draft.as_ref().is_some_and(|d| d.new_id.token.on);
+        let dialog = if token {
+            rfd::AsyncFileDialog::new().add_filter_any_case(tl!("Token driver"), &[std::env::consts::DLL_EXTENSION])
+        } else {
+            rfd::AsyncFileDialog::new().add_filter_any_case(tl!("Digital ID"), &["p12", "pfx"])
+        };
         let epoch = app.dialog_epoch();
         app.ask_one(crate::pickers::Ask::File(dialog), None, move |app, p| {
             // Not one closed meanwhile, or opened again since.
             if app.dialog_epoch() == epoch
                 && let Some(d) = app.sign_draft.as_mut()
             {
-                d.new_id.file = p.to_string_lossy().into_owned();
+                let picked = p.to_string_lossy().into_owned();
+                if token {
+                    d.new_id.token.driver = picked;
+                } else {
+                    d.new_id.file = picked;
+                }
             }
         });
     }
@@ -466,10 +491,16 @@ fn sign_as(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
                 .color(t.text_muted),
             );
         } else {
-            let l = ui.label(tl!("Digital ID password"));
+            let on_token = crate::nexus_token::is_token(&entry.path);
+            let l = ui.label(if on_token { tl!("Token PIN") } else { tl!("Digital ID password") });
             let r = ui.add(crate::widgets::line(&mut d.password).password(true).desired_width(200.0)).labelled_by(l.id);
             if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 go = true;
+            }
+            if on_token {
+                ui.end_row();
+                ui.label("");
+                crate::nexus_token::pin_note(ui, t.text_muted);
             }
         }
         ui.end_row();

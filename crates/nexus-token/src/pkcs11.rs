@@ -86,8 +86,11 @@ fn der_of(session: &Session, object: ObjectHandle, what: AttributeType) -> Optio
     })
 }
 
-/// Each X.509 certificate on the token in `slot`: its bytes and its `CKA_ID`.
-fn certificates(session: &Session) -> Result<Vec<(Vec<u8>, Vec<u8>)>, SignError> {
+/// A certificate's bytes and its `CKA_ID`, which its private key shares.
+type Held = (Vec<u8>, Vec<u8>);
+
+/// Each X.509 certificate on the token `session` is open to.
+fn certificates(session: &Session) -> Result<Vec<Held>, SignError> {
     let wanted = [Attribute::Class(ObjectClass::CERTIFICATE), Attribute::CertificateType(CertificateType::X_509)];
     let found = session.find_objects(&wanted).map_err(|e| fail(format!("the token couldn't be read: {}", describe(&e))))?;
     Ok(found

@@ -422,6 +422,26 @@ pub const EXACT: &[(&str, &str)] = &[
     ("the page grid does not fit on the paper", "lưới trang không vừa khổ giấy"),
     ("the overlap is larger than the tile", "phần chồng mép lớn hơn mảnh in"),
     ("the poster would need more than 1024 sheets", "áp phích sẽ cần hơn 1024 tờ"),
+    // signing with a USB token (`pdfcraft_nexus_token`)
+    (
+        "the token's driver couldn't be loaded: it isn't a PKCS #11 driver, or it is a 32-bit one (the 64-bit one is needed)",
+        "không nạp được trình điều khiển của token: tệp không phải trình điều khiển PKCS #11, hoặc là bản 32-bit (cần bản 64-bit)",
+    ),
+    ("no token is connected. Plug it in and try again", "chưa cắm token nào. Cắm token rồi thử lại"),
+    ("the token with this digital ID isn't connected", "chưa cắm token chứa chứng thư số này"),
+    ("type the token's PIN", "nhập mã PIN của token"),
+    ("the PIN is wrong. A few wrong PINs lock the token", "sai mã PIN. Nhập sai vài lần thì token bị khóa"),
+    (
+        "the token is locked after too many wrong PINs; its issuer can unlock it",
+        "token đã bị khóa vì nhập sai mã PIN quá nhiều lần; nhà cung cấp token mở khóa được",
+    ),
+    ("the PIN has expired: change it with the token's own program", "mã PIN đã hết hạn: đổi mã PIN bằng phần mềm của token"),
+    ("the PIN has the wrong length or characters", "mã PIN sai độ dài hoặc có ký tự không hợp lệ"),
+    ("the token isn't connected", "chưa cắm token"),
+    ("it was cancelled on the token", "đã hủy trên token"),
+    ("the token doesn't hold the private key of this certificate", "token không có khóa riêng của chứng thư này"),
+    ("the token doesn't say which of its keys belongs to this certificate", "token không cho biết khóa nào thuộc về chứng thư này"),
+    ("the token can't sign with this hash", "token không ký được với kiểu băm này"),
     // signing with the Windows certificate store (`pdfcraft_sign::windows`)
     ("it has no private key in the store", "chứng thư không có khóa riêng trong kho"),
     (
@@ -530,6 +550,17 @@ pub const PATTERNS: &[Pattern] = &[
         "không giữ được thuộc tính mở rộng của tệp; hãy lưu bản sao bằng Lưu thành…: {e}",
         "platform/src/staging.rs",
     ),
+    // Signing with a USB token (`pdfcraft_nexus_token`).
+    p("the token's driver isn't there: {path}", "không thấy trình điều khiển của token: {path}", "nexus-token/src/pkcs11.rs"),
+    p("the token's driver doesn't work: {e}", "trình điều khiển của token không chạy được: {e}", "nexus-token/src/pkcs11.rs"),
+    p("the token's driver couldn't be started: {e}", "không khởi động được trình điều khiển của token: {e}", "nexus-token/src/pkcs11.rs"),
+    p("the token couldn't be read: {e}", "không đọc được token: {e}", "nexus-token/src/pkcs11.rs"),
+    p("the token couldn't be looked for: {e}", "không dò tìm được token: {e}", "nexus-token/src/pkcs11.rs"),
+    p("the token couldn't be opened: {e}", "không mở được token: {e}", "nexus-token/src/pkcs11.rs"),
+    p("the token didn't open: {e}", "chưa mở được token: {e}", "nexus-token/src/pkcs11.rs"),
+    p("the token's key couldn't be found: {e}", "không tìm được khóa trên token: {e}", "nexus-token/src/pkcs11.rs"),
+    p("the token didn't sign: {e}", "token không ký: {e}", "nexus-token/src/pkcs11.rs"),
+    p("the token answered {detail}", "token báo lỗi (chi tiết: {detail})", "nexus-token/src/pkcs11.rs"),
     // Signing with the Windows certificate store (`pdfcraft_sign::windows`) and its errors.
     p(
         "the Windows certificate store key couldn't be opened for signing (is the smart card or token connected?): {e}",
@@ -787,6 +818,7 @@ mod tests {
         ("ui-egui/src/app/files.rs", include_str!("app/files.rs")),
         ("platform/src/staging.rs", include_str!("../../platform/src/staging.rs")),
         ("sign/src/windows.rs", include_str!("../../sign/src/windows.rs")),
+        ("nexus-token/src/pkcs11.rs", include_str!("../../nexus-token/src/pkcs11.rs")),
         ("sign/src/lib.rs", include_str!("../../sign/src/lib.rs")),
         ("print/src/spool.rs", include_str!("../../print/src/spool.rs")),
         ("print/src/sheets.rs", include_str!("../../print/src/sheets.rs")),

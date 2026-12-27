@@ -31,8 +31,12 @@ openssl x509 -in "$work/ca.pem" -outform DER -out "$work/ca.der"
 pkcs11-tool --module "$driver" --token-label Thu --login --pin 123456 --write-object "$work/ca.der" --type cert --id 09 --label ca > /dev/null 2>&1
 
 export NEXUS_TOKEN_DRIVER="$driver" NEXUS_TOKEN_OUT="$work"
-"${@:-cargo}" test -p pdfcraft-nexus-token --test softhsm -- --ignored
+"${1:-cargo}" test -p pdfcraft-nexus-token --test softhsm -- --ignored
 for hash in sha256 sha384; do
   openssl dgst "-$hash" -verify "$work/01.pub" -signature "$work/rsa.$hash" "$work/message"
   openssl dgst "-$hash" -verify "$work/02.pub" -signature "$work/ec.$hash" "$work/message"
 done
+
+# The whole way through the Sign dialog; Poppler's pdfsig checks the file when it is installed.
+"${1:-cargo}" test -p pdfcraft-ui-egui --lib a_document_is_signed_with_a_token -- --ignored
+if command -v pdfsig > /dev/null; then pdfsig -nocert "$work/signed.pdf"; fi

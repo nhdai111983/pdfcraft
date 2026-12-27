@@ -5194,6 +5194,7 @@ dependencies = [
  "pdfcraft-engine",
  "pdfcraft-fonts",
  "pdfcraft-model",
+ "pdfcraft-nexus-token",
  "pdfcraft-ocr",
  "pdfcraft-platform",
  "pdfcraft-render",
