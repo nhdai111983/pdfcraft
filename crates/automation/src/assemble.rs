@@ -265,7 +265,8 @@ impl Automation {
     /// time, so only one page's PDF is held at once. The first page is extracted before `out_dir` is
     /// resolved and made, so a refusal (the permissions refuse every page alike, #5081) leaves nothing
     /// behind; if a later page fails, the files this call created, and the directory if it made it,
-    /// are removed.
+    /// are removed. A name already taken in `out_dir` gets a number instead of replacing that file:
+    /// once a page is deleted the next one has its number, and the file is the deleted page's only copy.
     fn extract_separate(&self, id: pdfcraft_engine::DocId, pages: &[usize], out_dir: &str, stem: &str) -> Result<Vec<String>> {
         let Some(&first) = pages.first() else { return Ok(Vec::new()) };
         let mut first_bytes = Some(self.session.extract(id, &[first]).map_err(failed)?);
@@ -278,12 +279,12 @@ impl Automation {
                 Some(bytes) => bytes,
                 None => self.session.extract(id, &[p]).map_err(failed)?,
             };
-            let path = child(&dir, &format!("{stem}-page{}.pdf", p.saturating_add(1)));
-            let existed = path.exists();
-            write_atomic(&path, &bytes)?;
-            if !existed {
-                created.push(path.clone());
+            let path = unused(&dir, &format!("{stem}-page{}", p.saturating_add(1)));
+            if path.exists() {
+                return Err(failed(format!("{}: every numbered name for this file is taken too", path.display())));
             }
+            write_atomic(&path, &bytes)?;
+            created.push(path.clone());
             files.push(path.to_string_lossy().into_owned());
             Ok(())
         });
