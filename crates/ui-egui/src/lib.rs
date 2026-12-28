@@ -58,6 +58,7 @@ pub mod nexus_save_prompt;
 #[cfg(test)]
 mod nexus_save_prompt_tests;
 mod nexus_search;
+mod nexus_sig_panel;
 mod nexus_timestamp;
 mod nexus_title;
 mod nexus_token;
