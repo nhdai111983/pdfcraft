@@ -174,6 +174,19 @@ fn point_is_decimal(text: &str) -> bool {
         }
 }
 
+/// Whether `text` is a mobile number written from the country code, "84.912.345.678": the
+/// groups of a sum, but a phone in any column that is not one of amounts.
+fn international_mobile(text: &str) -> bool {
+    written(text).is_some_and(|w| {
+        w.groups == 3
+            && !w.negative
+            && !w.currency
+            && !w.percent
+            && w.decimals.is_empty()
+            && w.whole.strip_prefix("84").is_some_and(|rest| rest.starts_with(['3', '5', '7', '8', '9']))
+    })
+}
+
 /// Whether `text` is a month and a year, "12.2026".
 fn month_and_year(text: &str) -> bool {
     text.trim().split_once('.').is_some_and(|(month, year)| {
@@ -310,7 +323,8 @@ pub(crate) fn table_values(table: &Table) -> Vec<Vec<Value>> {
         let Some(column) = columns.get(at) else { return Value::Usual };
         // In a form without a header the name stands to the left.
         let form = column.header.trim().is_empty() && left.is_some_and(|l| names(&plain(l), &IDENTIFIERS) && !names(&plain(l), &AMOUNTS));
-        if column.is_identifier() || form || ((column.is_place() || column.is_date()) && text.contains(['.', ','])) {
+        let phone = international_mobile(text) && !names(&column.header, &AMOUNTS);
+        if column.is_identifier() || form || phone || ((column.is_place() || column.is_date()) && text.contains(['.', ','])) {
             return Value::Text;
         }
         let points = column.point_decimal || (table_points && !column.comma_decimal);
@@ -333,7 +347,7 @@ pub(crate) fn table_values(table: &Table) -> Vec<Vec<Value>> {
 
 /// What a paragraph on a Vietnamese page is: there is nothing around it to say what "1.500" means.
 pub(crate) fn paragraph_value(text: &str) -> Value {
-    value(text, true, false)
+    if international_mobile(text) { Value::Text } else { value(text, true, false) }
 }
 
 /// What `text` is. `points`: a point may start decimals here; `decimals`: a comma does.
@@ -454,6 +468,12 @@ mod tests {
             let got = column("Ghi chú", &[text]);
             assert!(got == [Value::Usual] && crate::as_xlsx::plain_number(text).is_none(), "{text}: {got:?}");
         }
+        // A mobile number from the country code, where no header says what it is.
+        assert_eq!(column("Ghi chú", &["84.912.345.678"]), [Value::Text]);
+        assert_eq!(column("", &["84.912.345.678"]), [Value::Text]);
+        assert_eq!(paragraph_value("84.912.345.678"), Value::Text);
+        assert_eq!(column("Số tiền", &["84.912.345.678"]), [number("84912345678", "#,##0")]);
+        assert_eq!(column("Ghi chú", &["84.112.345.678"]), [number("84112345678", "#,##0")]);
         assert_eq!(column("Số ngày", &["1.250"]), [number("1250", "#,##0")]);
         assert_eq!(column("Tiền hóa đơn", &["1.234"]), [number("1234", "#,##0")]);
         // A form: the name is to the left. A list of costs has a header.
