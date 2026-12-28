@@ -1,0 +1,94 @@
+# Nexus web build: builds only the browser version (the `web` job of nexus-release.yml) and keeps the
+# site as an Actions artifact for 14 days. It publishes nothing: no release, no Pages.
+# Same file in wordcraft, gridcraft, deckcraft and pdfcraft.
+name: nexus-web
+
+on:
+  push:
+    branches: ["nx/web*"]
+  workflow_dispatch: {}
+
+env:
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  TRUNK_VERSION: "0.21.14"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexus-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: web (wasm, trunk)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Route craft-libs and winprint.rs through the nhdai111983 mirrors
+        run: |
+          git config --global url."https://github.com/nhdai111983/craft-libs".insteadOf "https://github.com/storytold/craft-libs"
+          git config --global url."https://github.com/nhdai111983/winprint.rs".insteadOf "https://github.com/storytold/winprint.rs"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Pin craft-fonts and craft-i18n
+        run: |
+          ref=$(grep -hoE 'craft-fonts-ref: *[0-9a-f]{40}' .github/workflows/release.yml | head -n1 | grep -oE '[0-9a-f]{40}' || true)
+          if [ -z "$ref" ]; then echo "::error title=craft-fonts::no craft-fonts-ref in release.yml"; exit 1; fi
+          git init -q craft-fonts
+          git -C craft-fonts fetch -q --depth 1 https://github.com/nhdai111983/craft-fonts "$ref"
+          git -C craft-fonts checkout -q FETCH_HEAD
+          { echo "CRAFT_FONTS_DIR=$GITHUB_WORKSPACE/craft-fonts"; echo "CRAFT_FONTS_REQUIRED=1"; } >> "$GITHUB_ENV"
+          if [ -f craft-i18n.rev ]; then
+            ref=$(grep -oE '^[0-9a-f]{40}' craft-i18n.rev | head -n1 || true)
+            if [ -z "$ref" ]; then echo "::error title=craft-i18n::no SHA in craft-i18n.rev"; exit 1; fi
+            git init -q craft-i18n
+            git -C craft-i18n fetch -q --depth 1 https://github.com/storytold/craft-i18n "$ref"
+            git -C craft-i18n checkout -q FETCH_HEAD
+            { echo "CRAFT_I18N_DIR=$GITHUB_WORKSPACE/craft-i18n"; echo "CRAFT_I18N_REQUIRED=1"; } >> "$GITHUB_ENV"
+          fi
+
+      - name: Install Rust (wasm32) and trunk
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+          rustup default stable
+          rustc --version
+          curl -fsSL -o "$RUNNER_TEMP/trunk.tar.gz" "https://github.com/trunk-rs/trunk/releases/download/v${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz"
+          echo "f2b4680cd239693a646a2795e4633c625328d7b2a044fbe749fa3a2fe9e7036b  $RUNNER_TEMP/trunk.tar.gz" | sha256sum -c -
+          mkdir -p "$HOME/.cargo/bin"
+          tar -xz -C "$HOME/.cargo/bin" -f "$RUNNER_TEMP/trunk.tar.gz" trunk
+
+      - name: Build and zip
+        run: |
+          set -o pipefail
+          packaging/web/package.sh 2>&1 | tee "$RUNNER_TEMP/package.log"
+
+      - name: Sizes
+        run: |
+          mkdir -p out
+          cp dist/release/*web*.zip out/
+          mkdir site && unzip -q out/*.zip -d site
+          list=""
+          while read -r f; do
+            list="$list $(basename "$f") $(wc -c < "$f") bytes, gzip $(gzip -9c "$f" | wc -c);"
+          done < <(find site -name '*.wasm')
+          echo "::notice title=web size::$list"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nexus-web
+          path: out/*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Annotate failure with log tail
+        if: failure()
+        run: |
+          [ -f "$RUNNER_TEMP/package.log" ] || exit 0
+          msg=$(tail -n 50 "$RUNNER_TEMP/package.log" | sed 's/\x1b\[[0-9;]*m//g; s/\r//g' | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')
+          echo "::error title=web (last 50 log lines)::$msg"
