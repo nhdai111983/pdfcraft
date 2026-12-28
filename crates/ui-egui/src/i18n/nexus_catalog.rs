@@ -61,6 +61,7 @@ const ROWS: &[(&str, &str)] = &[
         "Cắm token trước. Trình điều khiển đi kèm phần mềm của token; chỉ chọn tệp do nhà cung cấp token đưa, vì tệp đó chạy ngay trong ứng dụng này.",
     ),
     ("Add a timestamp", "Thêm dấu thời gian"),
+    ("Insert pages from clipboard", "Chèn trang từ bảng tạm"),
     ("Timestamp server", "Máy chủ dấu thời gian"),
     ("Needs the internet. Only a hash of the signature is sent, not the document.", "Cần có mạng. Chỉ gửi mã băm của chữ ký, không gửi tài liệu."),
     ("USB token  ·  ", "USB Token  ·  "),

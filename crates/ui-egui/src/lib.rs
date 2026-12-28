@@ -46,6 +46,7 @@ mod nexus_combo;
 pub mod nexus_errors;
 mod nexus_folder_search;
 mod nexus_icons;
+mod nexus_insert_clip;
 mod nexus_installed_font;
 mod nexus_number_files;
 mod nexus_office_export;

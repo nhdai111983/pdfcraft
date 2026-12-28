@@ -2803,11 +2803,11 @@ title = "Insert pages from the clipboard"
 area = "D"
 tier = "P1"
 milestone = "M10"
-status = "planned"
-commands = []
+status = "partial"
+commands = ["page.insert_clipboard"]
 tools = []
-evidence = []
-notes = ""
+evidence = ["crates/ui-egui/src/nexus_insert_clip.rs::text_and_a_picture_become_pages_after_the_selected_one_and_undo_takes_them_out"]
+notes = "The picture (one page of its shape) or the text on the clipboard, after the selection. Missing: files copied in a file manager, and the web version."
 
 [[feature]]
 id = "organize.insert-from-scanner"
