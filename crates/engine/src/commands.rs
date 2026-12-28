@@ -433,6 +433,8 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("page.extract", "Extract pages…", PAGES, None, PageExtraction, "file-output"),
     c("page.split", "Split document…", PAGES, None, PageExtraction, "scissors"),
     c("page.number", "Number pages…", PAGES, None, Assembly, "hash"),
+    // NexusOffice: the picture or text on the clipboard as pages.
+    c("page.insert_clipboard", "Insert pages from clipboard", PAGES, None, Assembly, "clipboard-paste"),
     // NexusOffice: another paper size, and what is white round the text.
     c("page.size", "Change page size…", PAGES, None, Assembly, "maximize-2"),
     c("page.cut_margins", "Cut white margins…", PAGES, None, Assembly, "crop"),
