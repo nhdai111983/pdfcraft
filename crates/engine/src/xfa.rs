@@ -643,10 +643,8 @@ impl<'a, 'b> Runner<'a, 'b> {
             let live = pdfcraft_xfa::form_tree_paged(self.tpl, self.data.as_ref(), &self.ov, &uses);
             if live.truncated && !self.truncated_warned {
                 self.truncated_warned = true;
-                self.error(format!(
-                    "The form has more than {} objects or 20000 scripted events; its scripts see only the first ones",
-                    pdfcraft_xfa::MAX_FORM_NODES
-                ));
+                // Objects, events, scripts, values or display pictures: whichever ran out.
+                self.error("The form is too large for its scripts: they see only part of it, or don't run".into());
             }
             self.cached = Some(live);
         }

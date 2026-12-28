@@ -22,6 +22,9 @@ const MAX_FIELD_STEPS: usize = 1 << 20;
 /// Most bytes of script the events hold together: each instance of a repeated subform holds its
 /// own copy, so a long script repeated many times stops here (as much as the XFA packets hold).
 pub(crate) const MAX_EVENT_SCRIPT_BYTES: usize = 64 << 20;
+/// Most bytes the objects hold in values, and again in display pictures with the text each gives
+/// (`formattedValue`): these are copied for every instance of a repeated subform too.
+const MAX_TEXT_BYTES: usize = 64 << 20;
 /// Most objects of the live form built (the scripting engine's snapshot holds as many):
 /// nested repeating subforms multiply, so the walk stops here and says so.
 pub const MAX_FORM_NODES: usize = 200_000;
@@ -78,7 +81,9 @@ pub struct LiveForm {
     /// Every scripted event, in document order.
     pub events: Vec<ScriptEvent>,
     /// The form was larger than [`MAX_FORM_NODES`] objects (or [`MAX_EVENTS`] events, or
-    /// [`MAX_EVENT_SCRIPT_BYTES`] of their scripts): what is past that was left out.
+    /// [`MAX_EVENT_SCRIPT_BYTES`] of their scripts, or [`MAX_TEXT_BYTES`] of values or of display
+    /// pictures): what is past that was left out. With a value left out there are no events either:
+    /// a script would work out a wrong result from the empty one, and save it.
     pub truncated: bool,
 }
 
@@ -184,6 +189,12 @@ struct Walker<'a> {
     events: Vec<ScriptEvent>,
     /// Bytes of script the events hold.
     script_bytes: usize,
+    /// Bytes left for values, and for display pictures and what they give. Apart, so pictures
+    /// never take the room of a value.
+    value_bytes_left: usize,
+    picture_bytes_left: usize,
+    /// A value was left out.
+    value_missing: bool,
     /// Objects built so far.
     nodes: usize,
     truncated: bool,
@@ -198,6 +209,42 @@ impl Walker<'_> {
         }
         self.nodes += 1;
         true
+    }
+
+    /// `text` as an object's value, or nothing once the values' bytes are spent.
+    fn value(&mut self, text: String) -> String {
+        match self.value_bytes_left.checked_sub(text.len()) {
+            Some(left) => {
+                self.value_bytes_left = left;
+                text
+            }
+            None => {
+                (self.truncated, self.value_missing) = (true, true);
+                String::new()
+            }
+        }
+    }
+
+    /// A copy of the display picture of `f` for a node holding `value`. The bytes of both the
+    /// picture and the text it gives (which the scripting engine's snapshot holds) are counted;
+    /// without room for them the node goes without, and scripts read the raw value.
+    fn picture(&mut self, f: &Field, value: &str) -> Option<String> {
+        let picture = f.display_picture.as_ref()?;
+        // The picture's own length first: past the limit it isn't even applied.
+        let left = self.picture_bytes_left.checked_sub(picture.len());
+        let left = left.and_then(|n| n.checked_sub(crate::formatted_value(picture, value).map_or(0, |t| t.len())));
+        match left {
+            Some(left) => {
+                self.picture_bytes_left = left;
+                Some(picture.clone())
+            }
+            None => {
+                // Nothing more is tried, or a picture too long would be applied for every instance.
+                self.picture_bytes_left = 0;
+                self.truncated = true;
+                None
+            }
+        }
     }
 
     /// Record the scripts of the object at `som` as events: each non-empty event script, then its
@@ -261,6 +308,8 @@ impl Walker<'_> {
             (None, Some(v)) => f.saved_value(&Walker::as_scripts_read(f, &v)),
             (None, None) => f.value.plain().map(|v| f.saved_value(v.trim())).unwrap_or_default(),
         };
+        let value = self.value(value);
+        let display_picture = self.picture(f, &value);
         self.push_events(&som, &f.scripts, f.calculate.as_ref(), f.validate.as_ref(), f.validate_message.as_deref());
         FormNode {
             name: f.common.name.clone().unwrap_or_else(|| "field".into()),
@@ -275,7 +324,7 @@ impl Walker<'_> {
             occur_max: Some(1),
             index,
             children: Vec::new(),
-            display_picture: f.display_picture.clone(),
+            display_picture,
             props: Arc::clone(&f.common.props),
         }
     }
@@ -369,7 +418,7 @@ impl Walker<'_> {
                         name: d.common.name.clone().unwrap_or_else(|| "draw".into()),
                         som: som.clone(),
                         kind: Some(NodeKind::Draw),
-                        value: d.value.plain().unwrap_or_default(),
+                        value: self.value(d.value.plain().unwrap_or_default()),
                         props: Arc::clone(&d.common.props),
                         presence: self.presence(d.common.name.as_deref(), &som, d.common.presence),
                         access: "open".into(),
@@ -397,7 +446,7 @@ impl Walker<'_> {
                         name: g.common.name.clone().unwrap_or_else(|| "group".into()),
                         som: som.clone(),
                         kind: Some(NodeKind::ExclGroup),
-                        value: selected.unwrap_or_default(),
+                        value: self.value(selected.unwrap_or_default()),
                         presence: self.presence(Some("group"), &som, g.common.presence),
                         access: "open".into(),
                         occur_min: 1,
@@ -426,7 +475,23 @@ pub fn form_tree(tpl: &Template, data: Option<&DataNode>, ov: &Overrides) -> Liv
 /// (`master[0]`, `master[1]`, …), as the layout names its fields, so a button repeated on every
 /// page runs its click script as itself. A page area not in `uses` gets one node.
 pub fn form_tree_paged(tpl: &Template, data: Option<&DataNode>, ov: &Overrides, uses: &HashMap<String, usize>) -> LiveForm {
-    let mut w = Walker { tpl, data, ov, events: Vec::new(), script_bytes: 0, nodes: 0, truncated: false };
+    form_tree_within(tpl, data, ov, uses, MAX_TEXT_BYTES)
+}
+
+/// [`form_tree_paged`] with `text_bytes` for [`MAX_TEXT_BYTES`].
+fn form_tree_within(tpl: &Template, data: Option<&DataNode>, ov: &Overrides, uses: &HashMap<String, usize>, text_bytes: usize) -> LiveForm {
+    let mut w = Walker {
+        tpl,
+        data,
+        ov,
+        events: Vec::new(),
+        script_bytes: 0,
+        value_bytes_left: text_bytes,
+        picture_bytes_left: text_bytes,
+        value_missing: false,
+        nodes: 0,
+        truncated: false,
+    };
     let root = Node::Subform(Box::new(tpl.root.clone()));
     let mut nodes = w.children(std::slice::from_ref(&root), "", 0);
     let mut root_node = nodes.pop().unwrap_or_default();
@@ -462,7 +527,8 @@ pub fn form_tree_paged(tpl: &Template, data: Option<&DataNode>, ov: &Overrides, 
             }
         }
     }
-    LiveForm { root: root_node, events: w.events, truncated: w.truncated }
+    let events = if w.value_missing { Vec::new() } else { w.events };
+    LiveForm { root: root_node, events, truncated: w.truncated }
 }
 
 /// Does the template declare any script (an event, calculation or validation)? Forms without
@@ -901,4 +967,48 @@ pub fn refresh_value(live: &mut FormNode, tpl: &Template, data: Option<&DataNode
 /// The data tree of a document's datasets packet.
 pub fn data_of(doc: &Document) -> Option<DataNode> {
     crate::read_packets(doc).ok().flatten().and_then(|p| parse_datasets(&p.xdp))
+}
+
+#[cfg(test)]
+mod nexus_tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::*;
+
+    /// Two rows made from one template row, each a date with a display picture and a script.
+    #[test]
+    fn repeated_values_and_display_pictures_are_counted() {
+        let (raw, picture) = ("2026-12-28", "date{DD/MM/YYYY}");
+        let xml = format!(
+            r#"<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/">
+<subform name="form"><subform name="row"><occur initial="2" max="-1"/>
+<field name="at"><ui><dateTimeEdit/></ui><value><date>{raw}</date></value>
+<format><picture>{picture}</picture></format>
+<event activity="initialize"><script contentType="application/x-javascript">this.rawValue</script></event>
+</field></subform></subform></template>"#
+        );
+        let (tpl, _) = crate::parse::parse(&xml).unwrap();
+        let build = |bytes| form_tree_within(&tpl, None, &Overrides::default(), &HashMap::new(), bytes);
+        let row = |form: &LiveForm, i: usize| {
+            let at = &form.root.children[i].children[0];
+            (at.value.clone(), at.display_picture.clone())
+        };
+        let shown = crate::formatted_value(picture, raw).expect("the picture shows the date").len();
+        let both = 2 * (picture.len() + shown);
+        let all = build(both);
+        assert!(!all.truncated);
+        assert_eq!(row(&all, 1), (raw.into(), Some(picture.into())));
+
+        // Room for the second picture but not for what it gives: the raw value stands.
+        let less = build(both - 1);
+        assert!(less.truncated);
+        assert_eq!(row(&less, 0), row(&all, 0));
+        assert_eq!(row(&less, 1), (raw.into(), None));
+
+        // Room for one value: the second is left out, and no script works with the empty one.
+        let one = build(raw.len());
+        assert!(one.truncated && row(&one, 0).0 == raw && row(&one, 1).0.is_empty());
+        assert!(!all.events.is_empty() && one.events.is_empty());
+        assert_eq!(less.events, all.events, "a missing picture stops no script");
+    }
 }

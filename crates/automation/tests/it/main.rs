@@ -18,6 +18,7 @@ mod link_javascript;
 mod list_selection;
 mod model_3d;
 mod model_render;
+mod nexus_extract_keeps_files;
 mod nexus_folder_find;
 mod nexus_ocr_languages;
 mod nexus_page_size;
