@@ -291,6 +291,9 @@ pub fn right_panel(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                         }
                     }
                     RightPanel::Signatures => {
+                        if wps {
+                            crate::nexus_sig_panel::open_only_signature(ui, &doc.signatures, sig_expanded);
+                        }
                         sig_action = crate::sign_ui::panel(ui, &t, &doc.signatures, sig_expanded);
                     }
                     RightPanel::Accessibility => {

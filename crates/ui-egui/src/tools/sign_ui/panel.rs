@@ -88,7 +88,6 @@ pub(crate) fn panel(ui: &mut egui::Ui, t: &Tokens, sigs: &[SignatureInfo], expan
         });
         return action;
     }
-    crate::nexus_sig_panel::open_only_signature(ui, sigs, expanded);
     let mut ordered: Vec<&SignatureInfo> = sigs.iter().collect();
     ordered.sort_by_key(|s| (!s.signed, s.revision));
     for s in ordered {

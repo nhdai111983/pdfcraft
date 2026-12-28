@@ -1,5 +1,6 @@
 //! NexusOffice: the Signatures panel shows what it has to say without another click when the
 //! document has one signature, the usual case: its verdict, its signer, Check revocation.
+//! In the WPS layout; the classic one keeps upstream's behaviour.
 
 use pdfcraft_engine::SignatureInfo;
 
@@ -34,6 +35,7 @@ mod tests {
         let mut h = Harness::builder().with_size(egui::vec2(1300.0, 860.0)).build_eframe(move |_| {
             let mut a = PdfCraftApp::new();
             a.set_option("language", "vi").unwrap();
+            a.set_option("ui-layout", "wps").unwrap();
             a.open_bytes("a.pdf", None, bytes).unwrap();
             a.right = Some(RightPanel::Signatures);
             a
