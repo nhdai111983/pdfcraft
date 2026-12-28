@@ -26,16 +26,21 @@ impl Server {
         if !rest.is_some_and(|r| !r.is_empty() && !r.starts_with('/')) || url.contains(char::is_whitespace) {
             return Err("the timestamp server's address must start with http:// or https://".into());
         }
-        let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
-        let config = ureq::Agent::config_builder()
-            .timeout_global(Some(TIMEOUT))
-            .timeout_connect(Some(CONNECT))
-            .max_redirects(3)
-            .http_status_as_error(false)
-            .tls_config(tls)
-            .build();
-        Ok(Server { url: url.to_owned(), agent: config.into() })
+        Ok(Server { url: url.to_owned(), agent: agent(3) })
     }
+}
+
+/// An HTTP client that gives up in good time.
+pub(crate) fn agent(redirects: u32) -> ureq::Agent {
+    let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
+    ureq::Agent::config_builder()
+        .timeout_global(Some(TIMEOUT))
+        .timeout_connect(Some(CONNECT))
+        .max_redirects(redirects)
+        .http_status_as_error(false)
+        .tls_config(tls)
+        .build()
+        .into()
 }
 
 fn failed(what: impl Into<String>) -> SignError {

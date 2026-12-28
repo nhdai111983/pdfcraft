@@ -988,6 +988,8 @@ impl PdfCraftApp {
                 window_controls::resize_edges(&ctx);
             }
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.apply_issuer_words();
         if self.wps {
             // NexusOffice: the WPS layout. Stand-alone it keeps the document tab strip (which is
             // also the title bar); embedded, the host window's tabs name the document.
