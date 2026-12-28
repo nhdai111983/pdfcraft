@@ -82,7 +82,8 @@ pub struct LiveForm {
     pub events: Vec<ScriptEvent>,
     /// The form was larger than [`MAX_FORM_NODES`] objects (or [`MAX_EVENTS`] events, or
     /// [`MAX_EVENT_SCRIPT_BYTES`] of their scripts, or [`MAX_TEXT_BYTES`] of values or of display
-    /// pictures): what is past that was left out.
+    /// pictures): what is past that was left out. With a value left out there are no events either:
+    /// a script would work out a wrong result from the empty one, and save it.
     pub truncated: bool,
 }
 
@@ -192,6 +193,8 @@ struct Walker<'a> {
     /// never take the room of a value.
     value_bytes_left: usize,
     picture_bytes_left: usize,
+    /// A value was left out.
+    value_missing: bool,
     /// Objects built so far.
     nodes: usize,
     truncated: bool,
@@ -216,7 +219,7 @@ impl Walker<'_> {
                 text
             }
             None => {
-                self.truncated = true;
+                (self.truncated, self.value_missing) = (true, true);
                 String::new()
             }
         }
@@ -485,6 +488,7 @@ fn form_tree_within(tpl: &Template, data: Option<&DataNode>, ov: &Overrides, use
         script_bytes: 0,
         value_bytes_left: text_bytes,
         picture_bytes_left: text_bytes,
+        value_missing: false,
         nodes: 0,
         truncated: false,
     };
@@ -523,7 +527,8 @@ fn form_tree_within(tpl: &Template, data: Option<&DataNode>, ov: &Overrides, use
             }
         }
     }
-    LiveForm { root: root_node, events: w.events, truncated: w.truncated }
+    let events = if w.value_missing { Vec::new() } else { w.events };
+    LiveForm { root: root_node, events, truncated: w.truncated }
 }
 
 /// Does the template declare any script (an event, calculation or validation)? Forms without
@@ -1000,9 +1005,10 @@ mod nexus_tests {
         assert_eq!(row(&less, 0), row(&all, 0));
         assert_eq!(row(&less, 1), (raw.into(), None));
 
-        // Room for one value: the second is left out. The scripts have an allowance of their own.
+        // Room for one value: the second is left out, and no script works with the empty one.
         let one = build(raw.len());
         assert!(one.truncated && row(&one, 0).0 == raw && row(&one, 1).0.is_empty());
-        assert_eq!(one.events, all.events);
+        assert!(!all.events.is_empty() && one.events.is_empty());
+        assert_eq!(less.events, all.events, "a missing picture stops no script");
     }
 }
