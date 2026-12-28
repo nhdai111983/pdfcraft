@@ -744,7 +744,7 @@ impl PdfCraftApp {
             // document must be unedited since (page numbers shift, and edits to those pages
             // aren't in the files) and still the active one (deleting edits the active document).
             let generation = self.session.get(id).map(|d| d.edit_generation());
-            self.write_files_then(named, tl!("Choose a folder for the extracted pages"), opts.delete, move |app| {
+            self.write_files_then(named, tl!("Choose a folder for the extracted pages"), move |app| {
                 if !opts.delete {
                     return;
                 }
@@ -782,21 +782,15 @@ impl PdfCraftApp {
 
     /// Write named files into a chosen folder (desktop) or as downloads (web).
     pub(crate) fn write_files(&mut self, named: &[(String, Arc<Vec<u8>>)], title: &str) {
-        self.write_files_then(named.to_vec(), title, false, |_| {});
+        self.write_files_then(named.to_vec(), title, |_| {});
     }
 
     /// [`Self::write_files`], then `after` once every file is written: now, or on a later frame
     /// when the user chooses the folder. `after` never runs when writing fails or is cancelled.
     /// Every name must be a plain file name ([`is_plain_file_name`]); otherwise nothing is written.
-    /// With `keep_existing`, a name already taken in the folder gets a number instead of replacing
-    /// that file.
-    pub(crate) fn write_files_then(
-        &mut self,
-        named: Vec<(String, Arc<Vec<u8>>)>,
-        title: &str,
-        keep_existing: bool,
-        after: impl FnOnce(&mut Self) + Send + 'static,
-    ) {
+    /// A name already taken in the folder gets a number instead of replacing that file: it may be
+    /// the only place a page is left.
+    pub(crate) fn write_files_then(&mut self, named: Vec<(String, Arc<Vec<u8>>)>, title: &str, after: impl FnOnce(&mut Self) + Send + 'static) {
         if let Some((name, _)) = named.iter().find(|(name, _)| !is_plain_file_name(name)) {
             self.notify_fmt("Couldn't write {name}: {e}", &[("name", name), ("e", tl!("the name is not a plain file name"))]);
             return;
@@ -804,18 +798,20 @@ impl PdfCraftApp {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let write = move |app: &mut Self, dir: std::path::PathBuf| {
+                let mut numbered = None;
                 for (name, bytes) in &named {
-                    let written = if keep_existing {
-                        crate::actions_ui::write_result(&dir, name, bytes).map(|_| ())
-                    } else {
-                        crate::editing::write_atomically(&dir.join(name).to_string_lossy(), bytes)
-                    };
-                    if let Err(e) = written {
-                        app.notify_fmt("Couldn't write {name}: {e}", &[("name", name), ("e", &e.to_string())]);
-                        return;
+                    match crate::actions_ui::write_result(&dir, name, bytes) {
+                        Ok(path) if path != dir.join(name) => numbered = Some(path),
+                        Ok(_) => {}
+                        Err(e) => {
+                            app.notify_fmt("Couldn't write {name}: {e}", &[("name", name), ("e", &e.to_string())]);
+                            return;
+                        }
                     }
                 }
-                if named.len() == 1 {
+                if let (Some(path), 1) = (numbered, named.len()) {
+                    app.notify_fmt("Wrote {name}", &[("name", &path.display().to_string())]);
+                } else if named.len() == 1 {
                     app.notify_fmt("Wrote 1 file to {dir}", &[("dir", &dir.display().to_string())]);
                 } else {
                     app.notify_fmt("Wrote {n} files to {dir}", &[("n", &named.len().to_string()), ("dir", &dir.display().to_string())]);
@@ -832,7 +828,7 @@ impl PdfCraftApp {
         #[cfg(target_arch = "wasm32")]
         {
             // A browser numbers downloads of the same name by itself.
-            let _ = (title, keep_existing);
+            let _ = title;
             for (name, bytes) in &named {
                 if let Err(e) = crate::editing::download(name, bytes) {
                     self.notify_fmt("Couldn't download {name}: {e}", &[("name", name), ("e", &e.to_string())]);
