@@ -246,6 +246,31 @@ fn extract_and_delete_keeps_the_file_an_earlier_run_wrote() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Extracting without Delete keeps it too: the file may hold a page an earlier run took out of the
+/// document. The note names the file the page went to.
+#[test]
+fn extracting_again_without_delete_keeps_the_deleted_page() {
+    let dir = scratch("extract-then-copy");
+    let mut h = harness(&[3]);
+    let mut first = Vec::new();
+    for delete in [true, false] {
+        h.state_mut().extract_draft.separate = true;
+        h.state_mut().extract_draft.delete = delete;
+        h.state_mut().views[0].select_pages(&[0]);
+        h.state_mut().pick_override = Some(vec![dir.to_string_lossy().into_owned()]);
+        h.state_mut().extract_selection();
+        h.run_steps(2);
+        if first.is_empty() {
+            first = std::fs::read(dir.join("doc0 (page 1).pdf")).unwrap();
+        }
+    }
+    assert!(std::fs::read(dir.join("doc0 (page 1).pdf")).unwrap() == first, "the deleted page's file is untouched");
+    let second = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).find(|n| n != "doc0 (page 1).pdf").unwrap();
+    let said = h.state().toast.as_ref().map(|t| format!("{t:?}")).unwrap_or_default();
+    assert!(said.contains(&second), "{said}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// #737: Extract pages names the files after the name typed in the dialog, which starts out
 /// as the document's name.
 #[test]
@@ -1137,8 +1162,11 @@ fn files_written_from_an_attachment_tab_stay_inside_the_chosen_folder() {
         // Extract writes page 1 under the name Split gave it.
         h.state_mut().extract_draft = pdfcraft_ui_egui::ExtractDraft { separate: true, ..Default::default() };
         h.state_mut().extract_selection();
-        assert!(h.state().toast.as_ref().is_some_and(|t| t.0.starts_with("Wrote 1 file")), "{name}: {:?}", h.state().toast);
-        assert_eq!(files_under(&dir.0), written, "{name}");
+        assert!(h.state().toast.as_ref().is_some_and(|t| t.0.starts_with("Wrote ")), "{name}: {:?}", h.state().toast);
+        let after = files_under(&dir.0);
+        assert_eq!(after.len(), written.len() + 1, "{name}: a file of its own, got {after:?}");
+        assert!(after.iter().all(|p| p.parent() == Some(out.as_path())), "{name}: {after:?}");
+        assert!(written.iter().all(|p| after.contains(p)), "{name}: Split's files stay, got {after:?}");
         std::fs::remove_dir_all(dir.0.join("a")).unwrap();
     }
 }
