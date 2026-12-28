@@ -644,7 +644,7 @@ impl<'a, 'b> Runner<'a, 'b> {
             if live.truncated && !self.truncated_warned {
                 self.truncated_warned = true;
                 self.error(format!(
-                    "The form has more than {} objects or 20000 scripted events; its scripts see only the first ones",
+                    "The form is larger than its limits ({} objects, 20000 scripted events, 64 MiB of scripts, of values or of display pictures); its scripts see only part of it",
                     pdfcraft_xfa::MAX_FORM_NODES
                 ));
             }
