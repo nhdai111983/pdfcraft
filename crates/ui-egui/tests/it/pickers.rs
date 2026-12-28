@@ -222,6 +222,30 @@ fn extract_and_delete_deletes_the_pages_only_after_their_files_are_written() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Once a page is extracted and deleted, the next page has its number, so a second run gives its
+/// file the same name. The first file is then the only place its page is left: it is kept.
+#[test]
+fn extract_and_delete_keeps_the_file_an_earlier_run_wrote() {
+    let dir = scratch("extract-twice");
+    let mut h = harness(&[3]);
+    let mut first = Vec::new();
+    for left in [2, 1] {
+        h.state_mut().extract_draft.separate = true;
+        h.state_mut().extract_draft.delete = true;
+        h.state_mut().views[0].select_pages(&[0]);
+        h.state_mut().pick_override = Some(vec![dir.to_string_lossy().into_owned()]);
+        h.state_mut().extract_selection();
+        h.run_steps(2);
+        assert_eq!(pages(h.state(), 0), left, "the extracted page is deleted");
+        if first.is_empty() {
+            first = std::fs::read(dir.join("doc0 (page 1).pdf")).unwrap();
+        }
+    }
+    assert_eq!(std::fs::read(dir.join("doc0 (page 1).pdf")).unwrap(), first, "the first page's file is untouched");
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2, "each run has a file of its own");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// #737: Extract pages names the files after the name typed in the dialog, which starts out
 /// as the document's name.
 #[test]
