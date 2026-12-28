@@ -6415,8 +6415,8 @@ milestone = "M9"
 status = "partial"
 commands = []
 tools = []
-evidence = ["crates/sign/tests/it/crypto.rs::crls_verify_and_report_revocation", "crates/sign/tests/it/crypto.rs::ocsp_responses_verify_and_match_the_certificate", "crates/sign/tests/it/pdf.rs::an_embedded_verified_revocation_invalidates_the_signature"]
-notes = "RFC 5280 CRLs and RFC 6960 OCSP responses are parsed and verified (issuer/responder signature, delegated responder's OCSP-signing EKU, CertID hash match, validity window) and checked against the DSS during validation. Missing: network fetching of fresh evidence and the OS trust store."
+evidence = ["crates/sign/tests/it/crypto.rs::crls_verify_and_report_revocation", "crates/sign/tests/it/crypto.rs::ocsp_responses_verify_and_match_the_certificate", "crates/sign/tests/it/pdf.rs::an_embedded_verified_revocation_invalidates_the_signature", "crates/nexus-token/src/revocation.rs::the_issuer_is_asked_by_ocsp_and_its_word_is_taken", "crates/nexus-token/src/revocation.rs::without_ocsp_the_list_answers_and_a_strangers_list_does_not", "crates/ui-egui/src/nexus_revocation.rs::a_revoked_certificate_makes_the_signature_invalid_and_stays_so"]
+notes = "RFC 5280 CRLs and RFC 6960 OCSP responses are parsed and verified (issuer/responder signature, delegated responder's OCSP-signing EKU, CertID hash match, validity window) and checked against the DSS during validation. On request (Signatures panel, Check revocation) the signer's issuer is asked over the network. Missing: checking the certificates above the signer's, keeping the answer in the file, an automation tool and the OS trust store."
 
 [[feature]]
 id = "sign.validate-all"

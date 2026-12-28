@@ -51,6 +51,8 @@ mod nexus_number_files;
 mod nexus_office_export;
 mod nexus_page_size;
 mod nexus_paragraph_ui;
+#[cfg(not(target_arch = "wasm32"))]
+mod nexus_revocation;
 pub mod nexus_save_prompt;
 #[cfg(test)]
 mod nexus_save_prompt_tests;

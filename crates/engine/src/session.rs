@@ -23,6 +23,9 @@ mod editing;
 mod files;
 // NexusOffice: two engine edits as one undo step (`nexus_steps.rs`, fork file).
 mod nexus_steps;
+// NexusOffice: a certificate issuer's answer in the verdicts (fork file).
+mod nexus_revocation;
+pub use nexus_revocation::IssuerWord;
 mod save;
 mod view;
 

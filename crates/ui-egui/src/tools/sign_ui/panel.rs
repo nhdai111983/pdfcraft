@@ -184,6 +184,8 @@ pub(crate) fn panel(ui: &mut egui::Ui, t: &Tokens, sigs: &[SignatureInfo], expan
                 }
                 None => row(ui, "Field", &s.field),
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            crate::nexus_revocation::row(ui, s);
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
                 // Trust exactly the signer shown above (s.certificate), not the chain top the
