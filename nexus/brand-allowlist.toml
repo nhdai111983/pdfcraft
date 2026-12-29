@@ -248,7 +248,7 @@ pattern = '.*'
 reason = "Khung cài đặt install-policy của ArtCraft (upstream, đồng bộ 29/10): MSI Nexus (pdfcraft.wxs của fork) không include/không chạy các file này; NỢ trong BRANDING_PATCH.md"
 
 [[allow]]
-path = "{.github/workflows/nexus-ci.yml,.github/workflows/nexus-release.yml,apps/pdfcraft/src/tests.rs}"
+path = "{.github/workflows/nexus-ci.yml,.github/workflows/nexus-release.yml,.github/workflows/nexus-web.yml,apps/pdfcraft/src/tests.rs}"
 pattern = 'github\.com/storytold/craft-i18n'
 reason = "Bản dịch giao diện (cả tiếng Việt) upstream chuyển ra storytold/craft-i18n (đầu vào build CRAFT_I18N_DIR, ghim ở craft-i18n.rev); workflow lấy về lúc build, không phát hành URL. Giống mục của wordcraft"
 
