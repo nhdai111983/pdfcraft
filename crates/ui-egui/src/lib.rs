@@ -44,6 +44,7 @@ pub mod nexus_backstage;
 mod nexus_button_row;
 mod nexus_combo;
 pub mod nexus_errors;
+pub mod nexus_file_page;
 mod nexus_folder_search;
 mod nexus_icons;
 mod nexus_insert_clip;
