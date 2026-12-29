@@ -1,11 +1,13 @@
 //! NexusOffice: the File (Tệp) page of the WPS layout ([`crate::nexus_wps`]), a light page that
 //! replaces the document while it is open, as in Nexus Docs and Nexus Sheet. On the left the
-//! pages (Information, New, Open, Export) and the actions (Save, Save As, Print, Close); on the
+//! pages (New, Open, Information, Export) and the actions (Save, Save As, Print, Close), drawn as in
+//! every Nexus app (`nexus_file_page`); on the
 //! right the chosen page. Every action is a registry command, so the page adds no behaviour of its
 //! own. Escape, or the back arrow, returns to the document.
 
-use egui::{Align2, Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 
+use crate::nexus_file_page as file_page;
 use crate::nexus_wps::tx;
 use crate::theme::{self, Tokens};
 use crate::{PdfCraftApp, icons};
@@ -23,7 +25,49 @@ pub enum Page {
     Export,
 }
 
-const NAV_W: f32 = 230.0;
+fn look(t: &Tokens) -> file_page::Look {
+    file_page::Look {
+        text: t.text,
+        off: t.text_faint,
+        selected: t.accent_soft,
+        selected_text: t.accent_text,
+        bar: t.accent,
+        hover: t.hover,
+        line: t.divider,
+        link: t.accent_text,
+        regular: theme::regular,
+        bold: theme::semibold,
+        rtl: false,
+    }
+}
+
+/// A row of the side column.
+#[derive(Clone, Copy)]
+enum Item {
+    /// A page: its icon and label.
+    Page(Page, &'static str, &'static str),
+    /// A command: its id, icon, label and full name (a dialog's ends in "…"), which screen readers hear.
+    Run(&'static str, &'static str, &'static str, &'static str),
+    Line,
+    /// The rows after this one stand at the column's foot.
+    Foot,
+}
+
+/// The side column, in the order of every Nexus app.
+const ITEMS: [Item; 12] = [
+    Item::Page(Page::New, "file-plus-2", "New"),
+    Item::Page(Page::Open, "folder-open", "Open"),
+    Item::Line,
+    Item::Page(Page::Info, "info", "Information"),
+    Item::Run("file.save", "save", "Save", "Save"),
+    Item::Run("file.save_as", "save", "Save As", "Save as…"),
+    Item::Run("print.dialog", "printer", "Print", "Print…"),
+    Item::Page(Page::Export, "file-output", "Export"),
+    Item::Run("file.close", "x", "Close", "Close file"),
+    Item::Foot,
+    Item::Run("app.preferences", "settings", "Preferences", "Preferences…"),
+    Item::Run("help.about", "info", "About", "About Nexus PDF"),
+];
 
 /// Draws the File page in the window's remaining space.
 pub fn show(app: &mut PdfCraftApp, ui: &mut Ui) {
@@ -37,63 +81,60 @@ pub fn show(app: &mut PdfCraftApp, ui: &mut Ui) {
     let mut go = None;
     egui::Panel::left("wps_backstage_nav")
         .resizable(false)
-        .exact_size(NAV_W)
+        .exact_size(file_page::NAV_W)
         .frame(
             egui::Frame::NONE
-                .fill(t.titlebar)
-                .inner_margin(egui::Margin { left: 10, right: 10, top: 12, bottom: 12 })
+                .fill(if t.dark() { t.titlebar } else { t.chrome.lerp_to_gamma(t.titlebar, 0.5) })
+                .inner_margin(egui::Margin { left: 0, right: 0, top: 12, bottom: 12 })
                 .stroke(Stroke::new(1.0, t.divider)),
         )
         .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
-            if nav_item(ui, &t, "chevron-left", tx("Back to the document"), false).clicked() {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            if file_page::back_row(ui, &look(&t), tx("Back")).clicked() {
                 go = Some(None);
             }
             ui.add_space(8.0);
-            let has_doc = app.active.is_some();
-            for (p, icon, label) in [
-                (Page::Info, "info", "Information"),
-                (Page::New, "file-plus-2", "New"),
-                (Page::Open, "folder-open", "Open"),
-                (Page::Export, "file-output", "Export"),
-            ] {
-                if (has_doc || matches!(p, Page::New | Page::Open)) && nav_item(ui, &t, icon, tx(label), page == p).clicked() {
-                    go = Some(Some(p));
-                }
-            }
-            ui.add_space(6.0);
-            ui.separator();
-            ui.add_space(6.0);
-            for (id, icon, label) in [
-                ("file.save", "save", "Save"),
-                ("file.save_as", "save", "Save as…"),
-                ("print.dialog", "printer", "Print…"),
-                ("file.close", "x", "Close file"),
-            ] {
-                let enabled = pdfcraft_engine::commands::command(id).is_some_and(|s| app.command_enabled(s));
-                if ui.add_enabled_ui(enabled, |ui| nav_item(ui, &t, icon, tx(label), false)).inner.clicked() {
-                    run = Some(id);
-                }
-            }
-            ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-                for (id, icon, label) in [("help.about", "info", "About Nexus PDF"), ("app.preferences", "settings", "Preferences…")] {
-                    if nav_item(ui, &t, icon, tx(label), false).clicked() {
-                        run = Some(id);
+            egui::ScrollArea::vertical().id_salt("wps_backstage_rows").auto_shrink([false, false]).show(ui, |ui| {
+                let (room, from) = (ui.available_height(), ui.cursor().top());
+                let has_doc = app.active.is_some();
+                for item in ITEMS {
+                    match item {
+                        Item::Line => file_page::nav_line(ui, &look(&t)),
+                        Item::Foot => {
+                            let used = ui.cursor().top() - from + 2.0 * file_page::ROW_H;
+                            ui.add_space((room - used).max(8.0));
+                        }
+                        Item::Page(p, icon, label) => {
+                            let shown = has_doc || matches!(p, Page::New | Page::Open);
+                            if shown && nav_item(ui, &t, icon, (label, label), page == p, true) {
+                                go = Some(Some(p));
+                            }
+                        }
+                        Item::Run(id, icon, label, name) => {
+                            let enabled = pdfcraft_engine::commands::command(id).is_some_and(|s| app.command_enabled(s));
+                            if nav_item(ui, &t, icon, (label, name), false, enabled) {
+                                run = Some(id);
+                            }
+                        }
                     }
                 }
             });
         });
-    egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.card).inner_margin(egui::Margin { left: 40, right: 40, top: 28, bottom: 20 })).show(
-        ui,
-        |ui| {
+    egui::CentralPanel::default()
+        .frame(egui::Frame::NONE.fill(t.card).inner_margin(egui::Margin {
+            left: file_page::PAGE_X as i8,
+            right: file_page::PAGE_X as i8,
+            top: file_page::PAGE_TOP as i8,
+            bottom: 20,
+        }))
+        .show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match page {
                 Page::Info => info_page(app, ui, &t, &mut run),
                 Page::New => new_page(ui, &t, &mut run),
                 Page::Open => open_page(app, ui, &t, &mut run),
                 Page::Export => export_page(ui, &t, &mut run),
             });
-        },
-    );
+        });
     if let Some(next) = go {
         app.backstage = next;
     }
@@ -103,39 +144,18 @@ pub fn show(app: &mut PdfCraftApp, ui: &mut Ui) {
     }
 }
 
-/// A row of the left column: an icon and a label; the current page on the accent's soft fill.
-fn nav_item(ui: &mut Ui, t: &Tokens, icon: &str, label: &str, selected: bool) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
-    let fill = if selected {
-        t.accent_soft
-    } else if resp.hovered() {
-        t.hover
-    } else {
-        Color32::TRANSPARENT
-    };
-    if fill.a() > 0 {
-        ui.painter().rect_filled(r, 6.0, fill);
-    }
-    if selected {
-        ui.painter().rect_filled(Rect::from_min_size(r.min + vec2(0.0, 8.0), vec2(3.0, r.height() - 16.0)), 1.5, t.accent);
-    }
-    let ink = if !ui.is_enabled() {
-        t.text_faint
-    } else if selected {
-        t.accent_text
-    } else {
-        t.text
-    };
-    icons::paint(ui, Rect::from_center_size(pos2(r.min.x + 20.0, r.center().y), vec2(16.0, 16.0)), icon, 16.0, ink);
-    let font = if selected { theme::semibold(13.0) } else { theme::regular(13.0) };
-    ui.painter().text(pos2(r.min.x + 38.0, r.center().y), Align2::LEFT_CENTER, label, font, ink);
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, label));
-    resp
+/// A row of the side column: `label` is what it shows, `name` what a screen reader says. True when
+/// it was used.
+fn nav_item(ui: &mut Ui, t: &Tokens, icon: &str, (label, name): (&str, &str), selected: bool, enabled: bool) -> bool {
+    let row = file_page::Row { label: tx(label), selected, enabled };
+    let resp = file_page::nav_row(ui, &look(t), &row, |ui, r, ink| icons::paint(ui, r, icon, r.width(), ink));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, selected, tx(name)));
+    resp.clicked()
 }
 
 fn heading(ui: &mut Ui, t: &Tokens, text: &str) {
-    ui.label(egui::RichText::new(text).font(theme::semibold(22.0)).color(t.text));
-    ui.add_space(14.0);
+    ui.label(egui::RichText::new(text).font(theme::semibold(24.0)).color(t.text));
+    ui.add_space(16.0);
 }
 
 /// A large button with an icon and two lines (what it does, a short explanation).

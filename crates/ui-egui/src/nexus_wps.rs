@@ -182,6 +182,13 @@ pub(crate) const DRAFT_NOT_SAVED: &str =
 
 /// Vietnamese for the labels only the NexusOffice layout has.
 pub(crate) const NEXUS_VI: &[(&str, &str)] = &[
+    // The File page's rows, as in the other Nexus apps.
+    ("Back", "Quay lại"),
+    ("Save As", "Lưu thành"),
+    ("Print", "In"),
+    ("Close", "Đóng"),
+    ("Preferences", "Tùy chọn"),
+    ("About", "Giới thiệu"),
     // QC wave 1 (PDF): fonts for page text and marks, default texts, page box names.
     ("Vietnamese", "tiếng Việt"),
     ("Embedded in the PDF; draws every Vietnamese letter.", "Được nhúng vào PDF; có đủ mọi chữ tiếng Việt."),
@@ -2117,6 +2124,33 @@ pub(crate) mod tests {
         assert!(h.query_by_label("Lưu thành…").is_some(), "Save As is on the File page");
         h.key_press(egui::Key::Escape);
         h.run_steps(4);
+        assert_eq!(h.state().backstage, None);
+    }
+
+    /// The File page's side column: the order, the row height and the foot of every Nexus app. A
+    /// row's accessible name keeps the whole label ("Lưu thành…"), which starts with what it shows.
+    #[test]
+    fn the_file_page_has_the_nexus_side_column() {
+        if !crate::i18n::needs_catalogs() {
+            return;
+        }
+        let mut h = harness((1366.0, 726.0), "vi", |_| {});
+        h.state_mut().backstage = Some(crate::nexus_backstage::Page::Info);
+        h.run_steps(4);
+        let order = ["Quay lại", "Mới", "Mở", "Thông tin", "Lưu", "Lưu thành…", "In…", "Xuất", "Đóng tệp", "Tùy chọn…", "Giới thiệu Nexus PDF"];
+        let rows: Vec<egui::Rect> = order
+            .iter()
+            .map(|l| {
+                let row = h.query_all_by_label(l).map(|n| n.rect()).find(|r| r.right() <= 210.0 && r.height() > 30.0);
+                row.unwrap_or_else(|| panic!("no {l}"))
+            })
+            .collect();
+        for (pair, names) in rows.windows(2).zip(order.windows(2)) {
+            assert!(pair[0].bottom() <= pair[1].top() + 0.5 && (pair[0].height() - pair[1].height()).abs() < 0.1, "{names:?} {pair:?}");
+        }
+        assert!(726.0 - rows[10].bottom() < 30.0, "About is at the foot: {:?}", rows[10]);
+        h.get_by_label("Quay lại").click();
+        h.run_steps(3);
         assert_eq!(h.state().backstage, None);
     }
 
