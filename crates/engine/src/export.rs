@@ -11,7 +11,7 @@ use std::sync::{Condvar, Mutex, PoisonError, mpsc};
 
 use pdfcraft_render::{PageRenderer, RenderRequest, RequestKind};
 
-use crate::Document;
+use crate::{Document, nexus_image_density};
 
 /// At most this many pages are drawn at once by [`Exporter::images`].
 const MAX_IMAGE_WORKERS: usize = 8;
@@ -20,13 +20,14 @@ const MAX_IMAGE_WORKERS: usize = 8;
 /// on fewer workers; a page over the cap still exports, on one worker, as it did before.
 const IMAGE_MEMORY: f64 = 1024.0 * 1024.0 * 1024.0;
 
-/// Page `page` drawn at `dpi` and encoded as `format`, saying it was drawn at `used` dpi.
-fn draw_image(renderer: &mut PageRenderer, page: usize, dpi: f64, format: ImageFormat, used: f64) -> Result<Vec<u8>, String> {
+/// Page `page` drawn at `dpi` and encoded as `format`, saying the resolution that gives the page's
+/// size back: `used` is the dpi it is drawn at, and the page's size in points.
+fn draw_image(renderer: &mut PageRenderer, page: usize, dpi: f64, format: ImageFormat, used: (f64, (f32, f32))) -> Result<Vec<u8>, String> {
     let r = renderer.render(RenderRequest { page, scale: (dpi.clamp(18.0, 1200.0) / 72.0) as f32, ..Default::default() });
     if let Some(e) = r.error {
         return Err(format!("page {}: {e}", page + 1));
     }
-    encode_image(r.width, r.height, &r.rgba, format, used)
+    encode_image_saying(r.width, r.height, &r.rgba, format, nexus_image_density::said((r.width, r.height), used.1, used.0))
 }
 
 /// Tells the workers of [`Exporter::images`] to stop when dropped.
@@ -124,6 +125,11 @@ impl Exporter {
         }
     }
 
+    /// [`Exporter::dpi_used`] and the page's size in points, for [`draw_image`].
+    fn used(&self, page: usize, dpi: f64) -> (f64, (f32, f32)) {
+        (self.dpi_used(page, dpi), self.sizes.get(page).copied().unwrap_or_default())
+    }
+
     fn check(&self, page: usize) -> Result<(), String> {
         if page < self.pages { Ok(()) } else { Err(format!("page {} does not exist", page + 1)) }
     }
@@ -142,7 +148,7 @@ impl Exporter {
     /// Page `page` as an image file of `format`, which says the resolution it was drawn at.
     pub fn image(&mut self, page: usize, dpi: f64, format: ImageFormat) -> Result<Vec<u8>, String> {
         self.check(page)?;
-        let used = self.dpi_used(page, dpi);
+        let used = self.used(page, dpi);
         draw_image(&mut self.renderer, page, dpi, format, used)
     }
 
@@ -180,7 +186,7 @@ impl Exporter {
             }
             return Ok(());
         }
-        let used: Vec<f64> = pages.iter().map(|p| self.dpi_used(*p, dpi)).collect();
+        let used: Vec<_> = pages.iter().map(|p| self.used(*p, dpi)).collect();
         let count = self.pages;
         let (bytes, config) = (&self.bytes, &self.config);
         let next = AtomicUsize::new(0);
@@ -308,12 +314,16 @@ impl Exporter {
     }
 }
 
-/// Premultiplied RGBA → an image file of `format`. A JPEG or TIFF says it is `dpi` dots per inch,
-/// so other programs show and print it at the page's size. A PNG says nothing: its `pHYs` counts
-/// pixels per metre, so 72 dpi would read back as 72.009 and a page made from it would shrink.
+/// Premultiplied RGBA → an image file of `format` that says it is `dpi` dots per inch, so other
+/// programs show and print it at the page's size, and a PDF made from it has pages of that size.
 pub fn encode_image(width: u32, height: u32, premultiplied: &[u8], format: ImageFormat, dpi: f64) -> Result<Vec<u8>, String> {
+    encode_image_saying(width, height, premultiplied, format, (dpi as f32, dpi as f32))
+}
+
+/// [`encode_image`] with a resolution for each side (NexusOffice: [`nexus_image_density`]).
+fn encode_image_saying(width: u32, height: u32, premultiplied: &[u8], format: ImageFormat, dpi: (f32, f32)) -> Result<Vec<u8>, String> {
     match format {
-        ImageFormat::Png => encode_png(width, height, premultiplied),
+        ImageFormat::Png => png_saying(width, height, premultiplied, Some(dpi)),
         ImageFormat::Jpeg { quality } => encode_jpeg(width, height, premultiplied, quality, dpi),
         ImageFormat::Tiff => encode_tiff(width, height, premultiplied, dpi),
     }
@@ -328,6 +338,11 @@ pub fn encode_image(width: u32, height: u32, premultiplied: &[u8], format: Image
 /// (4.46 → 4.47 MB), a text page at 220 dpi 70 → 40 ms (0.85 → 0.89 MB), and an annual
 /// report page at 150 dpi 179 → 64 ms (1.41 → 1.38 MB).
 pub fn encode_png(width: u32, height: u32, premultiplied: &[u8]) -> Result<Vec<u8>, String> {
+    png_saying(width, height, premultiplied, None)
+}
+
+/// [`encode_png`], saying `dpi` when there is one.
+fn png_saying(width: u32, height: u32, premultiplied: &[u8], dpi: Option<(f32, f32)>) -> Result<Vec<u8>, String> {
     check_raster(width, height, premultiplied)?;
     let pixels = premultiplied.as_chunks::<4>().0;
     let opaque = pixels.iter().all(|px| px[3] == 255);
@@ -345,7 +360,8 @@ pub fn encode_png(width: u32, height: u32, premultiplied: &[u8]) -> Result<Vec<u
         }
         (craft_image_codecs::ChannelLayout::Rgba, rgba)
     };
-    let img = craft_image_codecs::Image::from_u8(width, height, layout, data).map_err(|e| e.to_string())?;
+    let mut img = craft_image_codecs::Image::from_u8(width, height, layout, data).map_err(|e| e.to_string())?;
+    img.meta = dpi.map(nexus_image_density::metadata).unwrap_or_default();
     let opts = craft_image_codecs::EncodeOptions { png_compression: craft_image_codecs::PngCompression::Fast, ..Default::default() };
     craft_image_codecs::encode(&img, craft_image_codecs::Format::Png, &opts).map_err(|e| e.to_string())
 }
@@ -409,23 +425,21 @@ fn over_white(premultiplied: &[u8]) -> Vec<u8> {
 }
 
 /// Premultiplied RGBA → baseline JPEG at `dpi` (pages are opaque: transparency becomes white paper).
-pub fn encode_jpeg(width: u32, height: u32, premultiplied: &[u8], quality: u8, dpi: f64) -> Result<Vec<u8>, String> {
+pub fn encode_jpeg(width: u32, height: u32, premultiplied: &[u8], quality: u8, dpi: (f32, f32)) -> Result<Vec<u8>, String> {
     check_raster(width, height, premultiplied)?;
     let rgb = over_white(premultiplied);
     let mut img = craft_image_codecs::Image::from_u8(width, height, craft_image_codecs::ChannelLayout::Rgb, rgb).map_err(|e| e.to_string())?;
-    let d = dpi.round() as f32;
-    img.meta.dpi = Some((d, d));
+    img.meta = nexus_image_density::metadata(dpi);
     let opts = craft_image_codecs::EncodeOptions { jpeg_quality: quality.clamp(1, 100), embed_metadata: true, ..Default::default() };
     craft_image_codecs::encode(&img, craft_image_codecs::Format::Jpeg, &opts).map_err(|e| e.to_string())
 }
 
 /// Premultiplied RGBA → TIFF (RGB, LZW-compressed) at `dpi`.
-pub fn encode_tiff(width: u32, height: u32, premultiplied: &[u8], dpi: f64) -> Result<Vec<u8>, String> {
+pub fn encode_tiff(width: u32, height: u32, premultiplied: &[u8], dpi: (f32, f32)) -> Result<Vec<u8>, String> {
     check_raster(width, height, premultiplied)?;
     let rgb = over_white(premultiplied);
     let mut img = craft_image_codecs::Image::from_u8(width, height, craft_image_codecs::ChannelLayout::Rgb, rgb).map_err(|e| e.to_string())?;
-    let d = dpi as f32;
-    img.meta.dpi = Some((d, d));
+    img.meta.dpi = Some(dpi);
     let opts =
         craft_image_codecs::EncodeOptions { tiff_compression: craft_image_codecs::TiffCompression::Lzw, embed_metadata: true, ..Default::default() };
     craft_image_codecs::encode(&img, craft_image_codecs::Format::Tiff, &opts).map_err(|e| e.to_string())

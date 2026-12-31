@@ -42,6 +42,7 @@ pub mod model3d;
 pub mod nexus;
 mod nexus_align;
 pub mod nexus_folder_search;
+mod nexus_image_density;
 pub mod nexus_number_files;
 pub mod nexus_page_size;
 pub use nexus_align::{Arrange, Arranged};

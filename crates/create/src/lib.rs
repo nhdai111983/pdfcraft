@@ -5,6 +5,7 @@
 use pdfcraft_cos::{Dict, Document, ObjRef, Object, PdfString, Stream, serialize};
 
 mod extract;
+mod nexus_density;
 mod text_font;
 mod upright_image;
 pub use extract::{ExtractedImage, ImageExport, extract_images, image_file, image_file_within};
@@ -350,7 +351,7 @@ fn jpeg(name: &str, bytes: &[u8]) -> Result<Embedded, CreateError> {
         return Err(bad("not a JPEG file"));
     }
     let (mut i, mut size, mut comps, mut dpi, mut adobe) = (2usize, None, 0u8, (72.0, 72.0), false);
-    let mut icc_chunks = Vec::new();
+    let (mut icc_chunks, mut exif) = (Vec::new(), None);
     while let Some(&byte) = bytes.get(i) {
         if byte != 0xFF {
             i += 1;
@@ -389,6 +390,8 @@ fn jpeg(name: &str, bytes: &[u8]) -> Result<Embedded, CreateError> {
                 }
             }
             0xEE if seg.starts_with(b"Adobe") => adobe = true,
+            // NexusOffice: APP1 Exif, whose resolution may be a fraction.
+            0xE1 if exif.is_none() => exif = seg.strip_prefix(b"Exif\0\0"),
             // APP2 ICC profile, possibly split over several chunks.
             0xE2 => {
                 if let Some(([seq, count], data)) = seg.strip_prefix(b"ICC_PROFILE\0").and_then(<[u8]>::split_first_chunk::<2>) {
@@ -424,6 +427,7 @@ fn jpeg(name: &str, bytes: &[u8]) -> Result<Embedded, CreateError> {
     d.set(b"BitsPerComponent".to_vec(), Object::Int(8));
     d.set(b"Filter".to_vec(), Object::name("DCTDecode"));
     let icc = jpeg_icc(icc_chunks);
+    let dpi = nexus_density::finer(dpi, exif);
     Ok(Embedded { dict: d, data: bytes.to_vec(), filtered: true, smask: None, icc, px: (w, h), dpi })
 }
 
@@ -438,6 +442,7 @@ fn png_image(name: &str, bytes: &[u8]) -> Result<Embedded, CreateError> {
         other => bad(other.to_string()),
     })?;
     let dpi = img.meta.dpi.map(|(x, y)| (f64::from(x), f64::from(y))).filter(|&(x, y)| x > 0.0 && y > 0.0).unwrap_or((72.0, 72.0));
+    let dpi = nexus_density::finer(dpi, img.meta.exif.as_deref());
     let icc = img.icc.clone();
     let (w, h) = (img.width(), img.height());
     let (channels, cs) = match img.layout() {
