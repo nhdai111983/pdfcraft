@@ -62,11 +62,6 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "zvariant unmaintained; Linux a11y stack via accesskit_unix" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names unmaintained; Linux a11y stack via accesskit_unix" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive unmaintained; Linux a11y stack via accesskit_unix" },
-    # zbus before 6.9 stops reading from D-Bus after a message with an unknown header field, so
-    # another program of the same user could switch off screen-reader support until the app is
-    # restarted. Linux only, and there is no fixed release to move to: accesskit_unix 0.24.2 and
-    # atspi 0.29 (the newest) still ask for zbus 5. Remove when they take zbus 6.9.
-    { id = "RUSTSEC-2026-0724", reason = "no fix for zbus 5; Linux a11y stack via accesskit_unix" },
     # chrono is unmaintained (no vulnerability, and the advisory itself says no safe upgrade
     # exists). The house rules require calendar work to go through chrono (AGENTS.md, Rust Craft
     # repositories §5), and it reaches the tree through the shared craft-mime and craft-pdf, so
