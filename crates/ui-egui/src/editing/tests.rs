@@ -499,3 +499,74 @@ fn recolouring_print_ink_text_in_its_box_drops_the_ink_without_an_empty_step() {
     let finished = finish(&mut app);
     assert!(finished.is_none(), "an empty Undo step: {finished:?}");
 }
+
+/// An XFA form whose button `more` opens the attached `Guide.pdf` when it is clicked. (Upstream's
+/// has a check box, whose click script this branch doesn't run with its value.)
+const OPENS_GUIDE: &str = r##"<?xml version="1.0" encoding="UTF-8"?>
+<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">
+<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/">
+<subform name="form" layout="tb">
+ <pageSet><pageArea name="front"><contentArea x="0.5in" y="0.5in" w="7.5in" h="10in"/><medium short="8.5in" long="11in"/></pageArea></pageSet>
+ <field name="more" w="2in" h="0.3in"><ui><button/></ui><caption><value><text>More</text></value></caption>
+  <event activity="click"><script contentType="application/x-javascript">event.target.exportDataObject({cName: "Guide.pdf", nLaunch: 2});</script></event></field>
+</subform>
+</template>
+</xdp:xdp>
+"##;
+
+/// #10970: committing the form can run a script that opens an attached PDF in front. The text
+/// open in the form's tab stays in its box, and never lands in the attachment.
+#[test]
+fn a_text_box_is_not_applied_to_an_attachment_the_form_commit_opened() {
+    use pdfcraft_engine::Edit;
+    for fill_sign in [false, true] {
+        let mut app = crate::PdfCraftApp::new();
+        app.session.set_javascript(true); // NexusOffice: Acrobat JavaScript starts off.
+        app.open_bytes("form.pdf", None, pdfcraft_xfa::fixtures::shell(OPENS_GUIDE)).unwrap();
+        let source = app.views[0].id;
+        let mime = Some("application/pdf".to_string());
+        assert!(app.apply_edit(Edit::AddAttachment { name: "Guide.pdf".into(), bytes: one_page_pdf(), description: None, mime }));
+
+        let view = &mut app.views[0];
+        view.pending_edit = Some(Edit::XfaEvent { som: "form[0].more[0]".into(), activity: "click".into() });
+        if fill_sign {
+            view.fill_text = Some(crate::fill_sign::TypeBox {
+                page: 0,
+                at: [30.0, 100.0],
+                text: "Typed text".into(),
+                size: 10.0,
+                color: [0.0; 3],
+                border: crate::fill_sign::TextBorder::NONE,
+                focus: false,
+            });
+        } else {
+            view.content.draft = Some(crate::content_ui::TextDraft {
+                page: 0,
+                index: None,
+                rect: [20.0, 20.0, 120.0, 40.0],
+                text: "Typed text".into(),
+                style: crate::content_ui::default_style(),
+                focus: false,
+                selection: None,
+                typing_from: None,
+            });
+        }
+        let (draft, fill_text) = (view.content.draft.clone(), view.fill_text.clone());
+
+        assert!(!app.commit_typing_in(source), "the caller stops: the text is not in the document");
+        assert_eq!(app.views.len(), 2, "the click opened the attachment");
+        let guide = app.session.get(app.views[1].id).unwrap();
+        assert!(!guide.dirty && guide.added().is_empty() && guide.info.annotations.is_empty(), "the attachment is left alone");
+        assert_eq!((&app.views[0].content.draft, &app.views[0].fill_text), (&draft, &fill_text), "the text stays in its box");
+        assert_eq!(app.active_ids(), Some((0, source)), "the box is shown again");
+        let told = tl!("The form's scripts switched to another document, so your text was not added. It is still in its box: try again.");
+        assert_eq!(app.toast.as_ref().map(|t| t.0.as_str()), Some(told), "the user is told");
+
+        // Nothing switches documents the second time: the text goes in its own document.
+        assert!(app.commit_typing_in(source));
+        let doc = app.session.get(source).unwrap();
+        let marks = doc.info.annotations.iter().filter(|a| a.contents.as_deref() == Some("Typed text")).count();
+        assert_eq!((marks, doc.added().len()), if fill_sign { (1, 0) } else { (0, 1) }, "the text is in its own document");
+        assert!(!app.session.get(app.views[1].id).unwrap().dirty);
+    }
+}
