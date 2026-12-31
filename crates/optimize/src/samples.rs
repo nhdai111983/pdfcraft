@@ -3,6 +3,8 @@
 //! stays as it was apart from the encoding: its size, colour space, masks, `/Interpolate`,
 //! `/Intent`, `/Metadata` and every other entry are kept.
 
+use std::borrow::Cow;
+
 use pdfcraft_cos::{Document, ImageBudget, Object, Stream};
 
 use crate::images::{MAX_PIXELS, allowance, components, is_dct, is_identity_decode, jpeg, pixels, ycc_encoded};
@@ -72,6 +74,7 @@ pub fn decode_samples(doc: &Document, s: &Stream, budget: &mut ImageBudget) -> R
     if u64::from(width) * u64::from(height) > MAX_PIXELS {
         return Err(NotDecoded::TooLarge);
     }
+    let s = &*with_direct_size(s, width, height);
     if bilevel {
         if jpeg {
             // A JPEG has 8 bits per sample: the dictionary contradicts the data.
@@ -94,6 +97,20 @@ pub fn decode_samples(doc: &Document, s: &Stream, budget: &mut ImageBudget) -> R
     }
     let data = pixels(doc, s, n, budget).ok_or(NotDecoded::Corrupt)?;
     Ok(Samples { width, height, components: n, data, jpeg, bilevel: false, inverted: false })
+}
+
+/// Image `s` with its `/Width` and `/Height` in place, as [`ImageBudget`] has to be given it: it
+/// follows no reference to them, so it would charge nothing for the pixels.
+fn with_direct_size(s: &Stream, width: u32, height: u32) -> Cow<'_, Stream> {
+    let sides = [(&b"Width"[..], width), (b"Height", height)];
+    if !sides.iter().any(|(key, _)| matches!(s.dict.get(key), Some(Object::Ref(_)))) {
+        return Cow::Borrowed(s);
+    }
+    let mut s = s.clone();
+    for (key, side) in sides {
+        s.dict.set(key.to_vec(), Object::Int(i64::from(side)));
+    }
+    Cow::Owned(s)
 }
 
 /// `[1 0]`: a bi-level image whose 1 bits are black.
@@ -244,6 +261,31 @@ mod tests {
         assert_eq!(back.dict.int(b"BitsPerComponent"), Some(1));
         assert!(back.dict.get(b"Decode").is_some());
         assert_eq!(back.decoded().unwrap(), raw);
+    }
+
+    /// An image whose size is given by reference reads, and costs the run's allowance, what it does
+    /// with it direct.
+    #[test]
+    fn a_size_given_by_reference_is_read_and_charged_as_a_direct_one() {
+        for (bits, row) in [(1, 2), (8, 16)] {
+            let mut doc = doc();
+            let dict = [
+                ("Width", Object::Int(16)),
+                ("Height", Object::Int(8)),
+                ("ColorSpace", Object::name("DeviceGray")),
+                ("BitsPerComponent", Object::Int(bits)),
+            ];
+            let direct = Stream::flate(image(&dict, vec![]).dict, &vec![7; row * 8]);
+            let mut by_reference = direct.clone();
+            by_reference.dict.set(b"Width".to_vec(), Object::Ref(doc.add(Object::Int(16))));
+            by_reference.dict.set(b"Height".to_vec(), Object::Ref(doc.add(Object::Int(8))));
+            let read = |s: &Stream| {
+                let mut budget = ImageBudget::with_work(1 << 20);
+                (decode_samples(&doc, s, &mut budget), budget.work_left())
+            };
+            assert!(read(&direct).0.is_ok());
+            assert_eq!(read(&by_reference), read(&direct), "{bits} bits");
+        }
     }
 
     #[test]
