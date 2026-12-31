@@ -509,6 +509,13 @@ impl PdfCraftApp {
     /// NexusOffice: a reason filled in (`{e}`, `{reason}`, `{why}`, `{error}`, `{msg}`) is said in
     /// the interface language too ([`crate::nexus_errors`]); names, paths and counts are not.
     pub fn notify_fmt(&mut self, template: &str, args: &[(&str, &str)]) {
+        // NexusOffice: a save that failed says that the work is still there and what to do.
+        if template == "Couldn't save {name}: {e}" {
+            let of = |key: &str| args.iter().find(|(k, _)| *k == key).map(|(_, v)| *v);
+            if let Some(said) = crate::nexus_errors::save_failed(of("name"), of("e").unwrap_or_default()) {
+                return self.notify(said);
+            }
+        }
         let said: Vec<(&str, String)> =
             args.iter().map(|(k, v)| (*k, if REASON_HOLES.contains(k) { crate::nexus_errors::say_error(v) } else { (*v).to_owned() })).collect();
         let args: Vec<(&str, &str)> = said.iter().map(|(k, v)| (*k, v.as_str())).collect();
