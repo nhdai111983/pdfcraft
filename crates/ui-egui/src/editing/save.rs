@@ -442,7 +442,9 @@ pub(super) fn write_atomically_syncing(
     suffixes: impl IntoIterator<Item = u64>,
     sync_all: impl FnOnce(&std::fs::File) -> std::io::Result<()>,
 ) -> std::io::Result<()> {
-    pdfcraft_platform::staging::write_atomically_with(std::path::Path::new(path), bytes, StagingName::TagThenSuffix, suffixes, sync_all)
+    let path = std::path::Path::new(path);
+    pdfcraft_platform::staging::write_atomically_with(path, bytes, StagingName::TagThenSuffix, suffixes, sync_all)
+        .map_err(|e| crate::nexus_errors::of_the_folder(e, path, cfg!(windows)))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
