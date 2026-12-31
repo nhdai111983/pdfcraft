@@ -736,6 +736,24 @@ mod tests {
     use super::*;
     use crate::i18n::{Lang, current, set_current};
 
+    /// Save on a drive that is gone: the notice says what to do.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_save_where_the_folder_is_gone_says_what_to_do() {
+        in_vietnamese(|| {
+            let pdf = b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 300] >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
+            let mut app = crate::PdfCraftApp::new();
+            app.open_bytes("a.pdf", None, pdf.to_vec()).unwrap();
+            let gone = std::env::temp_dir().join(format!("nexus-no-such-{}", std::process::id())).join("Hợp đồng.pdf");
+            app.save_override = Some(gone.to_string_lossy().into_owned());
+            assert!(!app.save_view(0, crate::SaveTarget::As));
+            let said = app.toast.as_ref().map(|t| t.0.clone()).unwrap_or_default();
+            assert!(said.starts_with("Chưa lưu được “Hợp đồng.pdf”: không thấy thư mục"), "{said}");
+            let save_as = crate::i18n::tr(current(), "Save as…");
+            assert_eq!(save_as.trim_end_matches('…'), "Lưu thành", "the command is named as in the menus");
+        });
+    }
+
     /// Whoever pressed Save is told that it isn't saved, why, that the work is still there, and
     /// what to do, whichever system says so in whatever language.
     #[test]
