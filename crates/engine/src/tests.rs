@@ -5068,10 +5068,14 @@ fn exported_pages_record_the_resolution_they_were_drawn_at() {
     let jpg = ex.image(0, 144.0, ImageFormat::Jpeg { quality: 85 }).unwrap();
     assert_eq!(&jpg[6..11], b"JFIF\0");
     assert_eq!(jpg[13..18], [1, 0, 144, 0, 144], "JFIF density in dots per inch");
-    // pHYs counts pixels per metre: 72 dpi would read back as 72.009, and a page made from the PNG
-    // (doc_create from images) would come out 0.01% small.
+    // NexusOffice: pHYs counts pixels per metre, so 72 dpi is 2835 (72.009); it is read back as the
+    // whole number it was, and a page made from the PNG (doc_create from images) keeps its size.
     let png = ex.image(0, 72.0, ImageFormat::Png).unwrap();
-    assert!(craft_image_codecs::decode(&png).unwrap().meta.dpi.is_none(), "a PNG states no resolution");
+    assert_eq!(craft_image_codecs::decode(&png).unwrap().meta.dpi, Some((72.0, 72.0)), "a PNG states its resolution");
+    let made = s.create_from_images(&[("page.png".into(), png)]).unwrap();
+    let mut other = Session::new();
+    let made = other.open("page.pdf", None, made, None).unwrap();
+    assert_eq!((other.get(made).unwrap().info.pages[0].width, other.get(made).unwrap().info.pages[0].height), (200.0, 300.0));
 
     // A page too large for the renderer at the asked resolution says the one it was drawn at.
     let mut s = Session::new().with_clock(|| 1_700_000_000);
