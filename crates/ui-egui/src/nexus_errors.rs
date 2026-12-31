@@ -731,10 +731,133 @@ fn said_of_save(name: Option<&str>, error: &str, windows: bool) -> Option<String
     Some(format!("Chưa lưu được{file}: {why}. Tài liệu vẫn đang mở: {what_now}."))
 }
 
+/// What the person can do when the redaction marks can't be applied.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RedactNext {
+    /// A document made of pictures of the pages has nothing hidden that could repeat what is
+    /// removed: the marks clear its pixels.
+    Pictures,
+    /// The comment or stamp that shares the picture is in the way.
+    ThatComment,
+    /// One of the comments may be in the way; it can't be told which.
+    SomeComment,
+}
+
+impl RedactNext {
+    /// The tab is named as both layouts of the window name it.
+    fn words(self) -> &'static str {
+        match self {
+            Self::Pictures => "Cách khác: vào Chuyển đổi để xuất các trang ra ảnh, tạo một PDF mới từ các ảnh đó rồi che trên tệp mới",
+            Self::ThatComment => "Hãy xóa nhận xét hoặc con dấu đó rồi che lại",
+            Self::SomeComment => "Hãy xóa các nhận xét và con dấu không cần giữ rồi che lại",
+        }
+    }
+}
+
+/// How `RedactError::Refused` words its reason (`redact/src/lib.rs`).
+const REDACT_REFUSED: (&str, &str) = ("the document can't be redacted safely: ", "; the operation was refused");
+
+/// Why a redaction is refused when it can't be shown that the removed content leaves the file
+/// (`redact/src/shown.rs`), and what to do.
+const REDACT_REASONS: &[(&str, &str, RedactNext)] = &[
+    (
+        "cleanup cannot establish effective paint use of selected resources; nothing was applied",
+        "không biết chắc ảnh thu nhỏ của trang cần che có còn hiện ở trang khác không",
+        RedactNext::Pictures,
+    ),
+    (
+        "the thumbnail of a redacted page is also used as something other than a picture",
+        "ảnh thu nhỏ của trang cần che còn được dùng vào việc khác trong tệp nên không xóa hẳn được",
+        RedactNext::Pictures,
+    ),
+    (
+        "cleanup cannot establish complete surviving appearance paint use; nothing was applied",
+        "không biết chắc ảnh cần xóa có còn hiện trong một nhận xét hoặc con dấu không",
+        RedactNext::SomeComment,
+    ),
+    (
+        "an image or form being removed is also used by a surviving annotation appearance; nothing was applied",
+        "ảnh cần xóa còn được dùng trong một nhận xét hoặc con dấu",
+        RedactNext::ThatComment,
+    ),
+    (
+        "a picture is named through more references than can be followed",
+        "tệp lưu ảnh theo cách quá vòng vèo nên không kiểm tra hết được",
+        RedactNext::Pictures,
+    ),
+    (
+        "forms, patterns, masks or glyphs are nested deeper than can be followed",
+        "hình trong tệp lồng nhau quá nhiều lớp nên không kiểm tra hết được",
+        RedactNext::Pictures,
+    ),
+    (
+        "a form draws something its resources don't list",
+        "một hình trong tệp bị thiếu dữ liệu nên không biết chắc nội dung cần che có còn hiện ở chỗ khác không",
+        RedactNext::Pictures,
+    ),
+    (
+        "content has bytes that can't be read, so whether it shows a removed thumbnail can't be told",
+        "một phần tệp bị hỏng nên không biết chắc nội dung cần che có còn hiện ở chỗ khác không",
+        RedactNext::Pictures,
+    ),
+    (
+        "a Type 3 font is written inside a resource dictionary, not as an object of its own",
+        "một phông chữ trong tệp được lưu theo kiểu không kiểm tra được",
+        RedactNext::Pictures,
+    ),
+];
+
+/// What applying the redaction marks says in Vietnamese when `error` stopped it: that nothing is
+/// redacted and the document is as it was (`pdfcraft_redact::apply` works on a copy), why, and
+/// what to do when there is something to do. `None` in any other interface language.
+pub fn redaction_refused(error: &str) -> Option<String> {
+    if crate::i18n::current().code() != VI {
+        return None;
+    }
+    log::warn!("applying the redaction marks failed: {error}");
+    let reason = error.strip_prefix(REDACT_REFUSED.0).and_then(|e| e.strip_suffix(REDACT_REFUSED.1)).unwrap_or(error);
+    let known = REDACT_REASONS.iter().find(|(en, ..)| *en == reason).map(|(_, why, next)| ((*why).to_owned(), Some(*next)));
+    // What the pages draw is read to the end only now, so a damaged part of the file stops it.
+    let (why, next) = known.unwrap_or_else(|| {
+        if reason.starts_with("stream data could not be decoded: ") {
+            ("một phần tệp bị hỏng hoặc nén theo kiểu chưa đọc được".to_owned(), Some(RedactNext::Pictures))
+        } else {
+            (say(reason, 0), None)
+        }
+    });
+    let next = next.map(|n| format!(" {}.", n.words())).unwrap_or_default();
+    Some(format!("Chưa che được gì, tài liệu vẫn như cũ: {why}.{next}"))
+}
+
+/// How many seconds a notice stays: 3.5 as upstream's do, and longer for one that takes longer to
+/// read (about three words a second).
+pub(crate) fn seconds_shown(notice: &str) -> f64 {
+    let words = u32::try_from(notice.split_whitespace().count()).unwrap_or(u32::MAX);
+    (f64::from(words) * 0.35).clamp(3.5, 20.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::i18n::{Lang, current, set_current};
+
+    /// Save on a drive that is gone: the notice says what to do.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_save_where_the_folder_is_gone_says_what_to_do() {
+        in_vietnamese(|| {
+            let pdf = b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 300] >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
+            let mut app = crate::PdfCraftApp::new();
+            app.open_bytes("a.pdf", None, pdf.to_vec()).unwrap();
+            let gone = std::env::temp_dir().join(format!("nexus-no-such-{}", std::process::id())).join("Hợp đồng.pdf");
+            app.save_override = Some(gone.to_string_lossy().into_owned());
+            assert!(!app.save_view(0, crate::SaveTarget::As));
+            let said = app.toast.as_ref().map(|t| t.0.clone()).unwrap_or_default();
+            assert!(said.starts_with("Chưa lưu được “Hợp đồng.pdf”: không thấy thư mục"), "{said}");
+            let save_as = crate::i18n::tr(current(), "Save as…");
+            assert_eq!(save_as.trim_end_matches('…'), "Lưu thành", "the command is named as in the menus");
+        });
+    }
 
     /// Whoever pressed Save is told that it isn't saved, why, that the work is still there, and
     /// what to do, whichever system says so in whatever language.
@@ -760,6 +883,83 @@ mod tests {
         assert_eq!(says(9999, true), None, "said as any other error");
         assert_eq!(said_of_save(None, "Sorting isn't allowed", false), None);
         assert!(said_of_save(Some("/a/b.pdf"), "No such file (os error 2)", false).is_some_and(|said| said.contains("“b.pdf”")));
+    }
+
+    /// A one-page file whose marked picture (or thumbnail) can't be shown to leave with the mark.
+    /// `page` goes into the page, `extra` are the objects from 6 on: 5 is the picture `/Im`.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn marked_pdf(page: &str, content: &str, extra: &[(&str, &str)]) -> Vec<u8> {
+        let stream = |entries: &str, data: &str| format!("<< {entries} /Length {} >>\nstream\n{data}\nendstream", data.len());
+        let mut objects = vec![
+            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 300] >>".to_owned(),
+            format!("<< /Type /Page /Parent 2 0 R /Contents 4 0 R {page} >>"),
+            stream("", content),
+            stream("/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", "x"),
+        ];
+        objects.extend(extra.iter().map(|(entries, data)| if data.is_empty() { (*entries).to_owned() } else { stream(entries, data) }));
+        let body: String = objects.iter().zip(1..).map(|(o, n)| format!("{n} 0 obj\n{o}\nendobj\n")).collect();
+        format!("%PDF-1.7\n{body}trailer\n<< /Root 1 0 R >>\n%%EOF\n").into_bytes()
+    }
+
+    /// The marks of a file that can't be redacted safely are applied through the app: the notice
+    /// says that nothing was redacted, why, and what to do, and the marks are still there.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_refused_redaction_says_that_nothing_changed_and_what_to_do() {
+        const MARK: &str = "<< /Type /Annot /Subtype /Redact /Rect [0 0 100 100] /QuadPoints [0 100 100 100 0 0 100 0] >>";
+        const FORM: &str = "/Type /XObject /Subtype /Form /BBox [0 0 100 100]";
+        const SHOWN: &str = "q 100 0 0 100 0 0 cm /Im Do Q";
+        let stamp = "<< /Type /Annot /Subtype /Stamp /F 4 /Rect [120 200 180 260] /AP << /N 8 0 R >> >>";
+        let stamped = "/Resources << /XObject << /Im 5 0 R >> >> /Annots [6 0 R 7 0 R]";
+        let own = format!("{FORM} /Resources << /XObject << /Im 5 0 R >> >>");
+        let thumb = "/Thumb 5 0 R /Resources << /XObject << /Im 5 0 R /Fm 7 0 R >> >> /Annots [6 0 R]";
+        let unknown_filter = format!("{FORM} /Filter /NoSuchFilter");
+        in_vietnamese(|| {
+            for (pdf, why, next) in [
+                (marked_pdf(stamped, SHOWN, &[(MARK, ""), (stamp, ""), (&own, SHOWN)]), "nhận xét hoặc con dấu", RedactNext::ThatComment),
+                (marked_pdf(thumb, "q 1 0 0 1 120 200 cm /Fm Do Q", &[(MARK, ""), (FORM, "0 0 m ) > 0 0 l")]), "bị hỏng", RedactNext::Pictures),
+                (marked_pdf(thumb, "q 1 0 0 1 120 200 cm /Fm Do Q", &[(MARK, ""), (&unknown_filter, "?")]), "bị hỏng hoặc nén", RedactNext::Pictures),
+            ] {
+                let mut app = crate::PdfCraftApp::new();
+                app.open_bytes("a.pdf", None, pdf).unwrap();
+                assert!(!app.apply_edit(pdfcraft_engine::Edit::ApplyRedactions { pages: None }), "{why}");
+                let said = app.toast.as_ref().map(|t| t.0.clone()).unwrap_or_default();
+                assert!(said.starts_with("Chưa che được gì, tài liệu vẫn như cũ: ") && said.contains(why), "{said}");
+                assert!(said.ends_with(&format!(" {}.", next.words())), "{said}");
+                assert!(english_left(&said).is_empty() && !said.contains("chi tiết"), "{said}");
+                let (_, id) = app.active_ids().unwrap();
+                assert_eq!(app.session.get(id).unwrap().redaction_marks(), 1, "the mark is still there: {said}");
+            }
+        });
+    }
+
+    /// Every reason the redaction gives for refusing a document has its Vietnamese, worded as the
+    /// redaction words it now, and the tab it names is there.
+    #[test]
+    fn every_refused_redaction_is_said_in_vietnamese() {
+        let shown = include_str!("../../redact/src/shown.rs");
+        let reasons: Vec<&str> = shown.split("refused(\"").skip(1).filter_map(|after| after.split('"').next()).collect();
+        assert!(reasons.len() >= REDACT_REASONS.len(), "{reasons:?}");
+        for (en, ..) in REDACT_REASONS {
+            assert!(reasons.contains(en), "{en:?} is no longer a reason in redact/src/shown.rs: update REDACT_REASONS");
+        }
+        let written = format!("{}{{0}}{}", REDACT_REFUSED.0, REDACT_REFUSED.1);
+        assert!(include_str!("../../redact/src/lib.rs").contains(&written), "RedactError::Refused is worded otherwise: update REDACT_REFUSED");
+        in_vietnamese(|| {
+            for reason in reasons {
+                let said = redaction_refused(&written.replace("{0}", reason)).unwrap_or_default();
+                assert!(vietnamese(&said) && english_left(&said).is_empty() && !said.contains("chi tiết"), "{reason}: {said}");
+            }
+            assert!(RedactNext::Pictures.words().contains(crate::nexus_wps::tx("Convert")), "the tab is named as it is shown");
+        });
+    }
+
+    /// A long notice stays long enough to be read; a short one goes as soon as it did.
+    #[test]
+    fn a_long_notice_stays_longer() {
+        assert!(seconds_shown("Đã lưu") < seconds_shown(&"từ ".repeat(40)));
+        assert!(seconds_shown(&"từ ".repeat(40)) < 30.0);
     }
 
     /// Runs `f` with the interface in Vietnamese (skipped without the embedded catalogs).

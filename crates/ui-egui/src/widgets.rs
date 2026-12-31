@@ -609,7 +609,8 @@ pub fn toast(app: &mut PdfCraftApp, ctx: &egui::Context) {
     let now = ctx.input(|i| i.time);
     let start = if start == 0.0 { now } else { start };
     app.toast = Some((msg.clone(), start));
-    if now - start > 3.5 {
+    // NexusOffice: a long notice stays long enough to be read.
+    if now - start > crate::nexus_errors::seconds_shown(&msg) {
         app.toast = None;
         app.toast_script = None;
         // Shown its time: a left-out count it said is done.

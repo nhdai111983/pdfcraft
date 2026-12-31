@@ -327,7 +327,11 @@ impl PdfCraftApp {
                 let message = if moves_objects(&edit) { crate::object_ui::move_error(&e) } else { e.to_string() };
                 // NexusOffice: `notify_fmt` says the engine's reason in the interface language
                 // (`nexus_errors`); `Err` keeps the engine's own words for the callers.
-                self.notify_fmt("{label} failed: {e}", &[("label", &crate::i18n::edit_label(&label)), ("e", &message)]);
+                let refused = matches!(edit, Edit::ApplyRedactions { .. }).then(|| crate::nexus_errors::redaction_refused(&message)).flatten();
+                match refused {
+                    Some(said) => self.notify(said),
+                    None => self.notify_fmt("{label} failed: {e}", &[("label", &crate::i18n::edit_label(&label)), ("e", &message)]),
+                }
                 Err(message)
             }
         }
